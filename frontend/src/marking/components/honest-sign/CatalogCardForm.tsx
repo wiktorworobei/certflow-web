@@ -61,6 +61,7 @@ import type {
     CatalogSubmission,
     CatalogProductGroup,
     CatalogFeedStatus,
+    CatalogEditorState,
 } from "@marking/lib/honest-sign/catalogTypes";
 
 const creationSteps = ["basics", "details", "submission"] as const;
@@ -139,6 +140,7 @@ export function CatalogCardForm({
     onDirtyChange,
     onBusyChange,
     onStage,
+    resumeEditorState,
 }: {
     companyId: string;
     categories?: CatalogCategory[];
@@ -153,21 +155,34 @@ export function CatalogCardForm({
     onDirtyChange?: (dirty: boolean) => void;
     onBusyChange?: (busy: boolean) => void;
     onStage?: (request: CatalogCardRequest) => void;
+    resumeEditorState?: CatalogEditorState | null;
 }) {
     const { t } = useTranslation();
     const declaration = useMarkingDeclaration();
     const declarationCodes = declarationTnVedCodes(declaration?.product.tnVed);
     const singleDeclarationCode = declarationCodes.length === 1 ? declarationCodes[0] : '';
     const idPrefix = submissionId ? `catalog-edit-${submissionId}` : "catalog";
-    const [categoryId, setCategoryId] = useState(initialCard?.categoryId ?? 0);
-    const [lookupTnved, setLookupTnved] = useState(initialCard?.tnved ?? "");
+    const [initialValues] = useState<CatalogFormValues>(() =>
+        resumeEditorState
+            ? { ...emptyCatalogForm, ...resumeEditorState.values, sendToModeration: false }
+            : initialCard
+              ? catalogFormFromCard(initialCard)
+              : { ...emptyCatalogForm, name: declaration?.product.name ?? '', gtin: declaration?.product.gtin ?? '', tnved: singleDeclarationCode },
+    );
+    const [categoryId, setCategoryId] = useState(() => Number(initialValues.categoryId));
+    const [lookupTnved, setLookupTnved] = useState(() =>
+        initialCard || resumeEditorState ? initialValues.tnved.trim() : "",
+    );
     const [recoveryNotice, setRecoveryNotice] = useState("");
     const [submissionError, setSubmissionError] = useState<Error | null>(null);
     const [checkingReceipt, setCheckingReceipt] = useState(false);
-    const [mediaOpened, setMediaOpened] = useState(false);
+    const [mediaOpened, setMediaOpened] = useState(() =>
+        resumeEditorState?.step === 2 && Boolean(initialValues.photoUrl || initialValues.images.length),
+    );
     const [gtinVisited, setGtinVisited] = useState(false);
-    const [step, setStep] = useState(0);
-    const wizard = !submissionId && !readOnly;
+    const [savedStep, setSavedStep] = useState<number>(resumeEditorState?.step ?? 0);
+    const [step, setStep] = useState(savedStep);
+    const wizard = !readOnly && (!submissionId || Boolean(resumeEditorState));
     const finalStep = !wizard || step === creationSteps.length - 1;
     const client = useQueryClient();
     const savedId = useRef(submissionId);
@@ -248,9 +263,7 @@ export function CatalogCardForm({
     const form = useForm<CatalogFormValues>({
         shouldUnregister: false,
         shouldFocusError: false,
-        defaultValues: initialCard
-            ? catalogFormFromCard(initialCard)
-            : { ...emptyCatalogForm, name: declaration?.product.name ?? '', gtin: declaration?.product.gtin ?? '', tnved: singleDeclarationCode },
+        defaultValues: initialValues,
         resolver: (input, context, options) =>
             zodResolver(
                 createCatalogFormSchema(model, (key) =>
@@ -274,11 +287,11 @@ export function CatalogCardForm({
     );
     const model = attributes.data ?? [];
     const dirty =
-        hasCatalogFormChanges(
+        (wizard ? form.formState.isDirty || step !== savedStep : hasCatalogFormChanges(
             values,
             initialCard ? catalogFormFromCard(initialCard) : emptyCatalogForm,
             model,
-        ) ||
+        )) ||
         mutation.isPending ||
         checkingReceipt ||
         form.formState.isSubmitting;
@@ -347,9 +360,14 @@ export function CatalogCardForm({
     const submit = async (request: CatalogCardRequest, send = false) => {
         const scope = captureMarkingScope();
         if (inFlight.current || readOnly) return;
-        if ((send || onStage) && (duplicateGtin || gtinLookup.isWaiting)) return;
-        if (onStage) { onStage(request); onDirtyChange?.(false); return; }
+        if ((send || (onStage && !request.editorState)) && (duplicateGtin || gtinLookup.isWaiting)) return;
+        if (onStage && !request.editorState) {
+            onStage(request);
+            onDirtyChange?.(false);
+            return;
+        }
         inFlight.current = true;
+        const wasNew = !savedId.current;
         sendIntent.current = send;
         setSentRequest(request);
         savedReceipt.current = null;
@@ -357,7 +375,10 @@ export function CatalogCardForm({
         setSubmissionError(null);
         try {
             const receipt = await mutation.mutateAsync({ request, send });
-            if (send) form.reset(form.getValues());
+            if (send || request.editorState) {
+                form.reset(form.getValues());
+                setSavedStep(step);
+            }
             onSubmitted(receipt);
             requestId.current = crypto.randomUUID();
             setSentRequest(submissionId ? null : request);
@@ -410,23 +431,29 @@ export function CatalogCardForm({
                 // A concurrent call may already own this UUID. Failed reads cannot
                 // authorize another payload, including preflight GTIN conflicts.
             }
-            if (
-                recovered &&
-                (["Accepted", "Sending", "Unknown"].includes(recovered.state) ||
-                    (send && recovered.state === "Rejected"))
-            ) {
-                // Use the stored outcome when the transport lost the send response.
-                if (send) form.reset(form.getValues());
+            const recoveredNewDraft = Boolean(request.editorState && wasNew && recovered?.state === "Draft");
+            if (recovered && (recoveredNewDraft ||
+                ["Accepted", "Sending", "Unknown"].includes(recovered.state) ||
+                (send && recovered.state === "Rejected"))) {
+                // A new draft can be recovered by its creation request ID. A PUT needs its own replay.
+                savedId.current = recovered.id;
+                if (send || recoveredNewDraft) {
+                    form.reset(form.getValues());
+                    setSavedStep(step);
+                }
                 onSubmitted(recovered);
                 requestId.current = crypto.randomUUID();
                 setSentRequest(submissionId ? null : request);
                 return;
             }
-            const notice = catalogFailureRecoveryNotice(
+            const outcome = catalogFailureRecoveryNotice(
                 status,
                 code,
                 receiptState,
             );
+            const uncertainDraftUpdate = request.editorState && !wasNew &&
+                receiptState === "Draft" && (status === null || status === 408 || status >= 500);
+            const notice = uncertainDraftUpdate ? "unknownAfterError" : outcome;
             setSubmissionError(
                 error instanceof Error
                     ? error
@@ -496,6 +523,25 @@ export function CatalogCardForm({
         ),
         focusInvalid,
     );
+    const saveWizardProgress = () => {
+        const values = structuredClone(form.getValues());
+        const productGroupCode = Number(values.productGroupCode);
+        const categoryId = Number(values.categoryId);
+        const gtin = values.gtin.trim();
+        void submit({
+            requestId: requestId.current,
+            categoryId: Number.isSafeInteger(categoryId) && categoryId > 0 ? categoryId : 0,
+            productGroupCode: Number.isSafeInteger(productGroupCode) && productGroupCode > 0 ? productGroupCode : null,
+            gtin: gtin && !catalogGtinError(gtin) ? gtin.padStart(14, "0") : "",
+            name: values.name.trim().slice(0, 1000),
+            brand: values.brand.trim().slice(0, 255),
+            tnved: values.tnved.trim().slice(0, 10),
+            attributes: [],
+            photoUrl: null,
+            sendToModeration: false,
+            editorState: { version: 1, step: step as CatalogEditorState["step"], values },
+        });
+    };
     const mediaOpen =
         mediaOpened ||
         Boolean(form.formState.errors.photoUrl || form.formState.errors.images);
@@ -508,9 +554,6 @@ export function CatalogCardForm({
         getHttpErrorStatus(submissionError),
         getHttpErrorCode(submissionError),
     );
-    const payloadConflict =
-        getHttpErrorCode(submissionError) ===
-        "error.honest_sign_catalog_request_payload_conflict";
     const sendDisabled = !modelReady || Boolean(gtinError) || duplicateGtin || gtinLookup.isWaiting ||
         form.formState.isSubmitting || mutation.isPending;
     const basics = (
@@ -678,7 +721,7 @@ export function CatalogCardForm({
                         )}
                         {field === "gtin" &&
                             values.gtinMode === "existing" &&
-                            !submissionId && (
+                            (!submissionId || (resumeEditorState && !identityLocked)) && (
                                 <CatalogGtinPicker
                                     companyId={companyId}
                                     disabled={locked}
@@ -835,7 +878,7 @@ export function CatalogCardForm({
                             {t("honestSign.catalog.detailsStage")}
                         </h3>
                         <p className="text-sm text-muted-foreground">
-                            {t("honestSign.catalog.draftDetailsHelp")}
+                            {t(wizard ? "honestSign.catalog.wizard.detailsHelp" : "honestSign.catalog.draftDetailsHelp")}
                         </p>
                     </div>
                     {attributes.isPending ? (
@@ -1001,7 +1044,7 @@ export function CatalogCardForm({
                     >
                         <p>{submissionError.message}</p>
                         <CatalogErrorDetails error={submissionError} />
-                        {!gtinPreflightConflict && !payloadConflict && (
+                        {!gtinPreflightConflict && recoveryNotice === "editableAfterError" && (
                             <p className="mt-2">
                                 {t("honestSign.catalog.retryNotice")}
                             </p>
@@ -1042,7 +1085,13 @@ export function CatalogCardForm({
                             {t("common.next")}
                         </Button>
                     )}
-                    {!locked && (!onStage || finalStep) && (
+                    {wizard && !locked && (
+                        <Button type="button" variant="outline" disabled={busy} onClick={saveWizardProgress}>
+                            <Save className="size-4" aria-hidden="true" />
+                            {t("honestSign.catalog.createDraft")}
+                        </Button>
+                    )}
+                    {!locked && (!wizard || (onStage && finalStep)) && (
                         <Button
                             type="button"
                             variant="outline"
@@ -1111,6 +1160,7 @@ export function CatalogCardForm({
                                 setCategoryId(0);
                                 setLookupTnved("");
                                 setStep(0);
+                                setSavedStep(0);
                                 setSentRequest(null);
                                 requestId.current = crypto.randomUUID();
                                 mutation.reset();

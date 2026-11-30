@@ -486,11 +486,16 @@ test('CRPT sends a saved local draft to moderation in its creation feed', async 
   await categoryPicker.press('Enter');
   await editor.getByRole('button', { name: 'Сохранить в ZNAQ', exact: true }).click();
   const card = page.getByRole('dialog', { name: 'Карточка товара', exact: true });
+  await card.getByRole('button', { name: 'Продолжить заполнение', exact: true }).click();
+  await card.getByRole('button', { name: 'Далее', exact: true }).click();
+  await card.getByRole('button', { name: 'Далее', exact: true }).click();
   await expect(card.getByRole('button', { name: 'Создать черновик в НК', exact: true })).toBeVisible();
-  expect(saved).toMatchObject({ gtin, name, sendToModeration: false });
+  expect(saved).toMatchObject({ gtin, name, sendToModeration: false, editorState: { version: 1, step: 0 } });
   expect(sends).toEqual([]);
   await card.getByRole('button', { name: 'Отправить на модерацию', exact: true }).click();
   await expect(card.getByRole('region', { name: 'Ответ заявки НК', exact: true })).toContainText(feedId);
+  expect(saved).toMatchObject({ gtin, name, sendToModeration: false });
+  expect(saved).not.toHaveProperty('editorState');
   expect(sends).toEqual([{ method: 'POST', mode: 'true' }]);
   expect(moderationRequests).toEqual([]);
 });

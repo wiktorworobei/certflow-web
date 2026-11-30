@@ -1067,7 +1067,8 @@
                 "label": "Card creation steps",
                 "basics": "Basic information",
                 "details": "Attributes",
-                "submission": "Photos and submission"
+                "submission": "Photos and submission",
+                "detailsHelp": "Save your progress and resume from this step. Starred fields are required for moderation."
             },
             "draftDetailsHelp": "Basic information is enough to create a draft. Starred attributes are needed before the separate moderation action. Expand other sections when needed.",
             "requiredAttributes": "Required attributes for moderation",

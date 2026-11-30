@@ -98,6 +98,7 @@ export function CatalogCardWorkflow({
     const [providerChecked, setProviderChecked] = useState(false);
     const [editorDirty, setEditorDirty] = useState(false);
     const [editorOpened, setEditorOpened] = useState(initialEditorOpen);
+    const [resumedEditorId, setResumedEditorId] = useState<string | null>(null);
     const [editorBusy, setEditorBusy] = useState(false);
     const [recoveredError, setRecoveredError] = useState<Error | null>(null);
     const moderateButton = useRef<HTMLButtonElement>(null);
@@ -302,13 +303,16 @@ export function CatalogCardWorkflow({
     const data = card.data;
     const hasCurrentCardLookup = catalogFeedLookupGtins(feed.data, data?.gtin).length > 0;
     const isLocalDraft = Boolean(data?.draft && feed.data?.submissionState === "Draft");
+    const editorSnapshot = data?.draft?.editorState;
+    const resumeEditorState = isLocalDraft && editorSnapshot?.version === 1 ? editorSnapshot : undefined;
+    const showEditor = resumeEditorState ? resumedEditorId === submissionId : editorOpened;
     const providerStatus = catalogProviderStatus(data);
     const providerActions = catalogProviderActions(data);
     const canEditCard = Boolean(data?.canEdit && providerActions.canEdit);
     const published = data?.isSigned === true && providerStatus === "published";
-    const showModeration = Boolean(!isLocalDraft && data && data.goodId > 0 && data.canModerate && providerActions.canModerate &&
+    const showModeration = Boolean(!isLocalDraft && !editorSnapshot && data && data.goodId > 0 && data.canModerate && providerActions.canModerate &&
         acceptedModerationFor !== submissionId);
-    const showSigning = Boolean(!isLocalDraft && data && data.goodId > 0 && data.canSign && providerActions.canSign &&
+    const showSigning = Boolean(!isLocalDraft && !editorSnapshot && data && data.goodId > 0 && data.canSign && providerActions.canSign &&
         acceptedSigningFor !== submissionId);
     const retryRejected = !waitingForFeed && Boolean(
         canEditCard && (
@@ -785,7 +789,8 @@ export function CatalogCardWorkflow({
                             )}
                         {data.draft &&
                             data.status !== "identity_pending" &&
-                            (data.goodId === 0 ? (
+                            (!editorSnapshot || resumeEditorState) &&
+                            (data.goodId === 0 && !resumeEditorState ? (
                                 <CatalogCardForm
                                     key={`${submissionId}-${data.goodId}`}
                                     companyId={companyId}
@@ -802,10 +807,11 @@ export function CatalogCardWorkflow({
                                 />
                             ) : (
                                 <Collapsible
-                                    open={editorOpened}
+                                    open={showEditor}
                                     onOpenChange={(open) => {
-                                        if (!editorDirty && !editorBusy)
-                                            setEditorOpened(open);
+                                        if (editorDirty || editorBusy) return;
+                                        if (resumeEditorState) setResumedEditorId(open ? submissionId : null);
+                                        else setEditorOpened(open);
                                     }}
                                     className="border-t pt-4"
                                 >
@@ -813,14 +819,17 @@ export function CatalogCardWorkflow({
                                         <Button
                                             type="button"
                                             variant="outline"
-                                            disabled={editorDirty || editorBusy}
+                                            disabled={editorDirty || editorBusy || Boolean(resumeEditorState &&
+                                                (!available.canEdit || card.isFetching || feed.isFetching))}
                                         >
                                             {t(
-                                                editorOpened
+                                                showEditor
                                                     ? "honestSign.catalog.workflow.cancelEdit"
-                                                    : canEditCard
-                                                      ? "honestSign.catalog.workflow.edit"
-                                                      : "honestSign.catalog.products.showAttributes",
+                                                    : resumeEditorState
+                                                      ? "honestSign.catalog.products.keepEditing"
+                                                      : canEditCard
+                                                        ? "honestSign.catalog.workflow.edit"
+                                                        : "honestSign.catalog.products.showAttributes",
                                             )}
                                         </Button>
                                     </CollapsibleTrigger>
@@ -831,6 +840,7 @@ export function CatalogCardWorkflow({
                                             categories={categories}
                                             productGroups={productGroups}
                                             initialCard={data.draft}
+                                            resumeEditorState={resumeEditorState}
                                             submissionId={submissionId}
                                             externalGoodId={data.goodId}
                                             retryRejected={retryRejected}

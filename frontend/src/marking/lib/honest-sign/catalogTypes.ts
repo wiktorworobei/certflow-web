@@ -1,4 +1,5 @@
 import type { HonestSignResponseDiagnostics } from "@marking/lib/honest-sign/errorDiagnostics";
+import type { CatalogFormValues } from "./catalogForm";
 
 export type CatalogCategory = {
     id: number;
@@ -93,8 +94,15 @@ export type CatalogAttribute = {
     hasUnsupportedDictionary: boolean;
     optionsFromClassifier?: boolean;
 };
+export type CatalogEditorState = {
+    version: 1;
+    step: 0 | 1 | 2;
+    values: Partial<CatalogFormValues>;
+};
+
 export type CatalogCardRequest = {
     requestId: string;
+    editorState?: CatalogEditorState | null;
     categoryId: number;
     gtin: string;
     name: string;
