@@ -1,8 +1,9 @@
 import { useEffect, useId, useState } from 'react';
-import { Alert, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, InputAdornment, LinearProgress, List, ListItemButton, Pagination, Stack, TextField, Typography, useMediaQuery, useTheme } from '@mui/material';
+import { Alert, Box, Button, Chip, DialogActions, DialogContent, DialogTitle, IconButton, InputAdornment, LinearProgress, List, ListItemButton, Pagination, Stack, TextField, Typography, useMediaQuery, useTheme } from '@mui/material';
 import { CheckCircleOutlineRounded, CloseRounded, MenuBookOutlined, SearchRounded } from '@mui/icons-material';
 import { date, errorMessage } from './types';
 import { tnvedApi, type TnVedCode } from './tnvedApi';
+import { ClassifierPickerDialog } from './ClassifierPickerDialog';
 
 interface Props {
   firmId: string; value: string; productName?: string; disabled?: boolean; append?: boolean;
@@ -33,13 +34,12 @@ function TnVedDialog({ firmId, value, productName, append, onClose, onSelect }: 
   const data = waiting ? undefined : search.currentData;
   const loading = available && (waiting || search.isFetching);
   function changeQuery(next: string) { setQuery(next); setPage(1); setSelected(null); }
-  return <Dialog open onClose={onClose} maxWidth="lg" fullWidth fullScreen={mobile} aria-labelledby={titleId}
-    sx={mobile ? { '& .MuiDialog-paper.MuiDialog-paper': { m: 0, width: '100%', maxWidth: '100%', height: '100dvh', maxHeight: '100dvh', borderRadius: 0 } } : undefined}>
-    <DialogTitle id={titleId} sx={{ pr: 7 }}>
-      <Stack direction="row" alignItems="center" spacing={1}><MenuBookOutlined color="primary"/><span>Подбор кода ТН ВЭД</span></Stack>
+  return <ClassifierPickerDialog onClose={onClose} maxWidth="lg" mobile={mobile} titleId={titleId} title={
+    <DialogTitle id={`${titleId}-heading`} sx={{ pr: 7 }}>
+      <Stack direction="row" alignItems="center" spacing={1}><MenuBookOutlined color="primary"/><span id={titleId}>Подбор кода ТН ВЭД</span></Stack>
       <Typography variant="body2" color="text.secondary" sx={{ mt: .75 }}>Найдите код по номеру или наименованию и подставьте его в продукцию.</Typography>
       <IconButton aria-label="Закрыть подбор ТН ВЭД" onClick={onClose} sx={{ position: 'absolute', right: 12, top: 12 }}><CloseRounded/></IconButton>
-    </DialogTitle>
+    </DialogTitle>}>
     <DialogContent dividers sx={{ p: { xs: 2, sm: 3 } }}>
       {settings.isFetching && !settings.currentData && <LinearProgress aria-label="Загрузка справочника ТН ВЭД"/>}
       {settings.error && <Alert severity="error" action={<Button color="inherit" onClick={() => void settings.refetch()}>Повторить</Button>}>{errorMessage(settings.error)}</Alert>}
@@ -95,5 +95,5 @@ function TnVedDialog({ firmId, value, productName, append, onClose, onSelect }: 
       <Button type="button" onClick={onClose}>Отмена</Button>
       <Button type="button" variant="contained" disabled={!selected || loading} onClick={() => { if (selected) onSelect(selected); }}>{applyLabel}</Button>
     </DialogActions>
-  </Dialog>;
+  </ClassifierPickerDialog>;
 }

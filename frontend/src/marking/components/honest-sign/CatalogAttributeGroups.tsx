@@ -12,6 +12,7 @@ import {
     catalogAttributeKey,
     groupCatalogAttributes,
     isCoreCatalogAttribute,
+    isCatalogOkpd2Attribute,
 } from "@marking/lib/honest-sign/catalogForm";
 
 import type {
@@ -22,12 +23,14 @@ import type { CatalogAttribute } from "@marking/lib/honest-sign/catalogTypes";
 import type { UseFormReturn } from "react-hook-form";
 
 export function CatalogAttributeGroups({
+    companyId,
     model,
     values,
     form,
     disabled,
     idPrefix,
 }: {
+    companyId: string;
     model: CatalogAttribute[];
     values: CatalogFormValues;
     form: UseFormReturn<CatalogFormValues>;
@@ -35,7 +38,7 @@ export function CatalogAttributeGroups({
     idPrefix: string;
 }) {
     const { t } = useTranslation();
-    const [opened, setOpened] = useState<string[]>([]);
+    const [opened, setOpened] = useState<Record<string, boolean>>({});
     const groups = groupCatalogAttributes(model, values);
     const layerLabel = (group: CatalogAttributeGroup) =>
         group.layer === "general"
@@ -46,6 +49,7 @@ export function CatalogAttributeGroups({
             {group.attributes.map((attribute) => (
                 <CatalogAttributeFields
                     key={attribute.id}
+                    companyId={companyId}
                     idPrefix={idPrefix}
                     attribute={attribute}
                     form={form}
@@ -100,7 +104,9 @@ export function CatalogAttributeGroups({
                                 ],
                             ),
                         );
-                        const open = opened.includes(group.key) || hasErrors;
+                        const open =
+                            hasErrors ||
+                            (opened[group.key] ?? group.attributes.some(isCatalogOkpd2Attribute));
                         const filled = group.attributes.filter((attribute) =>
                             values.attributes[
                                 catalogAttributeKey(attribute.id)
@@ -111,13 +117,10 @@ export function CatalogAttributeGroups({
                                 key={group.key}
                                 open={open}
                                 onOpenChange={(next) =>
-                                    setOpened((current) =>
-                                        next
-                                            ? [...current, group.key]
-                                            : current.filter(
-                                                  (key) => key !== group.key,
-                                              ),
-                                    )
+                                    setOpened((current) => ({
+                                        ...current,
+                                        [group.key]: next,
+                                    }))
                                 }
                             >
                                 <CollapsibleTrigger className="flex w-full items-center justify-between gap-3 rounded-sm py-4 text-left text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring">
@@ -156,12 +159,8 @@ export function CatalogAttributeGroups({
                                         className={`size-4 shrink-0 transition-transform motion-reduce:transition-none ${open ? "rotate-180" : ""}`}
                                     />
                                 </CollapsibleTrigger>
-                                <CollapsibleContent
-                                    forceMount
-                                    hidden={!open}
-                                    className="pb-5"
-                                >
-                                    {fields(group, false)}
+                                <CollapsibleContent className="pb-5">
+                                    {open && fields(group, false)}
                                 </CollapsibleContent>
                             </Collapsible>
                         );

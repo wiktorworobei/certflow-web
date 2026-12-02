@@ -23,4 +23,4 @@ for (const entry of entries) {
 }
 const central = Buffer.concat(directory); const end = Buffer.alloc(22); end.writeUInt32LE(0x06054b50); end.writeUInt16LE(entries.length, 8); end.writeUInt16LE(entries.length, 10); end.writeUInt32LE(central.length, 12); end.writeUInt32LE(offset, 16);
 await mkdir(path.dirname(output), { recursive: true }); await writeFile(output, Buffer.concat([...local, central, end]));
-console.log(`Packaged ZNAQ → ФГИС (${entries.length} files)`);
+console.log(`Packaged ЗNAK → ФГИС (${entries.length} files)`);

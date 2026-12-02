@@ -386,9 +386,9 @@ test('real extension connects the app to an existing tab, fills a draft and reje
       });
       window.postMessage({ channel: 'znaq-fgis-request', action: 'status', requestId: 'unpaired-test' }, location.origin);
     }));
-    expect(denied).toContain('Подключите эту вкладку ZNAQ');
+    expect(denied).toContain('Подключите эту вкладку ЗNAK');
     await worker.evaluate(async () => { await (globalThis as any).chrome.storage.local.set({ appOrigins: [] }); });
     await dialog.getByRole('button', { name: 'Обновить список вкладок', exact: true }).click();
-    await expect(dialog).toContainText('Подключите эту вкладку ZNAQ через значок расширения.');
+    await expect(dialog).toContainText('Подключите эту вкладку ЗNAK через значок расширения.');
   } finally { await context.close(); }
 });

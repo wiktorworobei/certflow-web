@@ -1,12 +1,13 @@
 {
   "manifest_version": 3,
-  "name": "ZNAQ → ФГИС",
-  "version": "1.1.0",
+  "name": "ЗNAK → ФГИС",
+  "version": "1.1.1",
+  "icons": { "16": "icon-16.png", "32": "icon-32.png", "48": "icon-48.png", "128": "icon-128.png" },
   "description": "Перенос сведений декларации, проверка черновиков ФГИС и работа с открытым кабинетом «Платежи» НИА.",
   "permissions": ["activeTab", "scripting", "storage"],
   "host_permissions": ["https://srd.fsa.gov.ru/*", "https://pay.niakk.ru/*"],
   "optional_host_permissions": ["https://*/*", "http://localhost/*", "http://127.0.0.1/*"],
   "background": { "service_worker": "background.js" },
-  "action": { "default_title": "ZNAQ → ФГИС", "default_popup": "popup.html" },
+  "action": { "default_title": "ЗNAK → ФГИС", "default_popup": "popup.html", "default_icon": { "16": "icon-16.png", "32": "icon-32.png" } },
   "content_scripts": [{ "matches": ["https://srd.fsa.gov.ru/*"], "js": ["protocol.js", "form.js", "srd.js", "target.js"], "run_at": "document_idle" }]
 }

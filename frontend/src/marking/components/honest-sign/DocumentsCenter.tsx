@@ -220,7 +220,10 @@ export function DocumentsCenter({
                         </div>
                         <DropdownMenu>
                             <DropdownMenuTrigger asChild>
-                                <Button type="button">
+                                <Button
+                                    type="button"
+                                    className="bg-yellow-300 text-slate-950 hover:bg-yellow-200"
+                                >
                                     <CirclePlus aria-hidden="true" />
                                     {t("honestSign.documentsCenter.create")}
                                     <ChevronDown aria-hidden="true" />

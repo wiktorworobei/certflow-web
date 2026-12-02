@@ -5,7 +5,7 @@ export async function installCertificatePluginFixture(page: Page, unavailable = 
   await page.addInitScript(({ unavailable }) => {
     const w = window as unknown as Record<string, unknown>;
     w.certificateSignedMessages = [];
-    const certificate = { HasPrivateKey: true, SubjectName: 'CN=Тестовый пользователь', IssuerName: 'CN=Тестовый УЦ', Thumbprint: 'A'.repeat(40), ValidFromDate: '2026-01-01', ValidToDate: '2099-01-01' };
+    const certificate = { HasPrivateKey: async () => true, SubjectName: 'CN=Тестовый пользователь', IssuerName: 'CN=Тестовый УЦ', Thumbprint: 'A'.repeat(40), ValidFromDate: '2026-01-01', ValidToDate: '2099-01-01' };
     const certificates = { Count: 1, Find: async () => certificates, Item: async () => certificate };
     w.cadesplugin = { CADESCOM_BASE64_TO_BINARY: 1, CADESCOM_CADES_BES: 1, CreateObjectAsync: async (kind: string) => {
       if (unavailable) throw new Error('КриптоПро недоступен. Установите КриптоПро ЭЦП Browser plug-in.');

@@ -44,6 +44,39 @@ export type CatalogFormValues = {
 export const catalogAttributeKey = (id: number) => `attr_${id}`;
 export const isCatalogPermitAttribute = (id: number) =>
     [23555, 23890, 23561, 23557].includes(id);
+export const isCatalogOkpd2Attribute = (attribute: CatalogAttribute) =>
+    attribute.id === 3961 ||
+    attribute.id === 13936 ||
+    /^(?:(?:код|группа)\s+)?(?:окпд|okpd)[\s-]*2(?:\s*\(.*\))?$/iu.test(
+        attribute.name.trim(),
+    );
+
+const catalogOkpd2CodeIn = (text: string) =>
+    /^\d{2}(?:\.\d{1,2}){0,2}(?:\.\d{3})?(?=$|[\s(:\-–—])/u.exec(text.trim())?.[0];
+
+export function catalogOkpd2Choice(option: CatalogAttribute["options"][number]) {
+    const label = option.label.trim();
+    const labelCode = catalogOkpd2CodeIn(label);
+    const code = catalogOkpd2CodeIn(option.value) ?? labelCode ?? option.value;
+    const name = labelCode === code
+        ? label.slice(code.length).replace(/^[\s:\-–—]+/u, "")
+        : label;
+    return { code, name, value: option.value };
+}
+
+export function catalogOkpd2FromDeclaration(attribute: CatalogAttribute, code: string) {
+    if (attribute.requirement === "b" || attribute.valueTypes.length) return "";
+    if (attribute.options.some((option) => option.value === code)) return code;
+    const matchingOptions = attribute.options.filter(
+        (option) => catalogOkpd2Choice(option).code === code,
+    );
+    if (matchingOptions.length === 1) return matchingOptions[0].value;
+    if (attribute.presetOnly || attribute.fieldType !== "text") return "";
+    const format = attribute.id === 13936
+        ? /^\d{2}\.\d{2}\.\d{2}\.\d{3}$/
+        : /^\d{2}(?:\.\d{1,2}){0,2}(?:\.\d{3})?$/;
+    return format.test(code) ? code : "";
+}
 export const isValidCatalogTnved = (value: string) =>
     /^\d{4,10}$/.test(value.trim());
 export const catalogPhotoTypes = [

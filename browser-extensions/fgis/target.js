@@ -18,8 +18,8 @@
     const shadow = panel.attachShadow({ mode: 'closed' });
     const style = document.createElement('style');
     style.textContent = ':host{all:initial;position:fixed;right:16px;bottom:16px;z-index:2147483647;width:min(370px,calc(100vw - 32px));font:14px/1.5 system-ui;color:#142119}section{background:#f3f5f0;border:2px solid #142119;border-radius:12px;padding:18px;box-shadow:0 8px 40px #0005}h2{font-size:18px;margin:0}select,button{font:inherit;max-width:100%;margin-top:10px}select{width:100%;padding:8px}button{padding:8px 12px;cursor:pointer;background:#142119;color:#dcfa78;border:0;border-radius:7px}p{margin:10px 0;overflow-wrap:anywhere}.row{display:flex;gap:8px;flex-wrap:wrap}';
-    const section = document.createElement('section'); section.setAttribute('aria-label', 'Сопоставление полей ZNAQ');
-    const title = document.createElement('h2'); title.textContent = `ZNAQ → ФГИС · ${payload.reference}`;
+    const section = document.createElement('section'); section.setAttribute('aria-label', 'Сопоставление полей ЗNAK');
+    const title = document.createElement('h2'); title.textContent = `ЗNAK → ФГИС · ${payload.reference}`;
     const hint = document.createElement('p'); hint.textContent = 'Выберите реквизит и нажмите «Указать поле». Затем нажмите на поле в форме. Привязка запоминается для следующих деклараций.';
     const select = document.createElement('select'); select.setAttribute('aria-label', 'Реквизит декларации');
     for (const field of payload.fields) { const option = document.createElement('option'); option.value = field.key; option.textContent = `${field.group} · ${field.label}`; select.append(option); }
@@ -41,7 +41,7 @@
           if (Object.entries(bindings).some(([otherKey, other]) => otherKey !== selectedKey && other.selector === binding.selector))
             throw new Error('Это поле уже связано с другим реквизитом. Удалите прежнюю привязку.');
           bindings[selectedKey] = binding; await chrome.storage.local.set({ [key]: bindings });
-          stopPicking(); feedback.textContent = 'Сопоставлено. Выберите следующий реквизит или вернитесь в ZNAQ для заполнения.';
+          stopPicking(); feedback.textContent = 'Сопоставлено. Выберите следующий реквизит или вернитесь в ЗNAK для заполнения.';
         } catch (error) { feedback.textContent = error.message; }
       };
       const escape = event => { if (event.key === 'Escape') { stopPicking(); feedback.textContent = 'Выбор поля отменён.'; } };

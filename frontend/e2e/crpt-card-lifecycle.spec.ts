@@ -176,7 +176,7 @@ test('CRPT separates saved drafts from confirmed provider drafts and does not mo
     return json({ items: [], total: 0, unreadCount: 0 });
   });
 
-  await page.goto('/#/crpt?environment=sandbox');
+  await page.goto('/#/crpt?service=catalog&environment=sandbox');
   await page.getByRole('button', { name: 'Создать новую позицию', exact: true }).click();
   const editor = page.getByRole('dialog', { name: 'Новая карточка товара', exact: true });
   const step = editor.locator('[aria-current="step"]');
@@ -195,7 +195,7 @@ test('CRPT separates saved drafts from confirmed provider drafts and does not mo
   await editor.getByRole('button', { name: 'Подобрать категории', exact: true }).click();
   await editor.locator('#catalog-category').fill('100');
   await page.getByRole('option', { name: /Моторные масла/ }).click();
-  await expect(editor.getByRole('button', { name: 'Сохранить в ZNAQ', exact: true })).toBeEnabled();
+  await expect(editor.getByRole('button', { name: 'Сохранить в ЗNAK', exact: true })).toBeEnabled();
   await next.click();
   await expect(step).toContainText('Характеристики');
   await expect(editor.locator('#catalog-name')).toBeHidden();

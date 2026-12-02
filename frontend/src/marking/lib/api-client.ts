@@ -33,7 +33,7 @@ apiClient.interceptors.request.use(
     if (config.authVersion !== undefined && config.authVersion !== config.certflowScope.epoch)
       throw new Error('Компания или пользователь изменились. Операция остановлена.');
     if (!session.user || !session.token || !session.firmId)
-      throw new Error('Войдите в ZNAQ и выберите компанию.');
+      throw new Error('Войдите в ЗNAK и выберите компанию.');
     const expectedFirm =
       config.headers.get('X-Company-Id') || config.certflowFirm || session.firmId;
     if (

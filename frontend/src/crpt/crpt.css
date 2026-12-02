@@ -1,16 +1,18 @@
 .crpt-page {
+  --crpt-accent: var(--cf-accent);
+  --crpt-soft: var(--cf-accent-soft);
+  --crpt-border: var(--cf-border);
   min-width: 0;
 }
 .crpt-page .page-title .eyebrow {
-  color: var(--cf-accent-text);
+  color: var(--crpt-accent);
 }
 .crpt-banner {
   display: flex;
   align-items: center;
   gap: 18px;
-  background: var(--cf-sidebar);
-  color: var(--cf-sidebar-strong);
-  border: 1px solid var(--cf-sidebar-border);
+  background: color-mix(in srgb, var(--sidebar-accent) 9%, var(--sidebar));
+  color: #f3fafa;
   border-radius: 15px;
   padding: 24px 28px;
   margin-bottom: 24px;
@@ -21,9 +23,9 @@
   width: 46px;
   height: 46px;
   flex-shrink: 0;
-  color: var(--cf-sidebar-accent);
-  border: 1px solid var(--cf-sidebar-border);
-  background: var(--cf-sidebar-active);
+  color: var(--sidebar-accent);
+  border: 1px solid color-mix(in srgb, var(--sidebar-accent) 35%, transparent);
+  background: var(--sidebar-active);
   border-radius: 12px;
 }
 .crpt-banner-symbol svg {
@@ -35,7 +37,7 @@
   letter-spacing: -0.03em;
 }
 .crpt-banner p {
-  color: var(--cf-sidebar-text);
+  color: var(--sidebar-text);
   font-size: 12px;
   margin: 7px 0 0;
   line-height: 1.7;
@@ -44,7 +46,7 @@
   margin-left: auto;
   padding-left: 20px;
   flex-shrink: 0;
-  color: var(--cf-sidebar-muted);
+  color: var(--sidebar-muted);
   font-size: 10px;
   letter-spacing: 0.05em;
 }
@@ -63,10 +65,26 @@
   font-size: 13px;
   text-transform: none;
 }
+.module-summary-actions .crpt-environments.MuiPaper-root {
+  max-width: 100%;
+  padding: 2px;
+  background: transparent;
+  border-color: color-mix(in srgb, var(--sidebar-muted) 50%, var(--sidebar));
+}
+.module-summary-actions .crpt-environments .MuiTab-root {
+  min-height: 44px;
+  padding-inline: 12px;
+  color: var(--sidebar-text);
+}
+.module-summary-actions .crpt-environments .Mui-selected { color: var(--sidebar-accent); }
+.module-summary-actions .crpt-environments .MuiTabs-indicator { background: var(--sidebar-accent); }
+.crpt-summary-empty { padding: 16px 18px; }
+.crpt-summary-empty > div { display: flex; flex-wrap: wrap; gap: 4px 8px; margin-top: 6px; }
+.crpt-summary-empty .MuiButton-root { min-height: 44px; }
 .crpt-environments .MuiChip-root {
-  color: var(--cf-accent-text);
-  border-color: var(--cf-border);
-  background: var(--cf-accent-soft);
+  color: var(--crpt-accent);
+  border-color: var(--crpt-border);
+  background: var(--crpt-soft);
   font-size: 10px;
 }
 .crpt-environment-note {
@@ -123,8 +141,8 @@
 }
 .crpt-catalog-intro > .MuiChip-root {
   margin-top: 4px;
-  color: var(--cf-accent-text);
-  border-color: var(--cf-border);
+  color: var(--crpt-accent);
+  border-color: var(--crpt-border);
   font-size: 10px;
 }
 .crpt-panel {
@@ -241,7 +259,7 @@
   background: var(--cf-surface-soft);
 }
 .crpt-table .crpt-row-selected td {
-  background: var(--cf-accent-soft);
+  background: var(--crpt-soft);
 }
 .crpt-table td > .MuiButton-root {
   font-size: 10px;
@@ -262,10 +280,10 @@
   gap: 14px;
   flex-wrap: wrap;
   padding: 10px 14px;
-  background: var(--cf-accent-soft);
-  color: var(--cf-accent-text);
+  background: var(--crpt-soft);
+  color: var(--crpt-accent);
   font-size: 11px;
-  border: 1px solid var(--cf-border);
+  border: 1px solid var(--crpt-border);
   border-radius: 8px;
   margin-bottom: 16px;
 }
@@ -296,7 +314,7 @@
   color: var(--cf-muted);
 }
 .crpt-empty > svg {
-  color: var(--cf-accent-text);
+  color: var(--crpt-accent);
   font-size: 34px;
   margin-bottom: 14px;
   opacity: 0.6;
@@ -322,7 +340,7 @@
   line-height: 1.8;
 }
 .crpt-catalog-help > svg {
-  color: var(--cf-accent-text);
+  color: var(--crpt-accent);
   font-size: 17px;
   flex-shrink: 0;
   margin-top: 2px;
@@ -383,7 +401,7 @@
 .crpt-account-list summary {
   cursor: pointer;
   font-size: 11px;
-  color: var(--cf-accent-text);
+  color: var(--crpt-accent);
 }
 .crpt-account-list article {
   display: grid;
@@ -398,7 +416,7 @@
 }
 .crpt-account-list article > small {
   font-size: 10px;
-  color: var(--cf-accent-text);
+  color: var(--crpt-accent);
 }
 .crpt-deletion {
   display: grid;
@@ -437,17 +455,6 @@
   max-height: 90dvh !important;
   overflow-y: auto;
 }
-.crpt-services.MuiPaper-root {
-  margin-bottom: 12px;
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  box-shadow: none;
-  overflow: hidden;
-}
-.crpt-services .MuiTab-root {
-  text-transform: none;
-  font-weight: 650;
-}
 .crpt-suz {
   padding: 0 24px 24px;
   min-width: 0;
@@ -481,8 +488,8 @@
 .crpt-suz-icon {
   padding: 12px;
   border-radius: 12px;
-  background: var(--cf-accent-soft);
-  color: var(--cf-accent-text);
+  background: var(--crpt-soft);
+  color: var(--crpt-accent);
   display: flex;
 }
 .crpt-suz .crpt-toolbar > .MuiTextField-root {
@@ -554,6 +561,10 @@
 .crpt-suz-orders {
   min-width: 1000px;
 }
+.crpt-mobile-sort,
+.crpt-mobile-select-label {
+  display: none;
+}
 .crpt-suz-row-actions {
   display: grid;
   white-space: nowrap;
@@ -564,7 +575,7 @@
   gap: 6px;
 }
 .crpt-suz-order-link {
-  color: var(--cf-accent-text);
+  color: var(--crpt-accent);
   text-align: left;
   font-weight: 650;
   cursor: pointer;
@@ -603,7 +614,7 @@
   margin-top: 16px;
   padding: 18px;
   border-radius: 12px;
-  background: var(--cf-accent-soft);
+  background: var(--crpt-soft);
   font-size: 12px;
 }
 .crpt-suz-catalog-result > strong,
@@ -628,11 +639,11 @@
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 18px 14px;
 }
-.crpt-suz-fields .MuiInputBase-root {
-  background: var(--cf-surface);
-}
 .crpt-suz-order-product-picker {
   grid-column: 2 / -1;
+}
+.crpt-suz-fields .MuiInputBase-root {
+  background: var(--cf-surface);
 }
 .crpt-suz-fields .MuiFormHelperText-root {
   font-size: 10px;
@@ -674,7 +685,7 @@
   font-size: 12px;
 }
 .crpt-suz-status-grid code {
-  color: var(--cf-accent-text);
+  color: var(--crpt-accent);
 }
 .crpt-suz-imports > div {
   display: flex;
@@ -690,12 +701,6 @@
   }
 }
 @media (max-width: 650px) {
-  .crpt-services .MuiTab-root {
-    min-width: 0;
-    flex: 1;
-    font-size: 12px;
-    padding-inline: 10px;
-  }
   .crpt-suz {
     padding: 0 12px 18px;
   }
@@ -779,12 +784,18 @@
   }
   .crpt-toolbar > .MuiButton-root {
     flex: 1 1 auto;
+    min-width: 0;
+    max-width: 100%;
+    white-space: normal;
+    min-height: 44px;
   }
   .crpt-filters {
     gap: 14px;
   }
   .crpt-filters > .MuiTextField-root {
-    width: calc(50% - 7px);
+    width: auto;
+    flex: 1 1 155px;
+    min-width: 0;
   }
   .crpt-filters > .crpt-search {
     flex-basis: 100%;
@@ -807,5 +818,99 @@
   }
   .crpt-access-grid .crpt-toolbar > .MuiTextField-root {
     width: 100%;
+  }
+}
+@media (max-width: 900px) {
+  .crpt-page .crpt-card-register,
+  .crpt-card-register :is(thead, tbody) {
+    display: block;
+    width: 100%;
+    min-width: 0;
+  }
+  .crpt-card-register thead tr {
+    display: block;
+  }
+  .crpt-card-register thead th {
+    display: none;
+  }
+  .crpt-card-register thead th:first-child {
+    display: flex;
+    align-items: center;
+    width: 100%;
+    gap: 6px;
+    padding: 8px 0;
+    position: static;
+    background: transparent;
+  }
+  .crpt-mobile-select-label {
+    display: inline;
+    font-size: 13px;
+    white-space: normal;
+  }
+  .crpt-mobile-sort {
+    display: flex;
+    align-items: center;
+    flex: 1;
+    min-width: 0;
+  }
+  .crpt-mobile-sort .MuiTextField-root {
+    flex: 1;
+    min-width: 0;
+  }
+  .crpt-card-register tbody tr {
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px 12px;
+    border-bottom: 1px solid var(--cf-border);
+    padding: 12px 0;
+  }
+  .crpt-card-register tbody td {
+    display: block;
+    min-width: 0;
+    max-width: 100%;
+    padding: 0;
+    border: 0;
+    font-size: 13px;
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+  .crpt-card-register td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 3px;
+    font-size: 11px;
+    color: var(--cf-muted);
+  }
+  .crpt-card-register td.crpt-card-title,
+  .crpt-card-register tbody tr:not(:has(.crpt-card-title)) .crpt-check-cell + td {
+    order: -1;
+    grid-column: 1 / -1;
+    min-width: 0;
+    min-height: 44px;
+    padding: 7px 44px 0 0;
+    font-weight: 600;
+  }
+  .crpt-card-register tbody td:is(.crpt-check-cell, .crpt-card-select) {
+    position: absolute;
+    inset: 12px 0 auto auto;
+    width: 42px;
+    background: transparent;
+  }
+  .crpt-card-register .crpt-row-selected {
+    background: var(--crpt-soft);
+  }
+  .crpt-card-register td:is(.crpt-card-wide, [colspan]) {
+    grid-column: 1 / -1;
+  }
+  .crpt-card-register .crpt-card-actions > div {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .crpt-card-register .crpt-card-actions .MuiButton-root {
+    min-height: 44px;
+    max-width: 100%;
+    white-space: normal;
   }
 }

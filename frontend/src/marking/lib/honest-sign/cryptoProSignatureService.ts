@@ -16,7 +16,7 @@ type CadesPrivateKey = {
 };
 
 type CadesCertificate = {
-    HasPrivateKey: Promise<boolean>;
+    HasPrivateKey(): Promise<boolean>;
     IssuerName: Promise<string>;
     PrivateKey: Promise<CadesPrivateKey>;
     SubjectName: Promise<string>;
@@ -200,7 +200,7 @@ function extractCommonName(subjectName: string): string | undefined {
     return match?.[1]?.replace(/^"|"$/g, "").replace(/""/g, '"').trim();
 }
 
-function normalizeDetachedSignature(pkcs7: string): string {
+export function normalizeCmsSignature(pkcs7: string): string {
     return pkcs7.replace(/[\r\n\u2028\u2029]/g, "");
 }
 
@@ -288,7 +288,7 @@ export const cryptoProSignatureService = {
             const signedData = await plugin.CreateObjectAsync("CAdESCOM.CadesSignedData");
             await signedData.propset_ContentEncoding(plugin.CADESCOM_BASE64_TO_BINARY);
             await signedData.propset_Content(toBase64Utf8(message));
-            return normalizeDetachedSignature(await signedData.SignCades(signer, plugin.CADESCOM_CADES_BES ?? 1));
+            return normalizeCmsSignature(await signedData.SignCades(signer, plugin.CADESCOM_CADES_BES ?? 1));
         } catch (error) {
             throw pluginError(error);
         }
@@ -307,7 +307,7 @@ export const cryptoProSignatureService = {
 
                 for (let index = 1; index <= count; index += 1) {
                     const certificate = await certificates.Item(index);
-                    if (!(await certificate.HasPrivateKey)) continue;
+                    if (!(await certificate.HasPrivateKey())) continue;
 
                     const subjectName = await certificate.SubjectName;
                     result.push({
@@ -402,5 +402,5 @@ export const cryptoProSignatureService = {
         }
     },
 
-    normalizeDetachedSignature,
+    normalizeDetachedSignature: normalizeCmsSignature,
 };

@@ -18,7 +18,7 @@ globalThis.ZnaqFgisProtocol = (() => {
         || typeof field.label !== 'string' || field.label.length > 200 || typeof field.group !== 'string' || field.group.length > 100
         || !['text', 'date', 'choice'].includes(field.kind) || !Array.isArray(field.aliases) || field.aliases.length > 10
         || field.aliases.some(alias => typeof alias !== 'string' || alias.length > 200))
-        throw new Error('Некорректный перечень полей декларации. Обновите ZNAQ и расширение.');
+        throw new Error('Некорректный перечень полей декларации. Обновите ЗNAK и расширение.');
       keys.add(field.key); length += field.value.length;
     }
     if (length > 200000) throw new Error('Сведения декларации превышают размер одного переноса.');

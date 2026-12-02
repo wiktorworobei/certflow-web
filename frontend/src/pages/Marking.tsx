@@ -42,7 +42,17 @@ export function Marking() {
         />
       </>}
       {tab === 'dmkod' && canEdit && <DmKodEnvironmentWorkspace companyId={firmId} environment={environment} onEnvironmentChange={setEnvironment}/>}
-      {tab === 'documents' && <MarkingBatches selectedId={selectedId} onSelect={id => { const updated = new URLSearchParams(params); if (id) updated.set('declarationId', id); else updated.delete('declarationId'); setParams(updated, { replace: true }); }}/>}
+      {tab === 'documents' && <MarkingBatches
+        selectedId={selectedId}
+        requestedBatchId={params.get('batchId') ?? ''}
+        onBatchClosed={() => {
+          if (!params.has('batchId')) return;
+          const updated = new URLSearchParams(params);
+          updated.delete('batchId');
+          setParams(updated, { replace: true });
+        }}
+        onSelect={id => { const updated = new URLSearchParams(params); if (id) updated.set('declarationId', id); else updated.delete('declarationId'); setParams(updated, { replace: true }); }}
+      />}
       </Suspense><div id="marking-portals"/>
       <Toaster theme={mode} position="bottom-right" richColors/>
     </MarkingDeclarationContext.Provider></I18nextProvider></QueryClientProvider></div>
@@ -62,7 +72,7 @@ function DeclarationLinks({ selectedId, onSelect }: { selectedId: string; onSele
     {all.error && <ErrorState error={all.error} retry={all.refetch}/>}
     <form className="marking-link-form" onSubmit={async event => { event.preventDefault(); setError(''); setNotice(''); try { await save({ firmId, data: { declarationId: selectedId, gtin, provider, environment: provider === 'ChZ' ? settings.data?.profile ?? 'Sandbox' : env, externalOrderId: order, batchNumber: batch } }).unwrap(); setNotice('Связь с декларацией сохранена.'); } catch (e) { setError(errorMessage(e)); } }}>
       <TextField className="full-width" label="Декларация для товара" select value={selectedId} disabled={all.isLoading} onChange={event => { setGtin(''); onSelect(event.target.value); }}><MenuItem value="">Все декларации</MenuItem>{selectedId && !all.data?.items.some(row => row.id === selectedId) && <MenuItem value={selectedId}>{selected.data ? `${selected.data.reference} · ${selected.data.title}` : 'Выбранная декларация'}</MenuItem>}{all.data?.items.map(row => <MenuItem key={row.id} value={row.id}>{row.reference} · {row.title}</MenuItem>)}</TextField>
-      {selected.data && <Alert severity={selected.data.status === 'Suspended' || selected.data.status === 'Revoked' ? 'warning' : 'info'} className="full-width">{selected.data.registrationNumber || 'Регистрационный номер не указан'} · {statusLabels[selected.data.status]} · действует до {date(selected.data.validUntil)}. Сведения взяты из карточки ZNAQ.</Alert>}
+      {selected.data && <Alert severity={selected.data.status === 'Suspended' || selected.data.status === 'Revoked' ? 'warning' : 'info'} className="full-width">{selected.data.registrationNumber || 'Регистрационный номер не указан'} · {statusLabels[selected.data.status]} · действует до {date(selected.data.validUntil)}. Сведения взяты из карточки ЗNAK.</Alert>}
       {canEdit && <><TextField label="GTIN товара" value={gtin} required onChange={e => setGtin(e.target.value)} inputProps={{ maxLength: 14, inputMode: 'numeric' }}/><TextField select label="Внешний сервис" value={provider} onChange={e => setProvider(e.target.value as 'ChZ' | 'DMkod')}><MenuItem value="ChZ">Честный знак · {settings.data?.profile ?? 'Sandbox'}</MenuItem><MenuItem value="DMkod">Наша марка / DMkod</MenuItem></TextField>{provider === 'DMkod' && <TextField label="Контур Нашей марки" select value={env} onChange={e => setEnv(e.target.value as 'TEST' | 'PROD')}><MenuItem value="TEST">TEST · тестовый</MenuItem><MenuItem value="PROD">PROD · рабочий</MenuItem></TextField>}<TextField label="ID внешнего заказа (необязательно)" value={order} onChange={e => setOrder(e.target.value)} inputProps={{ maxLength: 128 }}/><TextField label="Номер партии (необязательно)" value={batch} onChange={e => setBatch(e.target.value)} inputProps={{ maxLength: 200 }}/><div className="full-width"><Button variant="contained" type="submit" startIcon={<AddRounded/>} disabled={!selectedId || isLoading}>{isLoading ? 'Сохраняем…' : 'Связать с декларацией'}</Button></div></>}
     </form>{error && <Alert severity="error" sx={{ mt: 2 }}>{error}</Alert>}{notice && <Alert severity="success" sx={{ mt: 2 }}>{notice}</Alert>}
   </Section>

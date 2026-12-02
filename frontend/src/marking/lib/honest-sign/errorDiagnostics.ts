@@ -41,12 +41,26 @@ export type HonestSignErrorDiagnostics = {
     operation?: string;
     upstreamStatus?: number;
     upstreamErrorCode?: string;
-    errors?: Array<{
-        code?: string;
-        parameter?: string;
-        descriptionSource?: (typeof descriptionSources)[number];
-    }>;
+    upstreamErrorMessage?: string;
+    providerStatus?: string;
+    providerStatusId?: number;
+    errors?: HonestSignDiagnosticError[];
     responseDiagnostics?: HonestSignResponseDiagnostics;
+};
+
+type HonestSignDiagnosticError = {
+    code?: string;
+    message?: string;
+    statusMessage?: string;
+    parameter?: string;
+    gtin?: string;
+    attributeId?: number;
+    attributeName?: string;
+    entryId?: number;
+    goodId?: number;
+    source?: string;
+    reason?: "DuplicateGtin";
+    descriptionSource?: (typeof descriptionSources)[number];
 };
 
 function record(value: unknown): Record<string, unknown> | undefined {
@@ -64,6 +78,74 @@ function member<const T extends readonly string[]>(
 }
 function token(value: unknown, pattern: RegExp): string | undefined {
     return typeof value === "string" && pattern.test(value) ? value : undefined;
+}
+
+function numericId(value: unknown, minimum = 0): number | undefined {
+    return typeof value === "number" &&
+        Number.isSafeInteger(value) &&
+        value >= minimum
+        ? value
+        : undefined;
+}
+
+/** Render a bounded message from the application's public error contract. */
+export function readPublicErrorText(
+    value: unknown,
+    limit = 500,
+): string | undefined {
+    if (typeof value !== "string" || value.length > 10_000) return undefined;
+    const text = value
+        .replace(/\r\n?/g, "\n")
+        .replace(/(?!\n)[\p{Cc}\p{Cf}]/gu, " ")
+        .trim();
+    return text ? text.slice(0, limit) : undefined;
+}
+
+function readDiagnosticErrors(value: unknown, providerDetail = false) {
+    if (!Array.isArray(value)) return [];
+    return value.slice(0, 100).flatMap((entry) => {
+        const error = record(entry);
+        if (!error) return [];
+        const descriptionSource = providerDetail
+            ? "upstream"
+            : member(error.descriptionSource, descriptionSources);
+        const parsed = {
+            code: token(error.code, /^[A-Za-z0-9_.:-]{1,128}$/),
+            parameter: token(error.parameter, /^[A-Za-z0-9_.$:[\]-]{1,128}$/),
+            message: descriptionSource
+                ? readPublicErrorText(error.message)
+                : undefined,
+            statusMessage:
+                descriptionSource === "upstream"
+                    ? readPublicErrorText(error.statusMessage)
+                    : undefined,
+            gtin: token(error.gtin, /^(?:[0-9]{8}|[0-9]{12,14})$/),
+            attributeId: numericId(error.attributeId, 1),
+            attributeName:
+                descriptionSource === "upstream"
+                    ? readPublicErrorText(error.attributeName)
+                    : undefined,
+            entryId: numericId(error.entryId),
+            goodId: numericId(error.goodId, 1),
+            source: token(error.source, /^[A-Za-z0-9_.$:[\]-]{1,128}$/),
+            reason:
+                descriptionSource === "upstream" &&
+                error.reason === "DuplicateGtin"
+                    ? "DuplicateGtin"
+                    : undefined,
+        };
+        const fields = Object.entries(parsed).filter(
+            ([, field]) => field !== undefined,
+        );
+        return fields.length
+            ? [
+                  {
+                      ...Object.fromEntries(fields),
+                      ...(descriptionSource ? { descriptionSource } : {}),
+                  } as HonestSignDiagnosticError,
+              ]
+            : [];
+    });
 }
 
 export function parseHonestSignResponseDiagnostics(
@@ -105,7 +187,7 @@ export function parseHonestSignErrorDiagnostics(
 ): HonestSignErrorDiagnostics {
     const input = record(value);
     if (!input) return {};
-    const details = record(input.details) ?? input;
+    const details = { ...input, ...record(input.details) };
     const result: HonestSignErrorDiagnostics = {};
     const correlationId = token(
         input.correlationId,
@@ -114,10 +196,16 @@ export function parseHonestSignErrorDiagnostics(
     const code = token(input.code, /^[A-Za-z0-9_.:-]{1,128}$/);
     const provider = member(details.provider, providers);
     const operation = token(details.operation, /^[A-Za-z0-9_./:-]{1,128}$/);
-    const upstreamStatus = details.upstreamStatus;
+    const upstreamStatus =
+        details.upstreamHttpStatus ??
+        details.upstreamStatus ??
+        details.upstreamStatusCode;
     const upstreamErrorCode = token(
         details.upstreamErrorCode,
         /^[A-Za-z0-9_.:-]{1,128}$/,
+    );
+    const upstreamErrorMessage = readPublicErrorText(
+        details.upstreamErrorMessage,
     );
     const responseDiagnostics = parseHonestSignResponseDiagnostics(
         details.responseDiagnostics,
@@ -134,30 +222,39 @@ export function parseHonestSignErrorDiagnostics(
     )
         result.upstreamStatus = upstreamStatus;
     if (upstreamErrorCode) result.upstreamErrorCode = upstreamErrorCode;
+    if (upstreamErrorMessage)
+        result.upstreamErrorMessage = upstreamErrorMessage;
+    const providerStatus = readPublicErrorText(details.providerStatus, 128);
+    const providerStatusId = numericId(details.providerStatusId);
+    if (providerStatus) result.providerStatus = providerStatus;
+    if (providerStatusId !== undefined)
+        result.providerStatusId = providerStatusId;
     if (responseDiagnostics) result.responseDiagnostics = responseDiagnostics;
-    if (Array.isArray(details.errors)) {
-        const errors = details.errors.slice(0, 10).flatMap((entry) => {
-            const error = record(entry);
-            if (!error) return [];
-            const code = token(error.code, /^[A-Za-z0-9_.:-]{1,128}$/);
-            const parameter = token(
-                error.parameter,
-                /^[A-Za-z0-9_.:[\]-]{1,128}$/,
-            );
-            const descriptionSource = member(
-                error.descriptionSource,
-                descriptionSources,
-            );
-            return code || parameter || descriptionSource
-                ? [
-                      {
-                          ...(code ? { code } : {}),
-                          ...(parameter ? { parameter } : {}),
-                          ...(descriptionSource ? { descriptionSource } : {}),
-                      },
-                  ]
-                : [];
-        });
+    const providerErrors = readDiagnosticErrors(details.providerErrors, true);
+    const structuredErrors = providerErrors.length
+        ? providerErrors
+        : readDiagnosticErrors(details.errors);
+    if (structuredErrors.length) {
+        result.errors = structuredErrors;
+    } else if (typeof input.status === "number") {
+        // ASP.NET validation problems contain only public field errors in this object.
+        const errors: NonNullable<HonestSignErrorDiagnostics["errors"]> = [];
+        for (const [field, values] of Object.entries(
+            record(details.errors) ?? {},
+        ).slice(0, 10)) {
+            const parameter = token(field, /^[A-Za-z0-9_.$:[\]-]{1,128}$/);
+            if (!parameter || !Array.isArray(values)) continue;
+            for (const value of values.slice(0, 10 - errors.length)) {
+                const message = readPublicErrorText(value);
+                if (message)
+                    errors.push({
+                        parameter,
+                        message,
+                        descriptionSource: "generic",
+                    });
+            }
+            if (errors.length === 10) break;
+        }
         if (errors.length) result.errors = errors;
     }
     return result;

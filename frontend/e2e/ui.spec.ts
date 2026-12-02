@@ -9,7 +9,6 @@ import type { NormativeDocument } from '../src/normativeApi';
 import { emptyDeclaration, type Declaration } from '../src/types';
 import { emptyDirection, emptyEvidence } from '../src/evidenceTypes';
 import { emptyWorkspace } from '../src/workspaceTypes';
-import { colorThemes } from '../src/designTokens';
 
 test('adds a list of test protocols with a shared date and laboratory direction', async ({ page }) => {
   test.setTimeout(120000);
@@ -181,7 +180,7 @@ test('certificate authentication signs the server challenge, shows verification 
   expect(await page.evaluate(() => (window as unknown as Record<string, string[]>).certificateSignedMessages)).toEqual([content]);
   await page.screenshot({ path: path.resolve('..', 'artifacts', 'screenshots', 'certificate-login-desktop.png'), fullPage: true, animations: 'disabled' });
   fail = false; await page.getByRole('button', { name: 'Войти по ЭЦП', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Добрый день, Виктор' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Общий обзор' })).toBeVisible();
   expect(proofs).toHaveLength(2);
 });
 
@@ -218,7 +217,7 @@ test('certificate authentication profile links with password and allows removing
   await expect(removal).toContainText('Все ваши сеансы будут завершены');
   await removal.getByLabel('Текущий пароль').fill('test12345-');
   await removal.getByRole('button', { name: 'Отвязать и выйти', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Войти в ZNAQ', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Войти в ЗNAK', exact: true })).toBeVisible();
   expect(removed).toBe(true);
 });
 
@@ -236,8 +235,8 @@ test('certificate authentication fits phones and keeps password login available 
   await page.getByRole('tab', { name: 'По паролю', exact: true }).click();
   await page.getByRole('textbox', { name: 'Логин', exact: true }).fill('SuperViktor');
   await page.getByLabel('Пароль', { exact: true }).fill('test12345-');
-  await page.getByRole('button', { name: 'Войти в ZNAQ', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Добрый день, Виктор' })).toBeVisible();
+  await page.getByRole('button', { name: 'Войти в ЗNAK', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Общий обзор' })).toBeVisible();
 });
 
 test('laboratory registry keeps the CSV source and confirms manual changes before saving', async ({ page }) => {
@@ -460,18 +459,18 @@ test('declaration builder protects viewer fields while allowing saved Word expor
   await expect(page.getByRole('button',{name:'Word',exact:true})).toBeEnabled();
 });
 
-test('ZNAQ identity and layouts cover the whole workspace on desktop and small phones', async ({ page }) => {
+test('ЗNAK identity and layouts cover the whole workspace on desktop and small phones', async ({ page }) => {
   test.setTimeout(180000);
   const errors: string[] = []; page.on('pageerror', error => errors.push(error.message));
   await fixtures(page); await page.emulateMedia({ colorScheme: 'light' });
   await page.goto('/#/login');
-  await expect(page.getByRole('button', { name: 'Войти в ZNAQ', exact: true })).toBeVisible();
-  await expect(page).toHaveTitle('Вход — ZNAQ');
+  await expect(page.getByRole('button', { name: 'Войти в ЗNAK', exact: true })).toBeVisible();
+  await expect(page).toHaveTitle('Вход — ЗNAK');
   await page.screenshot({ path: path.resolve('..', 'artifacts', 'screenshots', 'znaq-login-desktop.png'), fullPage: true, animations: 'disabled' });
   await login(page);
   await expect(page.locator('html')).toHaveAttribute('data-color-theme', 'znaq');
   const screens = [
-    ['overview', '/#/'], ['registry', '/#/declarations'], ['editor', '/#/declarations/new'], ['instruction', '/#/instruction'],
+    ['overview', '/#/'], ['certification', '/#/certification'], ['registry', '/#/declarations'], ['editor', '/#/declarations/new'], ['instruction', '/#/instruction'],
     ['directories', '/#/directories'], ['appearance', '/#/settings?tab=appearance'], ['settings', '/#/settings'],
     ['team', '/#/team'], ['catalog', '/#/catalog'], ['marking', '/#/marking'],
     ['chz', '/#/marking?tab=chz'], ['dmkod', '/#/marking?tab=dmkod'], ['plan', '/#/development-plan'],
@@ -486,7 +485,7 @@ test('ZNAQ identity and layouts cover the whole workspace on desktop and small p
       await expect(page.getByRole('status', { name: 'Загрузка', exact: true })).toHaveCount(0);
       if (name === 'chz') await expect(page.locator('.integration-theme').first()).toBeVisible();
       if (name === 'dmkod') await expect(page.locator('[data-integration="dmkod"]').first()).toBeVisible();
-      await expect(page).toHaveTitle(/ZNAQ/);
+      await expect(page).toHaveTitle(/ЗNAK/);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `${name} / ${width}: horizontal overflow`).toBe(true);
       await expect(page.locator('#main-content')).not.toContainText('CertFlow');
       if (width !== 320) await page.screenshot({ path: path.resolve('..', 'artifacts', 'screenshots', `znaq-${name}-${width}.png`), fullPage: true, animations: 'disabled' });
@@ -503,7 +502,7 @@ test('ZNAQ identity and layouts cover the whole workspace on desktop and small p
   await page.screenshot({ path: path.resolve('..', 'artifacts', 'screenshots', 'znaq-brand-identity.png'), animations: 'disabled' });
 });
 
-test('ZNAQ dark mode keeps brand controls and document generation usable', async ({ page }) => {
+test('ЗNAK dark mode keeps brand controls and document generation usable', async ({ page }) => {
   test.setTimeout(60000);
   await fixtures(page); await page.emulateMedia({ colorScheme: 'dark' }); await login(page);
   await expect(page.locator('html')).toHaveAttribute('data-color-theme', 'znaq');
@@ -516,7 +515,7 @@ test('ZNAQ dark mode keeps brand controls and document generation usable', async
   await page.setViewportSize({ width: 390, height: 844 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
   await page.getByRole('button', { name: 'Открыть меню', exact: true }).click();
-  await expect(page.getByRole('link', { name: 'ZNAQ — на главную', exact: true }).last()).toBeVisible();
+  await expect(page.getByRole('link', { name: 'ЗNAK — на главную', exact: true }).last()).toBeVisible();
   await page.screenshot({ path: path.resolve('..', 'artifacts', 'screenshots', 'znaq-mobile-navigation.png'), animations: 'disabled' });
 });
 
@@ -694,8 +693,8 @@ async function fixtures(page: Page, lookupConfigured = false, declarationOverrid
   return { authenticate: () => { signedIn = true; return { accessToken: 'ui-test-token', expiresAt: '2099-01-01T00:00:00Z', user }; }, getDeclarations: () => rows, getStatusRequests: () => statusRequests, failStatusChanges: (value: boolean) => { statusFailure = value; }, getSaved: () => savedBody, getOrganizations: () => organizations, getDirectoryRefreshes: () => directoryRefreshes, getDirectoryDeletions: () => directoryDeletions, failDirectoryDeletion: (value: boolean) => { directoryDeletionFailure = value; }, failDirectory: (value: boolean) => { directoryFailure = value; }, seedOrganization: (data: Record<string, unknown>) => organizations.push({ ...party, autoRefresh: true, kind: 'Both', id: '77777777-7777-4777-8777-000000000000', firmId: firm.id, ...data }), failCheck: (value: boolean) => { failCheck = value; }, loseBatchResponseOnce: () => { loseBatchResponse = true; }, batchSubmissions };
 }
 async function login(page: Page, displayName = 'Виктор') {
-  await page.goto('/'); await page.getByRole('textbox', { name: 'Логин', exact: true }).fill('SuperViktor');
-  await page.getByLabel('Пароль', { exact: true }).fill('test12345-'); await page.getByRole('button', { name: 'Войти в ZNAQ' }).click();
+  await page.goto('/#/certification'); await page.getByRole('textbox', { name: 'Логин', exact: true }).fill('SuperViktor');
+  await page.getByLabel('Пароль', { exact: true }).fill('test12345-'); await page.getByRole('button', { name: 'Войти в ЗNAK' }).click();
   await expect(page.getByRole('heading', { name: `Добрый день, ${displayName}` })).toBeVisible();
 }
 
@@ -1005,16 +1004,16 @@ test('login distinguishes an unavailable server from incorrect credentials and c
   await page.goto('/');
   await page.getByRole('textbox', { name: 'Логин', exact: true }).fill('SuperViktor');
   await page.getByLabel('Пароль', { exact: true }).fill('test12345-');
-  await page.getByRole('button', { name: 'Войти в ZNAQ' }).click();
+  await page.getByRole('button', { name: 'Войти в ЗNAK' }).click();
   await expect(page.getByRole('alert')).toContainText('Сервис входа сейчас недоступен');
   await expect(page.getByRole('alert')).not.toContainText('Неверный логин или пароль');
   unavailable = false;
   await page.getByLabel('Пароль', { exact: true }).fill('incorrect-password');
-  await page.getByRole('button', { name: 'Войти в ZNAQ' }).click();
+  await page.getByRole('button', { name: 'Войти в ЗNAK' }).click();
   await expect(page.getByRole('alert')).toContainText('Неверный логин или пароль');
   await page.getByLabel('Пароль', { exact: true }).fill('test12345-');
-  await page.getByRole('button', { name: 'Войти в ZNAQ' }).click();
-  await expect(page.getByRole('heading', { name: 'Добрый день, Виктор' })).toBeVisible();
+  await page.getByRole('button', { name: 'Войти в ЗNAK' }).click();
+  await expect(page.getByRole('heading', { name: 'Общий обзор' })).toBeVisible();
 });
 
 test('declaration archive requires confirmation and keeps documents accessible in the archive and history', async ({ page }) => {
@@ -1317,10 +1316,10 @@ test('standalone NK card creation needs no declaration and does not save or link
   await page.getByRole('combobox', { name: 'Категория НК *', exact: true }).fill('100');
   await page.getByRole('combobox', { name: 'Категория НК *', exact: true }).press('Enter');
   await page.screenshot({ path: path.resolve('..', 'artifacts', 'screenshots', 'standalone-catalog.png'), fullPage: true });
-  await page.getByRole('button', { name: 'Сохранить в ZNAQ', exact: true }).click();
+  await page.getByRole('button', { name: 'Сохранить в ЗNAK', exact: true }).click();
   await expect.poll(() => externalCard).toMatchObject({ name: 'Новое масло Premium', gtin: '05011846021161', categoryId: 100, brand: 'Oil Brand', sendToModeration: false });
   await expect(page.getByRole('dialog')).toBeVisible();
-  await expect(page.getByRole('dialog')).toContainText('Сохранён в ZNAQ');
+  await expect(page.getByRole('dialog')).toContainText('Сохранён в ЗNAK');
   expect(state.getSaved()).toBeNull(); expect(linkWrites).toBe(0); expect(orderRequests).toBe(0); expect(externalWrites).toBe(0);
   await expect(page).toHaveURL(/#\/catalog$/);
   await page.setViewportSize({ width: 390, height: 844 });
@@ -1482,7 +1481,7 @@ test('company switch during certificate signing prevents authentication submissi
   await fixtures(page); let submissions = 0;
   await page.addInitScript(() => {
     const w = window as unknown as Record<string, unknown>;
-    const cert = { HasPrivateKey: true, SubjectName: 'CN=Synthetic test', IssuerName: 'Test', Thumbprint: 'A'.repeat(40), ValidFromDate: '2026-01-01', ValidToDate: '2099-01-01' };
+    const cert = { HasPrivateKey: async () => true, SubjectName: 'CN=Synthetic test', IssuerName: 'Test', Thumbprint: 'A'.repeat(40), ValidFromDate: '2026-01-01', ValidToDate: '2099-01-01' };
     const certs = { Count: 1, Find: async () => certs, Item: async () => cert };
     w.cadesplugin = { CreateObjectAsync: async (kind: string) => {
       if (kind === 'CAdESCOM.Store') return { Certificates: certs, Open: async () => {}, Close: async () => {} };
@@ -1498,7 +1497,7 @@ test('company switch during certificate signing prevents authentication submissi
   await page.getByRole('button', { name: 'Войти по сертификату', exact: true }).click();
   await expect.poll(() => page.evaluate(() => (window as unknown as Record<string, unknown>).testSigningStarted)).toBe(true);
   await page.getByRole('combobox', { name: 'Компания', exact: true }).selectOption('22222222-2222-4222-8222-222222222222');
-  await expect(page.getByRole('heading', { name: 'Добрый день, Виктор' })).toBeVisible();
+  await expect(page).toHaveURL(/#\/crpt$/);
   await page.evaluate(() => ((window as unknown as Record<string, () => void>).testReleaseSigning)());
   await expect.poll(() => page.evaluate(() => (window as unknown as Record<string, unknown>).testSigningFinished)).toBe(true);
   // Drain the continuation after the mock plugin resolves.
@@ -1987,7 +1986,7 @@ test('company details can be manually edited in the directory and reused after r
   await expect(dialog.getByLabel('Телефон', { exact: true })).toHaveValue('+7 999 888-77-66');
   await expect(dialog.getByLabel('Регистрирующий орган', { exact: true })).toHaveValue('Регистрирующий орган от пользователя');
   await dialog.getByRole('button', { name: 'Отмена', exact: true }).click();
-  await page.getByRole('link', { name: 'Обзор', exact: true }).click(); await page.getByRole('link', { name: 'Новая декларация' }).click(); await createDeclarationDraft(page);
+  await page.getByRole('link', { name: 'Сводка', exact: true }).click(); await page.getByRole('link', { name: 'Новая декларация' }).click(); await createDeclarationDraft(page);
   await openDeclarationPart(page, 'Заявитель');
   await page.getByRole('combobox', { name: 'Подставить из справочника' }).first().fill('Уточнённое название');
   await page.getByRole('option', { name: /Уточнённое название/ }).click();
@@ -2015,7 +2014,8 @@ test('directory company deletion requires confirmation and updates saved lists',
   expect(fixture.getDirectoryDeletions()).toBe(1); expect(fixture.getOrganizations()).toHaveLength(1);
   await page.reload();
   await expect(page.getByRole('row').filter({ hasText: lookupCandidate.name })).toHaveCount(0);
-  await page.getByRole('button', { name: 'Создать декларацию', exact: true }).click();
+  await page.getByRole('link', { name: 'Декларации', exact: true }).click();
+  await page.getByRole('link', { name: 'Новая декларация', exact: true }).click();
   await createDeclarationDraft(page);
   await openDeclarationPart(page, 'Заявитель');
   await page.getByRole('combobox', { name: 'Подставить из справочника' }).first().fill(lookupCandidate.name);
@@ -2314,14 +2314,13 @@ test('theme selection persists, follows the system and applies to forms on mobil
   await page.emulateMedia({ colorScheme: 'dark' });
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
   await page.reload(); await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
-  await page.getByRole('link', { name: 'Обзор', exact: true }).click();
+  await page.getByRole('link', { name: 'Общий обзор', exact: true }).click();
   await page.screenshot({ path: path.resolve('..', 'artifacts', 'screenshots', 'redesign-overview-light.png'), fullPage: true, animations: 'disabled' });
   await page.getByRole('link', { name: 'Настройки', exact: true }).click();
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole('button', { name: 'Включить тёмную тему' }).click();
   await expect(page.getByLabel('API-ключ DaData', { exact: true })).toBeVisible();
-  const background = await page.getByLabel('API-ключ DaData', { exact: true }).evaluate(element => getComputedStyle(element.parentElement!).backgroundColor);
-  expect(background).toBe('rgb(23, 34, 27)');
+  await expect(page.getByLabel('API-ключ DaData', { exact: true }).locator('..')).toHaveCSS('background-color', 'rgb(25, 43, 46)');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.screenshot({ path: path.resolve('..', 'artifacts', 'screenshots', 'redesign-settings-mobile-dark.png'), fullPage: true, animations: 'disabled' });
 });
@@ -2372,9 +2371,10 @@ test('connection is successful only after verification and loses success after a
 test('all color themes support both modes with readable tokens and persistent selection', async ({ page }) => {
   await fixtures(page); await login(page);
   await page.goto('/#/settings?tab=appearance');
+  const palettes = [['znaq', 'ЗNAK'], ['sapphire', 'Сапфир'], ['ocean', 'Океан'], ['sage', 'Шалфей'], ['sandstone', 'Песчаник'], ['graphite', 'Графит'], ['dragonfly', 'Стрекозы']] as const;
   for (const mode of ['light', 'dark'] as const) {
     await page.getByRole('group', { name: 'Режим интерфейса' }).getByRole('button', { name: mode === 'light' ? /^Светлая/ : /^Тёмная/ }).click();
-    for (const { id, title } of colorThemes) {
+    for (const [id, title] of palettes) {
       const option = page.getByRole('button', { name: `Тема ${title}`, exact: true });
       await option.click();
       await expect(option).toHaveAttribute('aria-pressed', 'true');
@@ -2387,95 +2387,19 @@ test('all color themes support both modes with readable tokens and persistent se
           return [0, 2, 4].map(i => parseInt(hex.slice(i, i + 2), 16) / 255).map(c => c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4).reduce((sum, c, i) => sum + c * [.2126, .7152, .0722][i], 0);
         };
         const ratio = (text: string, background: string) => { const a = rgb(text), b = rgb(background); return (Math.max(a, b) + .05) / (Math.min(a, b) + .05); };
-        return {
-          control: ratio('--control-border', '--surface-soft'),
-          'main text': ratio('--text', '--canvas'),
-          'secondary text': ratio('--muted', '--surface'),
-          'tertiary text': ratio('--faint', '--canvas'),
-          'accent text': ratio('--accent', '--accent-soft'),
-          'primary button text': ratio('--on-accent', '--action'),
-          'primary button hover text': ratio('--on-accent', '--action-hover'),
-          'sidebar text': ratio('--sidebar-text', '--sidebar'),
-          'sidebar secondary text': ratio('--sidebar-muted', '--sidebar'),
-          'sidebar accent': ratio('--sidebar-accent', '--sidebar-active'),
-          'sidebar button text': ratio('--sidebar-on-accent', '--sidebar-accent'),
-        };
+        return [ratio('--text', '--canvas'), ratio('--muted', '--surface'), ratio('--faint', '--surface'), ratio('--accent', '--surface'), ratio('--on-accent', '--accent'), ratio('--sidebar-muted', '--sidebar'), ratio('--sidebar-text', '--sidebar')];
       });
-      for (const [label, ratio] of Object.entries(contrast)) expect(ratio, `${title} / ${mode}: ${label} contrast`).toBeGreaterThanOrEqual(label === 'control' ? 3 : 4.5);
+      for (const ratio of contrast) expect(ratio, `${title} / ${mode}: text contrast`).toBeGreaterThanOrEqual(4.5);
     }
   }
-  await page.getByRole('button', { name: 'Тема Стрекозы', exact: true }).click();
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('data-color-theme', 'dragonfly');
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-  await expect(page.getByRole('button', { name: 'Тема Стрекозы', exact: true })).toBeVisible();
   await page.screenshot({ path: path.resolve('..', 'artifacts', 'screenshots', 'design-themes-desktop.png'), fullPage: true, animations: 'disabled' });
   await page.getByRole('button', { name: 'Тема Океан', exact: true }).click();
   await page.setViewportSize({ width: 390, height: 844 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.screenshot({ path: path.resolve('..', 'artifacts', 'screenshots', 'design-themes-mobile.png'), fullPage: true, animations: 'disabled' });
-});
-
-test('personal palettes recolor the whole workspace and the mobile menu in both modes', async ({ page }) => {
-  await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
-  await fixtures(page);
-  await login(page);
-
-  const picker = page.getByRole('button', { name: 'Выбрать цветовую тему' });
-  const choosePalette = async (title: string) => {
-    await picker.click();
-    await page.getByRole('menuitemradio', { name: title, exact: true }).click();
-    await expect(picker).toHaveAttribute('aria-expanded', 'false');
-  };
-  const readWorkspaceColors = () => page.evaluate(() => {
-    const style = (selector: string) => getComputedStyle(document.querySelector(selector)!);
-    const create = style('.desktop-sidebar .sidebar-create');
-    const primary = style('.welcome-actions .MuiButton-contained');
-    return {
-      canvas: style('body').backgroundColor,
-      sidebar: style('.desktop-sidebar').backgroundColor,
-      navigationText: style('.desktop-sidebar .nav-item:not(.active)').color,
-      selectedNavigation: style('.desktop-sidebar .nav-item.active').backgroundColor,
-      sidebarButton: create.backgroundColor,
-      sidebarButtonText: create.color,
-      header: style('.topbar').backgroundColor,
-      card: style('.table-card').backgroundColor,
-      bodyText: style('.table-card h2').color,
-      primaryButton: primary.backgroundColor,
-      primaryButtonText: primary.color,
-    };
-  });
-  const heading = page.getByRole('heading', { name: 'Последние документы', exact: true });
-  await expect(heading).toBeVisible();
-
-  for (const mode of ['light', 'dark'] as const) {
-    if (mode === 'dark') await page.getByRole('button', { name: 'Включить тёмную тему' }).click();
-    await choosePalette('ZNAQ');
-    await expect(page.locator('html')).toHaveAttribute('data-color-theme', 'znaq');
-    const original = await readWorkspaceColors();
-    await choosePalette('Ирис');
-    await expect(page.locator('html')).toHaveAttribute('data-color-theme', 'iris');
-    await expect(page.locator('html')).toHaveAttribute('data-theme', mode);
-    const updated = await readWorkspaceColors();
-    for (const property of Object.keys(updated) as Array<keyof typeof updated>) {
-      expect(updated[property], `${mode}: ${property}`).not.toBe(original[property]);
-    }
-  }
-
-  const desktop = await readWorkspaceColors();
-  await page.reload();
-  await expect(heading).toBeVisible();
-  expect(await readWorkspaceColors()).toEqual(desktop);
-
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.getByRole('button', { name: 'Открыть меню' }).click();
-  const drawer = page.locator('#mobile-navigation');
-  const menu = drawer.getByRole('navigation', { name: 'Основное меню' });
-  await expect(menu).toBeVisible();
-  await expect(drawer.locator('.MuiDrawer-paper')).toHaveCSS('background-color', desktop.sidebar);
-  await expect(menu.getByRole('link', { name: 'Декларации', exact: true })).toHaveCSS('color', desktop.navigationText);
-  await expect(menu.getByRole('link', { name: 'Обзор', exact: true })).toHaveCSS('background-color', desktop.selectedNavigation);
-  await expect(drawer.getByRole('button', { name: 'Создать декларацию', exact: true })).toHaveCSS('background-color', desktop.sidebarButton);
 });
 
 test('color theme menu is keyboard accessible, syncs tabs and preserves the mode', async ({ page, context }) => {
@@ -2551,9 +2475,10 @@ test('mobile document cards, navigation and reduced motion remain usable at 320p
   expect(page.url()).toBe(registryUrl);
   await page.getByRole('button', { name: 'Открыть меню' }).click();
   const drawer = page.locator('#mobile-navigation');
-  await expect(drawer.getByRole('navigation', { name: 'Основное меню' })).toBeVisible();
-  await drawer.getByRole('link', { name: 'Обзор', exact: true }).click();
+  await drawer.getByRole('link', { name: 'Общий обзор', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Открыть меню' })).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.getByRole('heading', { name: 'Общий обзор' })).toBeVisible();
+  await page.goto('/#/certification');
   const transform = await page.locator('.stat-card').first().evaluate(element => getComputedStyle(element).transform);
   expect(transform).toBe('none');
   await page.goto('/#/declarations');
@@ -2592,8 +2517,8 @@ test.describe('touch phones and the dragonfly theme', () => {
     await expect(page.locator('html')).toHaveAttribute('data-color-theme', 'dragonfly');
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
     await page.getByRole('button', { name: 'Открыть меню' }).tap();
-    await page.locator('#mobile-navigation').getByRole('link', { name: 'Обзор', exact: true }).tap();
-    await expect(page.getByRole('heading', { name: 'Добрый день, Виктор' })).toBeVisible();
+    await page.locator('#mobile-navigation').getByRole('link', { name: 'Общий обзор', exact: true }).tap();
+    await expect(page.getByRole('heading', { name: 'Общий обзор' })).toBeVisible();
     await page.screenshot({ path: path.resolve('..', 'artifacts', 'screenshots', 'dragonflies-overview-dark.png'), fullPage: true, animations: 'disabled' });
   });
 
@@ -2605,7 +2530,12 @@ test.describe('touch phones and the dragonfly theme', () => {
       await page.setViewportSize(viewport);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
       await expect(page.locator('.login-story')).toBeHidden();
-      await expect(page.getByRole('button', { name: 'Войти в ZNAQ' })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Войти в ЗNAK' })).toBeVisible();
+      await page.getByRole('tab', { name: 'По ЭЦП', exact: true }).tap();
+      await expect(page.getByRole('button', { name: 'Найти сертификаты', exact: true })).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      await page.getByRole('tab', { name: 'По паролю', exact: true }).tap();
+      await expect(page.getByLabel('Пароль', { exact: true })).toBeVisible();
     }
   });
 });

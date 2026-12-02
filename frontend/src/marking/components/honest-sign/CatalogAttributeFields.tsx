@@ -1,4 +1,5 @@
 import { Plus, X } from "lucide-react";
+import { Okpd2Picker } from "../../../Okpd2Picker";
 import { useFormState, useWatch } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 import { CatalogPermitFields } from "@marking/components/honest-sign/CatalogPermitFields";
@@ -8,7 +9,9 @@ import { Button } from "@marking/components/ui/button";
 import { Input } from "@marking/components/ui/input";
 import { Label } from "@marking/components/ui/label";
 import {
+    catalogOkpd2Choice,
     catalogPackagingScopes,
+    isCatalogOkpd2Attribute,
     isCatalogPermitAttribute,
 } from "@marking/lib/honest-sign/catalogForm";
 
@@ -17,6 +20,7 @@ import type { CatalogAttribute } from "@marking/lib/honest-sign/catalogTypes";
 import type { UseFormReturn } from "react-hook-form";
 
 export function CatalogAttributeFields({
+    companyId,
     attribute: a,
     form,
     required,
@@ -26,6 +30,7 @@ export function CatalogAttributeFields({
     showLayer = true,
     scopedOnly = false,
 }: {
+    companyId: string;
     attribute: CatalogAttribute;
     form: UseFormReturn<CatalogFormValues>;
     required: boolean;
@@ -45,6 +50,10 @@ export function CatalogAttributeFields({
         name: `attributes.attr_${a.id}`,
     }) ?? [{ value: "", valueType: "" }];
     const scopes = catalogPackagingScopes(form.getValues());
+    const isOkpd2 = isCatalogOkpd2Attribute(a);
+    const okpd2Options = isOkpd2 ? a.options.map(catalogOkpd2Choice) : [];
+    const canPickOkpd2 = !disabled && isOkpd2 &&
+        (okpd2Options.length > 0 || !a.presetOnly && a.fieldType === "text");
     return (
         <div className="space-y-2">
             {showGroupName && (
@@ -71,6 +80,10 @@ export function CatalogAttributeFields({
                 const id = `${idPrefix}-attribute-${a.id}-${index}`;
                 const error = form.getFieldState(name, formState).error
                     ?.message;
+                const setChoice = (value: string) => form.setValue(name, value, {
+                    shouldDirty: true,
+                    shouldValidate: true,
+                });
                 return (
                     <div key={id} className="space-y-1">
                         {a.valueTypes.length === 0 && (
@@ -181,17 +194,19 @@ export function CatalogAttributeFields({
                                     >
                                         <option value="">
                                             {t(
-                                                "honestSign.catalog.selectValue",
+                                                isOkpd2
+                                                    ? "honestSign.catalog.selectOkpd2"
+                                                    : "honestSign.catalog.selectValue",
                                             )}
                                         </option>
-                                        {a.options.map((o) => (
-                                            <option
-                                                key={o.value}
-                                                value={o.value}
-                                            >
-                                                {o.label}
-                                            </option>
-                                        ))}
+                                        {a.options.map((o, optionIndex) => {
+                                            const choice = okpd2Options[optionIndex];
+                                            return (
+                                                <option key={o.value} value={o.value}>
+                                                    {choice?.name ? `${choice.code} — ${choice.name}` : o.label || o.value}
+                                                </option>
+                                            );
+                                        })}
                                     </Select>
                                 ) : (
                                     <>
@@ -232,6 +247,22 @@ export function CatalogAttributeFields({
                                         )}
                                     </>
                                 )}
+                                {canPickOkpd2 && (okpd2Options.length > 0 ? (
+                                    <Okpd2Picker
+                                        firmId={companyId}
+                                        value={entry.value}
+                                        catalogOptions={okpd2Options}
+                                        fromClassifier={a.optionsFromClassifier}
+                                        onSelect={(code) => setChoice(code.value)}
+                                    />
+                                ) : (
+                                    <Okpd2Picker
+                                        firmId={companyId}
+                                        value={entry.value}
+                                        productName={form.getValues("name")}
+                                        onSelect={(code) => setChoice(code.code)}
+                                    />
+                                ))}
                             </div>
                             {a.valueTypes.length > 0 && (
                                 <div className="w-32 shrink-0">
@@ -302,7 +333,11 @@ export function CatalogAttributeFields({
                                     })}
                                 </p>
                             )}
-                            {a.hasUnsupportedDictionary && (
+                            {a.optionsFromClassifier ? (
+                                <p className="text-muted-foreground">
+                                    {t("honestSign.catalog.okpd2ClassifierOptions")}
+                                </p>
+                            ) : a.hasUnsupportedDictionary && (
                                 <p className="text-muted-foreground">
                                     {t(
                                         "honestSign.catalog.unsupportedDictionary",

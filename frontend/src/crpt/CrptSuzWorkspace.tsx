@@ -226,7 +226,7 @@ export function CrptSuzWorkspace({
   };
   const saveCsv = (receipt: SuzReceipt) => {
     if (receipt.codes?.length)
-      downloadFile(`ZNAQ-${receipt.id}.csv`, codesCsv(receipt.codes), 'text/csv;charset=utf-8');
+      downloadFile(`ЗNAK-${receipt.id}.csv`, codesCsv(receipt.codes), 'text/csv;charset=utf-8');
   };
   const prepareBatch = async () => {
     const scope = captureMarkingScope();
@@ -285,7 +285,7 @@ export function CrptSuzWorkspace({
     ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id];
   const exportOrders = () =>
     exportSheet(
-      'ZNAQ-СУЗ-заказы.xlsx',
+      'ЗNAK-СУЗ-заказы.xlsx',
       [
         [
           'Заказ',
@@ -482,7 +482,10 @@ export function CrptSuzWorkspace({
           {orders.isFetching && <LinearProgress />}
           {orders.isError && <Alert severity="error">{orders.error.message}</Alert>}
           <div className="crpt-table-wrap">
-            <table className="crpt-table crpt-suz-orders">
+            <table
+              className="crpt-table crpt-suz-orders crpt-card-register"
+              aria-label="Заказы кодов маркировки"
+            >
               <thead>
                 <tr>
                   <th>
@@ -495,6 +498,7 @@ export function CrptSuzWorkspace({
                         setSelected(checked ? filtered.map((x) => x.orderId) : [])
                       }
                     />
+                    <span className="crpt-mobile-select-label">Выбрать заказы страницы</span>
                   </th>
                   <th>Заказ / GTIN</th>
                   <th>Создан</th>
@@ -715,13 +719,13 @@ export function CrptSuzWorkspace({
               Импорт Excel / CSV
             </Button>
             <Button
-              onClick={() => exportSheet('ZNAQ-СУЗ-шаблон.xlsx', suzRowsToSheet([]), 'Заказ СУЗ')}
+              onClick={() => exportSheet('ЗNAK-СУЗ-шаблон.xlsx', suzRowsToSheet([]), 'Заказ СУЗ')}
             >
               Шаблон для субаккаунта
             </Button>
             <Button
               disabled={!rows.length}
-              onClick={() => exportSheet('ZNAQ-СУЗ-пакет.xlsx', suzRowsToSheet(rows), 'Заказ СУЗ')}
+              onClick={() => exportSheet('ЗNAK-СУЗ-пакет.xlsx', suzRowsToSheet(rows), 'Заказ СУЗ')}
             >
               Экспорт пакета
             </Button>
@@ -1540,14 +1544,14 @@ function OrderRows({
   return (
     <>
       <tr>
-        <td>
+        <td className="crpt-card-select">
           <Checkbox
             checked={selected}
             onChange={onSelect}
             inputProps={{ 'aria-label': `Выбрать заказ ${order.orderId}` }}
           />
         </td>
-        <td>
+        <td className="crpt-card-title">
           <button className="crpt-suz-order-link" onClick={onExpand} aria-expanded={expanded}>
             {order.productionOrderId ?? order.orderId.slice(0, 8)}
           </button>
@@ -1556,8 +1560,8 @@ function OrderRows({
             {order.products.length === 1 ? order.products[0].gtin : `${order.products.length} GTIN`}
           </small>
         </td>
-        <td>{date(order.createdAtUtc)}</td>
-        <td>
+        <td data-label="Создан">{date(order.createdAtUtc)}</td>
+        <td className="crpt-card-wide" data-label="Статус">
           <div className="crpt-suz-statuses">
             <Chip
               size="small"
@@ -1569,10 +1573,10 @@ function OrderRows({
           </div>
           {order.declineReason && <small>{order.declineReason}</small>}
         </td>
-        <td>{fmt(order.totalCodes)}</td>
-        <td>{fmt(order.usedCodes)}</td>
-        <td>{fmt(order.remainingCodes)}</td>
-        <td>
+        <td data-label="Запрошено">{fmt(order.totalCodes)}</td>
+        <td data-label="Получено">{fmt(order.usedCodes)}</td>
+        <td data-label="Доступно">{fmt(order.remainingCodes)}</td>
+        <td className="crpt-card-wide crpt-card-actions">
           <div className="crpt-suz-row-actions">
             <Button size="small" disabled={busy || !receivable} onClick={onCodes}>
               Получить коды

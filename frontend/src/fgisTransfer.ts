@@ -91,8 +91,8 @@ export function requestFgis(action: FgisAction, args: { tabId?: number; payload?
   const checksConnection = action === 'status' || action === 'payment-status';
   const checksPage = action === 'inspect' || action === 'payment-balance' || action === 'payment-invoice';
   const timeoutMessage = checksConnection
-    ? 'Расширение не подключено. Установите «ZNAQ → ФГИС» и подключите эту вкладку ZNAQ через его значок.'
-    : checksPage ? 'Расширение не ответило. Обновите расширение, вкладки ZNAQ и кабинета и повторите действие.'
+    ? 'Расширение не подключено. Установите «ЗNAK → ФГИС» и подключите эту вкладку ЗNAK через его значок.'
+    : checksPage ? 'Расширение не ответило. Обновите расширение, вкладки ЗNAK и кабинета и повторите действие.'
     : 'Ответ расширения не получен. Проверьте кабинет ФГИС перед повтором: часть полей могла заполниться.';
   return new Promise((resolve, reject) => {
     const timer = window.setTimeout(() => { cleanup(); reject(new Error(timeoutMessage)); }, checksConnection ? 1800 : checksPage ? 5000 : 30000);
@@ -101,7 +101,7 @@ export function requestFgis(action: FgisAction, args: { tabId?: number; payload?
       if (event.source !== window || event.origin !== location.origin || event.data?.channel !== 'znaq-fgis-response' || event.data.requestId !== requestId) return;
       cleanup();
       if (event.data.error) reject(new Error(event.data.error));
-      else if (event.data.response?.version !== 1) reject(new Error('Обновите расширение «ZNAQ → ФГИС».'));
+      else if (event.data.response?.version !== 1) reject(new Error('Обновите расширение «ЗNAK → ФГИС».'));
       else resolve(event.data.response);
     }
     window.addEventListener('message', receive);

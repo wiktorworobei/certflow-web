@@ -4,9 +4,9 @@ import path from 'node:path';
 import { emptyParty } from '../src/types';
 
 async function login(page: Page) {
-  await page.goto('/'); await page.getByLabel('Логин', { exact: true }).fill('SuperViktor'); await page.getByLabel('Пароль', { exact: true }).fill('test12345-');
+  await page.goto('/#/certification'); await page.getByLabel('Логин', { exact: true }).fill('SuperViktor'); await page.getByLabel('Пароль', { exact: true }).fill('test12345-');
   const response=page.waitForResponse(r=>r.url().endsWith('/api/auth/login')&&r.status()===200);
-  await page.getByRole('button',{name:'Войти в ZNAQ'}).click(); const auth=await (await response).json(); await expect(page.getByRole('heading',{name:'Добрый день, Виктор'})).toBeVisible(); return auth;
+  await page.getByRole('button',{name:'Войти в ЗNAK'}).click(); const auth=await (await response).json(); await expect(page.getByRole('heading',{name:'Добрый день, Виктор'})).toBeVisible(); return auth;
 }
 async function fragment(page: Page, label: string) { await page.getByRole('button',{name:`Редактировать: ${label}`,exact:true}).first().click(); }
 
@@ -27,7 +27,7 @@ test('creation asks for a name, supports cancellation and keeps the dialog open 
   expect(creations).toBe(0);
   await dialog.getByRole('button', { name: 'Отмена', exact: true }).click();
   await expect(page).toHaveURL(/#\/declarations$/); expect(creations).toBe(0);
-  await page.getByRole('button', { name: 'Создать декларацию', exact: true }).click();
+  await page.getByRole('link', { name: 'Новая декларация', exact: true }).click();
   dialog = page.getByRole('dialog', { name: 'Новая декларация', exact: true });
   await dialog.getByLabel('Название декларации').fill('  Черновик из модального окна  ');
   await dialog.getByRole('button', { name: 'Продолжить', exact: true }).click();

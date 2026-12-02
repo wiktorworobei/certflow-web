@@ -1,4 +1,4 @@
-import { cryptoProSignatureService } from "@marking/lib/honest-sign/cryptoProSignatureService";
+import { cryptoProSignatureService, normalizeCmsSignature } from "@marking/lib/honest-sign/cryptoProSignatureService";
 import { apiClient, toHttpError } from "@marking/lib/honest-sign/httpClient";
 import i18n from "@marking/src/i18n";
 import { captureMarkingScope, assertMarkingScope } from '../workspace-scope';
@@ -100,9 +100,9 @@ export const authApiService = {
         assertMarkingScope(scope);
         return this.completeHonestSign({
             uuid: clientChallenge.uuid,
-            data: clientSignature,
+            data: normalizeCmsSignature(clientSignature),
             bearerUuid: bearerChallenge.uuid,
-            bearerData: bearerSignature,
+            bearerData: normalizeCmsSignature(bearerSignature),
             certificateThumbprint: thumbprint,
         });
     },

@@ -1,6 +1,6 @@
 import { lazy, Suspense } from 'react';
 import { useSelector } from 'react-redux';
-import { Navigate, Route, Routes } from 'react-router-dom';
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { CircularProgress } from '@mui/material';
 import type { RootState } from './store';
 import { Loading, Notifications } from './common';
@@ -8,6 +8,9 @@ import { Layout } from './Layout';
 const Login = lazy(() => import('./pages/Login').then((module) => ({ default: module.Login })));
 const Overview = lazy(() =>
   import('./pages/Overview').then((module) => ({ default: module.Overview })),
+);
+const WorkspaceOverview = lazy(() =>
+  import('./pages/WorkspaceOverview').then((module) => ({ default: module.WorkspaceOverview })),
 );
 const Registry = lazy(() =>
   import('./pages/Registry').then((module) => ({ default: module.Registry })),
@@ -38,12 +41,23 @@ const Catalog = lazy(() =>
   import('./pages/Catalog').then((module) => ({ default: module.Catalog })),
 );
 const Crpt = lazy(() => import('./pages/Crpt').then((module) => ({ default: module.Crpt })));
+const Logistics = lazy(() =>
+  import('./pages/Logistics').then((module) => ({ default: module.Logistics })),
+);
+const Crm = lazy(() => import('./pages/Crm').then((module) => ({ default: module.Crm })));
+const Taxes = lazy(() => import('./pages/Taxes').then((module) => ({ default: module.Taxes })));
 const RegistryChecks = lazy(() =>
   import('./pages/RegistryChecks').then((module) => ({ default: module.RegistryChecks })),
 );
 
 export default function App() {
   const session = useSelector((s: RootState) => s.session);
+  const { pathname, search, hash, state } = useLocation();
+  const requestedRoute: unknown = state?.returnTo;
+  const returnTo =
+    typeof requestedRoute === 'string' && /^\/(?![\\/]|login(?:[/?#]|$))/i.test(requestedRoute)
+      ? requestedRoute
+      : '/overview';
   if (!session.ready)
     return (
       <div className="full-loading">
@@ -55,9 +69,24 @@ export default function App() {
     <Notifications>
       <Suspense fallback={<Loading />}>
         <Routes>
-          <Route path="/login" element={session.user ? <Navigate to="/" replace /> : <Login />} />
-          <Route element={session.user ? <Layout /> : <Navigate to="/login" replace />}>
-            <Route index element={<Overview />} />
+          <Route
+            path="/login"
+            element={
+              session.user ? <Navigate to={returnTo} replace /> : <Login returnTo={returnTo} />
+            }
+          />
+          <Route
+            element={
+              session.user ? (
+                <Layout />
+              ) : (
+                <Navigate to="/login" replace state={{ returnTo: pathname + search + hash }} />
+              )
+            }
+          >
+            <Route index element={<Navigate to="/overview" replace />} />
+            <Route path="overview" element={<WorkspaceOverview />} />
+            <Route path="certification" element={<Overview />} />
             <Route path="declarations" element={<Registry />} />
             <Route path="declarations/new" element={<NewDeclaration />} />
             <Route path="declarations/:id" element={<DeclarationEditor />} />
@@ -111,9 +140,12 @@ export default function App() {
                 </Suspense>
               }
             />
+            <Route path="logistics" element={<Logistics />} />
+            <Route path="crm" element={<Crm />} />
+            <Route path="tax" element={<Taxes />} />
             <Route path="team" element={<Team />} />
             <Route path="settings" element={<Settings />} />
-            <Route path="*" element={<Navigate to="/" replace />} />
+            <Route path="*" element={<Navigate to="/overview" replace />} />
           </Route>
         </Routes>
       </Suspense>

@@ -23,10 +23,10 @@ async function payment(action, tab, quantity) {
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   (async () => {
-    if (sender.id !== chrome.runtime.id || !sender.tab || sender.frameId !== 0) throw new Error('Перенос доступен только из подключённой вкладки ZNAQ.');
+    if (sender.id !== chrome.runtime.id || !sender.tab || sender.frameId !== 0) throw new Error('Перенос доступен только из подключённой вкладки ЗNAK.');
     const { appOrigins = [] } = await chrome.storage.local.get('appOrigins');
     if (!appOrigins.includes(new URL(sender.url).origin) || ZnaqFgisProtocol.isTarget(sender.url) || ZnaqFgisProtocol.isPaymentTarget(sender.url))
-      throw new Error('Подключите эту вкладку ZNAQ через значок расширения.');
+      throw new Error('Подключите эту вкладку ЗNAK через значок расширения.');
     if (message.action === 'status') {
       const tabs = await chrome.tabs.query({ url: 'https://srd.fsa.gov.ru/*' });
       return { version: 1, supportsEaeuGroups: true, tabs: tabs.map(tab => ({ id: tab.id, title: tab.title || 'Кабинет ФГИС' })) };

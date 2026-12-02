@@ -41,7 +41,24 @@
   .responsive-table tr { border: 0; border-bottom: 1px solid var(--border); border-radius: 0; }
   .responsive-table tr:last-child { border-bottom: 0; }
 }
+@media (max-width: 1100px) {
+  .responsive-table :is(.crm-table, .logistics-table) { min-width: 0; }
+  .responsive-table :is(.crm-table, .logistics-table) tbody tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-content: start;
+    gap: 10px 16px;
+  }
+  .responsive-table :is(.crm-table, .logistics-table) td { padding: 0; border: 0; white-space: normal; }
+  .responsive-table :is(.crm-table, .logistics-table) .responsive-table-title,
+  .responsive-table .logistics-table .responsive-table-actions { grid-column: 1 / -1; }
+  .responsive-table :is(.crm-table, .logistics-table) td > code { max-width: 100%; }
+  .responsive-table .crm-item,
+  .responsive-table .logistics-table-link { max-width: 100%; min-height: 44px; }
+  .responsive-table .logistics-table .responsive-table-actions { flex-wrap: wrap; }
+}
 @media (max-width: 620px) {
+  .table-card .registry-filter-tabs { display: none; }
   .firm-select.MuiInputBase-root { max-width: 110px; }
   .section-heading { align-items: flex-start; }
   .page-actions { gap: 8px; }

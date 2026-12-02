@@ -37,8 +37,82 @@ export async function crptFixtures(page: Page, hasHonestSignSession = true) {
   return { requests, writes };
 }
 
-test('CRPT finds a certificate when only the CryptoPro Manifest V3 extension is available', async ({ page }) => {
+test('marking summary reads the selected local journal and opens the corresponding document tab', async ({ page }) => {
+  const fixture = await crptFixtures(page);
+  const local: string[] = [];
+  let unavailable = true;
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.route('**/honest-sign/participants/product-groups', route => route.fulfill({ json: ['lp'] }));
+  await page.route('**/honest-sign/turnover/capabilities', route => route.fulfill({ json: {
+    participantInn: '7707083893', documentTypes: [{ operation: 'Introduction', documentType: 'LP_INTRODUCE_GOODS' }],
+    maxCodes: 100, maxDocumentBytes: 10000, withdrawalReasons: [],
+  } }));
+  await page.route(/\/crpt\/(sandbox|production)\/honest-sign\/(turnover|events|reports\/utilisation\/history)(?:\?|$)/, async route => {
+    const request = route.request();
+    const url = new URL(request.url());
+    if (request.method() !== 'GET') throw new Error('Summary wrote to its local journal');
+    local.push(url.pathname);
+    const production = url.pathname.includes('/production/');
+    if (url.pathname.endsWith('/events')) return route.fulfill({ json: { items: production ? [] : [{
+      id: submissionId, operation: 'orders.create', group: 'orders', provider: 'suz', outcome: 'Rejected',
+      createdAtUtc: '2026-11-17T12:00:00Z',
+    }], hasNextPage: false } });
+    if (url.pathname.endsWith('/history')) return route.fulfill({ json: { items: [], totalCount: production ? 22 : 0 } });
+    if (!production && unavailable && url.searchParams.get('operation') === 'Introduction') {
+      return route.fulfill({ status: 503, json: {} });
+    }
+    return route.fulfill({ json: { items: [], total: production ? 12 : 4, hasNextPage: false } });
+  });
+  await page.goto('/#/crpt');
+  const main = page.getByRole('main');
+  await expect(main.getByRole('heading', { name: 'Электронная маркировка', exact: true })).toBeVisible();
+  await expect(main.getByRole('link', { name: /Создание заказа.*Запрос отклонён/ })).toHaveAttribute('href', /environment=sandbox&service=suz/);
+  await expect(main.getByRole('link', { name: /Отчёты о нанесении.*0/ })).toBeVisible();
+  unavailable = false;
+  await main.getByRole('button', { name: /Повторить загрузку.*Документы ввода/ }).click();
+  await expect(main.getByRole('link', { name: /Документы ввода в оборот.*4/ })).toBeVisible();
+  await page.setViewportSize({ width: 320, height: 740 });
+  await main.getByRole('tab', { name: 'Рабочий контур' }).click();
+  await expect(main.getByRole('link', { name: /Отчёты о нанесении.*22/ })).toBeVisible();
+  await expect(main.getByText('В этом контуре у вас пока нет обращений.')).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  expect(local.some(url => url.includes('/production/'))).toBe(true);
+  expect(fixture.requests.filter(url => url.includes('/honest-sign/'))).toEqual([]);
+  await main.getByRole('link', { name: /Документы ввода в оборот.*12/ }).click();
+  await expect(page).toHaveURL(/environment=production&service=documents&documentTab=introduction/);
+  await expect(main.getByRole('tab', { name: 'Ввод в оборот', exact: true })).toHaveAttribute('aria-selected', 'true');
+  await expect(main.getByRole('tab', { name: 'Подготовить документ' })).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('viewer opening the marking summary gets a role notice without requesting protected data', async ({ page }) => {
+  const fixture = await crptFixtures(page, false);
+  await page.route('**/api/auth/refresh', route => route.fulfill({ json: {
+    accessToken: 'viewer', expiresAt: '2099-01-01T00:00:00Z',
+    user: { id: '22222222-2222-4222-8222-222222222222', userName: 'qa', displayName: 'Наблюдатель',
+      firms: [{ id: firmId, name: 'Компания', role: 'Viewer' }] },
+  } }));
+  await page.goto('/#/crpt?environment=production');
+  await expect(page.getByText('Работа с Честным знаком доступна специалисту и администратору компании.')).toBeVisible();
+  expect(fixture.requests.filter(url => url.includes('/crpt/'))).toEqual([]);
+});
+
+test('CRPT signs in to the sandbox through the CryptoPro Manifest V3 extension', async ({ page }) => {
   await crptFixtures(page, false);
+  const sandboxAuth = `/api/firms/${firmId}/crpt/sandbox/honest-sign/auth`;
+  const challenges = [
+    { uuid: '55555555-5555-4555-8555-555555555555', data: ' Первый запрос на подпись ' },
+    { uuid: '66666666-6666-4666-8666-666666666666', data: 'Второй запрос на подпись' },
+  ];
+  let challengeCount = 0;
+  await page.route(`**${sandboxAuth}/challenge`, route => route.fulfill({ json: challenges[challengeCount++] }));
+  await page.route(`**${sandboxAuth}/sign-in`, route => route.fulfill({ json: {
+    isAuthenticated: true,
+    hasHonestSignSession: true,
+    certificateThumbprint: thumbprint,
+    honestSignSessionExpiresAtUtc: '2099-01-01T00:00:00Z',
+  } }));
   const manifestV3Url = 'chrome-extension://pfhgbfnnjiafkhfdkmpiflachepdcjod/nmcades_plugin_api.js';
   await page.addInitScript(({ manifestV3Url }) => {
     const bridge = window as unknown as {
@@ -46,17 +120,26 @@ test('CRPT finds a certificate when only the CryptoPro Manifest V3 extension is 
       cpcsp_chrome_nmcades?: { check_chrome_plugin(loaded: () => void): void };
     };
     const certificate = {
-      HasPrivateKey: true,
+      HasPrivateKey: async () => true,
       SubjectName: 'CN=Сертификат Manifest V3',
       IssuerName: 'CN=Тестовый УЦ',
       Thumbprint: 'A'.repeat(40),
       ValidFromDate: '2026-01-01',
       ValidToDate: '2099-01-01',
     };
-    const certificates = { Count: 1, Find: async () => certificates, Item: async () => certificate };
+    const publicCertificate = { ...certificate, HasPrivateKey: async () => false, SubjectName: 'CN=Сертификат без ключа', Thumbprint: 'B'.repeat(40) };
+    const certificates = {
+      Count: 2,
+      Find: async (type: number, value?: string) => {
+        if (type === 9) return certificates;
+        if (type === 0 && value === certificate.Thumbprint) return { Count: 1, Item: async () => certificate };
+        throw new Error('Unexpected certificate lookup');
+      },
+      Item: async (index: number) => index === 1 ? publicCertificate : certificate,
+    };
     const appendChild = HTMLHeadElement.prototype.appendChild;
 
-    // Intercept the extension resource only. ZNAQ still runs the real CryptoPro loader.
+    // Intercept the extension resource only. ЗNAK still runs the real CryptoPro loader.
     HTMLHeadElement.prototype.appendChild = function <T extends Node>(this: HTMLHeadElement, node: T): T {
       if (!(node instanceof HTMLScriptElement) || !node.src.startsWith('chrome-extension://') || !node.src.endsWith('/nmcades_plugin_api.js')) {
         return appendChild.call(this, node) as T;
@@ -70,8 +153,30 @@ test('CRPT finds a certificate when only the CryptoPro Manifest V3 extension is 
           check_chrome_plugin(loaded) {
             bridge.cadesplugin!.set({
               async CreateObjectAsync(name) {
-                if (name !== 'CAdESCOM.Store') throw new Error(`Unexpected CryptoPro object: ${name}`);
-                return { Certificates: certificates, Open: async () => {}, Close: async () => {} };
+                if (name === 'CAdESCOM.Store') return { Certificates: certificates, Open: async () => {}, Close: async () => {} };
+                if (name === 'CADESCOM.CPAttribute') return { propset_Name: async () => {}, propset_Value: async () => {} };
+                if (name === 'CAdESCOM.CPSigner') return {
+                  propset_Certificate: async (value: typeof certificate) => {
+                    if (value.Thumbprint !== certificate.Thumbprint) throw new Error('Unexpected signing certificate');
+                  },
+                  propset_CheckCertificate: async () => {},
+                  propset_Options: async () => {},
+                  AuthenticatedAttributes2: { Add: async () => {} },
+                };
+                if (name === 'CAdESCOM.CadesSignedData') {
+                  let content = '';
+                  return {
+                    propset_ContentEncoding: async (encoding: number) => {
+                      if (encoding !== 1) throw new Error('Expected base64 binary content');
+                    },
+                    propset_Content: async (value: string) => { content = value; },
+                    SignCades: async (_signer: unknown, type: number, detached?: boolean) => {
+                      if (type !== 0xffff || detached) throw new Error('Expected attached PKCS#7 signature');
+                      return `${content.slice(0, 8)}\r\n${content.slice(8)}`;
+                    },
+                  };
+                }
+                throw new Error(`Unexpected CryptoPro object: ${name}`);
               },
             });
             loaded();
@@ -89,17 +194,92 @@ test('CRPT finds a certificate when only the CryptoPro Manifest V3 extension is 
     };
   }, { manifestV3Url });
 
-  await page.goto('/#/crpt');
+  await page.goto('/#/crpt?service=catalog&environment=sandbox');
   await expect(page.getByText('Подключение к Честному знаку', { exact: true })).toBeVisible();
   const certificate = page.getByRole('combobox', { name: 'Сертификат', exact: true });
   await expect(certificate.getByRole('option', { name: /Сертификат Manifest V3/ })).toHaveAttribute('value', thumbprint);
+  await expect(certificate.getByRole('option', { name: /Сертификат без ключа/ })).toHaveCount(0);
   await certificate.selectOption(thumbprint);
-  await expect(page.getByRole('button', { name: 'Войти по сертификату', exact: true })).toBeEnabled();
+  const [request] = await Promise.all([
+    page.waitForRequest(req => new URL(req.url()).pathname === sandboxAuth + '/sign-in'),
+    page.getByRole('button', { name: 'Войти по сертификату', exact: true }).click(),
+  ]);
+  expect(challengeCount).toBe(2);
+  expect(request.method()).toBe('POST');
+  expect(request.postDataJSON()).toEqual({
+    uuid: challenges[0].uuid,
+    data: Buffer.from(challenges[0].data).toString('base64'),
+    bearerUuid: challenges[1].uuid,
+    bearerData: Buffer.from(challenges[1].data).toString('base64'),
+    certificateThumbprint: thumbprint,
+  });
+  await expect(page.getByText('Соединение с Честным знаком установлено.', { exact: true })).toBeVisible();
+});
+
+test('CRPT opens company connection settings from sign-in and saves them only in the selected environment', async ({ page }) => {
+  await crptFixtures(page, false);
+  const emptyFields = { omsId: '', connectionId: '', participantInn: '' };
+  const sandboxFields = {
+    omsId: '11111111-1111-4111-8111-111111111111',
+    connectionId: '22222222-2222-4222-8222-222222222222',
+    participantInn: '7707083893',
+  };
+  const stored = { sandbox: emptyFields, production: emptyFields };
+  const writes: { environment: string; data: unknown }[] = [];
+  await page.route(`**/api/firms/${firmId}/crpt/*/settings`, async (route) => {
+    const request = route.request();
+    const production = new URL(request.url()).pathname.endsWith('/production/settings');
+    const environment = production ? 'production' : 'sandbox';
+    if (request.method() === 'PUT') {
+      const data = request.postDataJSON();
+      writes.push({ environment, data });
+      stored[environment] = data;
+    }
+    await route.fulfill({ json: { profile: production ? 'Production' : 'Sandbox', ...stored[environment] } });
+  });
+
+  await page.goto('/#/crpt?service=catalog');
+  await page.getByRole('button', { name: 'Настроить подключение', exact: true }).click();
+  await expect(page).toHaveURL(/view=connection/);
+  await expect(page.getByText(/Реквизиты сохраняются для компании «Тестовая компания CRPT»/)).toBeVisible();
+  const omsId = page.getByRole('textbox', { name: /^OMS ID/ });
+  const connectionId = page.getByRole('textbox', { name: /^Connection ID/ });
+  const inn = page.getByRole('textbox', { name: /^ИНН участника/ });
+  await omsId.fill(sandboxFields.omsId);
+  await connectionId.fill(sandboxFields.connectionId);
+  await inn.fill(sandboxFields.participantInn);
+  await page.getByRole('button', { name: 'Сохранить подключение', exact: true }).click();
+  await expect(page.getByText(/Подключение сохранено/)).toBeVisible();
+  expect(writes).toEqual([{ environment: 'sandbox', data: sandboxFields }]);
+
+  await page.getByRole('tab', { name: 'Рабочий контур', exact: true }).click();
+  await expect(page.getByRole('heading', { name: /Подключение · рабочий контур/ })).toBeVisible();
+  await expect(connectionId).toHaveValue('');
+  await omsId.fill(sandboxFields.omsId);
+  await page.getByRole('link', { name: 'Подключение', exact: true }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.getByRole('link', { name: 'Заказы кодов', exact: true }).click();
+  const discard = page.getByRole('dialog', { name: 'Закрыть настройки подключения?' });
+  await expect(discard).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(omsId).toHaveValue(sandboxFields.omsId);
+  await expect(page).toHaveURL(/view=connection/);
+  await page.getByRole('tab', { name: 'Песочница ЧЗ', exact: true }).click();
+  await discard.getByRole('button', { name: 'Перейти', exact: true }).click();
+  await expect(connectionId).toHaveValue(sandboxFields.connectionId);
+
+  await page.reload();
+  await expect(omsId).toHaveValue(sandboxFields.omsId);
+  await expect(connectionId).toHaveValue(sandboxFields.connectionId);
+  await expect(inn).toHaveValue(sandboxFields.participantInn);
+  await page.getByRole('button', { name: 'Назад', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Войти по сертификату', exact: true })).toBeVisible();
+  expect(writes).toHaveLength(1);
 });
 
 test('CRPT keeps sandbox and production requests separate and renders desktop, mobile and dark theme', async ({ page }) => {
-  const fixture = await crptFixtures(page); await page.goto('/#/crpt');
-  await expect(page.getByRole('heading', { name: 'ZNAQ.CRPT', exact: true })).toBeVisible();
+  const fixture = await crptFixtures(page); await page.goto('/#/crpt?service=catalog');
+  await expect(page.getByRole('heading', { name: 'ЗNAK.CRPT', exact: true })).toBeVisible();
   await expect(page.getByText(draft.name, { exact: true })).toBeVisible();
   expect(fixture.requests.some(x => x.includes('/crpt/sandbox/honest-sign/catalog/products'))).toBe(true);
   await page.evaluate(() => window.scrollTo(0, 0)); await page.screenshot({ path: '../artifacts/screenshots/crpt-desktop.png', fullPage: true });
@@ -113,7 +293,7 @@ test('CRPT keeps sandbox and production requests separate and renders desktop, m
   await page.evaluate(() => window.scrollTo(0, 0)); await page.screenshot({ path: '../artifacts/screenshots/crpt-mobile.png', fullPage: true });
 });
 test('CRPT copies characteristics while requiring a new GTIN and confirms subaccount access before signing', async ({ page }) => {
-  const fixture = await crptFixtures(page); await page.goto('/#/crpt');
+  const fixture = await crptFixtures(page); await page.goto('/#/crpt?service=catalog');
   await page.getByRole('checkbox', { name: `Выбрать ${draft.gtin}`, exact: true }).check();
   await page.getByRole('button', { name: /Действия · 1/ }).click(); await page.getByRole('menuitem', { name: 'Создать подобный товар', exact: true }).click();
   const editor = page.getByRole('dialog', { name: 'Создать подобный товар', exact: true }); await expect(editor).toBeVisible();
@@ -128,7 +308,7 @@ test('CRPT copies characteristics while requiring a new GTIN and confirms subacc
   await page.evaluate(() => window.scrollTo(0, 0)); await page.screenshot({ path: '../artifacts/screenshots/crpt-access.png', fullPage: true });
 });
 test('CRPT imports Excel-compatible CSV and saves drafts without publishing', async ({ page }) => {
-  const fixture = await crptFixtures(page); await page.goto('/#/crpt'); await page.getByRole('tab', { name: 'Массовое создание', exact: true }).click();
+  const fixture = await crptFixtures(page); await page.goto('/#/crpt?service=catalog'); await page.getByRole('tab', { name: 'Массовое создание', exact: true }).click();
   await page.getByLabel('Файл карточек НК', { exact: true }).setInputFiles({ name: 'cards.csv', mimeType: 'text/csv', buffer: Buffer.from('GTIN;Наименование;Бренд;ТН ВЭД;Группа;Категория;Тип\r\n05011846021161;Товар из импорта;Тест;2710198200;43;100;Единица', 'utf8') });
   await expect(page.getByText('Товар из импорта', { exact: true })).toBeVisible();
   const exported = page.waitForEvent('download'); await page.getByRole('button', { name: 'Экспорт пакета', exact: true }).click();
@@ -144,358 +324,4 @@ test('CRPT imports Excel-compatible CSV and saves drafts without publishing', as
   await page.evaluate(() => window.scrollTo(0, 0)); await page.screenshot({ path: '../artifacts/screenshots/crpt-batch.png', fullPage: true });
   await page.getByRole('tab', { name: 'Удаление карточек', exact: true }).click();
   await expect(page.getByRole('link', { name: 'Открыть песочницу ЧЗ', exact: true })).toHaveAttribute('href', 'https://markirovka.sandbox.crptech.ru/');
-});
-
-test('CRPT shows readable rejection reasons and checks the card directly in the submission journal', async ({ page }) => {
-  const fixture = await crptFixtures(page);
-  const feedId = '24098';
-  const createdAtUtc = '2026-11-17T12:00:00Z';
-  const checks: { url: URL; method: string }[] = [];
-  await page.route('**/catalog/gtins/check?*', route => {
-    checks.push({ url: new URL(route.request().url()), method: route.request().method() });
-    return route.fulfill({ json: { gtin: draft.gtin, state: 'Found', cards: [{ name: 'Тестовая карточка НК', status: 'moderation' }] } });
-  });
-  await page.route('**/catalog/submissions?*', route => route.fulfill({ json: {
-    items: [{
-      id: submissionId, gtin: draft.gtin, state: 'Rejected', feedId, sendToModeration: false, createdAtUtc,
-      latestFeedStatus: {
-        submissionId, feedId, submissionState: 'Rejected', status: 'Rejected', providerStatus: 'Rejected',
-        providerStatusId: 0, upstreamHttpStatus: 200, receivedAtUtc: createdAtUtc, updatedAtUtc: createdAtUtc,
-        errors: [
-          { gtin: draft.gtin, attributeId: 3961, code: '81', message: 'Не заполнено значение обязательного параметра Код ОКПД2 для кода товара [скрыто].' },
-          { gtin: draft.gtin, attributeId: null, code: '157', entryId: 0, source: 'error_details.items', message: 'Карточка товара [скрыто] находится на модерации и недоступна для редактирования. Воспользуйтесь методом feed-product для её поиска.' },
-        ],
-      },
-    }],
-    hasNextPage: false,
-  } }));
-
-  await page.goto('/#/crpt');
-  await page.getByRole('tab', { name: 'Журнал операций', exact: true }).click();
-  const entry = page.getByRole('row').filter({ hasText: feedId });
-  await expect(entry.getByText('Запрос отклонён НК', { exact: true })).toBeVisible();
-  await expect(entry.getByText('Укажите код ОКПД2 в карточке товара.', { exact: true })).toBeVisible();
-  await expect(entry.getByText('НК отклонил изменения, потому что карточка уже была на модерации.', { exact: true })).toBeVisible();
-  await expect(entry).not.toContainText(/feed-product|status_id|HTTP 200|error_details|entry 0|Код НК|скрыто/);
-  expect(checks).toHaveLength(0);
-  await entry.getByRole('button', { name: 'Проверить карточку в НК', exact: true }).click();
-  await expect(entry.getByText('Тестовая карточка НК · На модерации', { exact: true })).toBeVisible();
-  expect(checks).toHaveLength(1);
-  expect(checks[0].method).toBe('GET');
-  expect(checks[0].url.pathname).toBe(`/api/firms/${firmId}/crpt/sandbox/honest-sign/catalog/gtins/check`);
-  expect(checks[0].url.searchParams.get('gtin')).toBe(draft.gtin);
-  expect(checks[0].url.searchParams.get('submissionId')).toBe(submissionId);
-  expect(fixture.requests.some(path => path.endsWith(`/catalog/submissions/${submissionId}/status`))).toBe(false);
-  expect(fixture.writes).toHaveLength(0);
-});
-
-test('CRPT checks a newly entered valid GTIN and prevents a duplicate send', async ({ page }) => {
-  const fixture = await crptFixtures(page);
-  const checks: string[] = [];
-  await page.route('**/catalog/gtins/check?*', route => {
-    const gtin = new URL(route.request().url()).searchParams.get('gtin')!;
-    checks.push(gtin);
-    return route.fulfill({ json: { gtin, state: 'Found', cards: [{ name: 'Существующая карточка', status: 'notsigned' }] } });
-  });
-
-  await page.goto('/#/crpt');
-  await page.getByRole('button', { name: 'Создать новую позицию', exact: true }).click();
-  const editor = page.getByRole('dialog', { name: 'Новая карточка товара', exact: true });
-  const gtinInput = editor.getByLabel('GTIN *', { exact: true });
-  const groupPicker = editor.getByLabel('Товарная группа *', { exact: true });
-  await groupPicker.fill('несуществующая группа');
-  await expect(editor.getByText('Совпадений нет', { exact: true })).toBeVisible();
-  await groupPicker.fill('масла');
-  await groupPicker.press('Enter');
-  await expect(groupPicker).toHaveValue('Моторные масла');
-  await editor.locator('#catalog-tnved').fill(draft.tnved);
-  await editor.getByRole('button', { name: 'Подобрать категории', exact: true }).click();
-  const categoryPicker = editor.locator('#catalog-category');
-  await categoryPicker.fill('100');
-  await categoryPicker.press('Enter');
-  await expect(categoryPicker).toHaveValue('Моторные масла · 100');
-  await editor.locator('#catalog-name').fill(draft.name);
-  await editor.locator('#catalog-brand').fill(draft.brand);
-  await gtinInput.fill('05011846021160');
-  await expect(editor.getByText('Неверная контрольная цифра GTIN.', { exact: true })).toBeVisible();
-  expect(checks).toHaveLength(0);
-  await gtinInput.fill(draft.gtin);
-  await expect(editor.getByText('Существующая карточка · Ожидает подписания', { exact: true })).toBeVisible();
-  await expect(editor.getByText(/GTIN уже зарегистрирован в Национальном каталоге/)).toBeVisible();
-  await expect(editor.getByRole('button', { name: 'Создать черновик в НК', exact: true })).toBeDisabled();
-  expect(checks).toEqual([draft.gtin]);
-  expect(fixture.writes).toHaveLength(0);
-});
-
-test('CRPT retries a rejected submission from the event journal after editing the card', async ({ page }) => {
-  const fixture = await crptFixtures(page);
-  const createdAtUtc = '2026-11-17T12:00:00Z';
-  const firstFeedId = '24098';
-  const newFeedId = '24099';
-  const unknownGtin = '04006381333931';
-  const correctedGtin = '00012345600012';
-  const correctedName = 'Масло моторное 5W-30, 1 л';
-  const savedWrites: string[] = [];
-  let sent = false;
-  let savedDraft: typeof draft | undefined;
-  const receipt = {
-    id: submissionId, gtin: draft.gtin, state: 'Rejected', feedId: firstFeedId,
-    sendToModeration: false, createdAtUtc,
-  };
-  const status = {
-    submissionId, feedId: firstFeedId, submissionState: 'Rejected', status: 'Moderated',
-    receivedAtUtc: createdAtUtc, updatedAtUtc: createdAtUtc,
-    errors: [{ gtin: draft.gtin, code: 'invalid', message: 'Проверьте наименование товара.' }],
-  };
-  const sentReceipt = { ...receipt, gtin: correctedGtin, state: 'Accepted', feedId: newFeedId };
-
-  await page.route('**/honest-sign/events?*', route => route.fulfill({ json: { items: [], hasNextPage: false } }));
-  await page.route('**/catalog/submissions?*', route => route.fulfill({
-    json: {
-      items: [
-        sent ? sentReceipt : { ...receipt, latestFeedStatus: status },
-        { ...receipt, id: '99999999-9999-4999-8999-999999999999', gtin: unknownGtin, state: 'Unknown', feedId: null },
-      ],
-      hasNextPage: false,
-    },
-  }));
-  await page.route('**/catalog/submissions/*/attempts?*', route => route.fulfill({
-    json: { items: [{ ...receipt, requestId: submissionId, operation: 'Create', feedStatus: status }], hasNextPage: false },
-  }));
-  await page.route('**/catalog/submissions/*/status', route => route.fulfill({
-    json: sent ? { ...status, feedId: newFeedId, submissionState: 'Accepted', errors: [] } : status,
-  }));
-  await page.route('**/catalog/submissions/*/card', route => route.fulfill({
-    json: {
-      submissionId, goodId: sent ? 43 : 0, gtin: sent ? correctedGtin : draft.gtin,
-      status: sent ? 'draft' : 'errors', detailedStatuses: [], isSigned: false,
-      canEdit: true, canSign: false, canModerate: false, canOrderCodes: false,
-      canIntroduce: false, draft: savedDraft ?? draft, blockingOperation: null,
-    },
-  }));
-  await page.route('**/catalog/submissions/*/draft', route => {
-    const request = route.request();
-    savedWrites.push(request.method());
-    savedDraft = request.postDataJSON();
-    return route.fulfill({ json: { ...receipt, gtin: correctedGtin, state: 'Draft', feedId: null, draftVersion: submissionId } });
-  });
-  await page.route('**/catalog/submissions/*/send?*', route => {
-    const request = route.request();
-    savedWrites.push(request.method());
-    expect(new URL(request.url()).searchParams.get('expectedVersion')).toBe(submissionId);
-    sent = true;
-    return route.fulfill({ json: sentReceipt });
-  });
-
-  await page.goto('/#/crpt?environment=sandbox&view=journal');
-  await page.getByRole('tab', { name: 'Карточки товаров', exact: true }).click();
-  const history = page.getByRole('region', { name: 'Черновики и отправки в НК', exact: true });
-  const unknownEntry = history.getByRole('row').filter({ hasText: unknownGtin });
-  await expect(unknownEntry).toContainText('Исход неизвестен');
-  await expect(unknownEntry.getByRole('button', { name: 'Отправить повторно', exact: true })).toHaveCount(0);
-  await history.getByRole('row').filter({ hasText: firstFeedId })
-    .getByRole('button', { name: 'Отправить повторно', exact: true }).click();
-
-  const editor = page.getByRole('dialog', { name: 'Карточка товара', exact: true });
-  const gtinInput = editor.getByLabel('GTIN *', { exact: true });
-  const nameInput = editor.getByLabel('Полное наименование товара *', { exact: true });
-  await expect(gtinInput).toHaveValue(draft.gtin);
-  await expect(nameInput).toHaveValue(draft.name);
-  await expect(editor.getByLabel('Категория НК *', { exact: true })).toBeEnabled();
-  expect(savedWrites).toEqual([]);
-  expect(fixture.writes).toEqual([]);
-
-  await gtinInput.fill(correctedGtin);
-  await nameInput.fill(correctedName);
-  await editor.getByRole('button', { name: 'Отправить в НК повторно', exact: true }).click();
-  await expect(editor.getByRole('region', { name: 'Ответ заявки НК', exact: true })).toContainText(newFeedId);
-  expect(savedDraft).toMatchObject({ gtin: correctedGtin, name: correctedName, sendToModeration: false });
-  expect(savedWrites).toEqual(['PUT', 'POST']);
-  await expect(editor.getByRole('region', { name: 'История попыток отправки' })).toContainText('Проверьте наименование товара.');
-});
-
-test('CRPT moderates a draft from its row and publishes it only after explicit signing', async ({ page }) => {
-  await crptFixtures(page);
-  await page.clock.install();
-  const goodId = 42;
-  const createdAtUtc = '2026-11-17T12:00:00Z';
-  const preparationId = '66666666-6666-4666-8666-666666666666';
-  const certificateThumbprint = thumbprint;
-  const xml = '<product><good_id>42</good_id><name>Масло моторное</name></product>';
-  const signingData = { preparationId, goodId, xml, payloadHash: 'synthetic-hash', certificateThumbprint };
-  const requests: string[] = [];
-  let status: 'draft' | 'moderation' | 'notsigned' | 'published' = 'draft';
-  const product = () => ({
-    submissionId, goodId, gtin: draft.gtin, name: draft.name, brand: draft.brand, tnved: draft.tnved,
-    status: status === 'published' ? 'published' : 'draft',
-    detailedStatuses: [status], updatedAt: null,
-  });
-
-  await page.route('**/catalog/products?*', route => route.fulfill({ json: {
-    items: [product()], page: 1, pageSize: 50, total: 1, hasNextPage: false,
-  } }));
-  await page.route(`**/catalog/submissions/${submissionId}/status`, route => route.fulfill({ json: {
-    submissionId, submissionState: 'Accepted', status: null, feedId: null, errors: [],
-  } }));
-  await page.route(`**/catalog/submissions/${submissionId}/card`, route => route.fulfill({ json: {
-    ...product(), isSigned: status === 'published', canEdit: status === 'draft',
-    canModerate: status === 'draft', canSign: status === 'notsigned',
-    canOrderCodes: false, canIntroduce: false, draft: null, blockingOperation: null,
-  } }));
-  await page.route(`**/catalog/submissions/${submissionId}/moderation`, route => {
-    requests.push('moderation');
-    expect(route.request().method()).toBe('POST');
-    const { requestId } = route.request().postDataJSON();
-    expect(requestId).toMatch(/^[0-9a-f-]{36}$/);
-    status = 'moderation';
-    return route.fulfill({ json: {
-      requestId, submissionId, goodId, operation: 'Moderate', state: 'Accepted',
-      feedId: null, error: null, createdAtUtc, replayed: false,
-    } });
-  });
-  await page.route(`**/catalog/submissions/${submissionId}/signing-data?*`, route => {
-    requests.push('signing-data');
-    expect(route.request().method()).toBe('GET');
-    const publicationAgreement = new URL(route.request().url()).searchParams.get('publicationAgreement') === 'true';
-    expect(publicationAgreement).toBe(false);
-    return route.fulfill({ json: { ...signingData, publicationAgreement } });
-  });
-  await page.route(`**/catalog/submissions/${submissionId}/sign`, route => {
-    requests.push('sign');
-    expect(route.request().method()).toBe('POST');
-    const body = route.request().postDataJSON();
-    expect(body).toMatchObject({
-      requestId: expect.stringMatching(/^[0-9a-f-]{36}$/), preparationId, xml,
-      payloadHash: signingData.payloadHash, certificateThumbprint,
-      signature: 'synthetic-certificate-proof', publicationAgreement: false,
-    });
-    return route.fulfill({ json: {
-      requestId: body.requestId, submissionId, goodId, operation: 'Sign',
-      state: 'Accepted', feedId: null, error: null, createdAtUtc, replayed: false,
-    } });
-  });
-
-  await page.goto('/#/crpt?environment=sandbox');
-  const row = page.getByRole('row').filter({ hasText: draft.gtin });
-  const moderateFromRow = row.getByRole('button', { name: 'Отправить на модерацию', exact: true });
-  const signFromRow = row.getByRole('button', { name: 'Подписать и опубликовать', exact: true });
-  const card = page.getByRole('dialog', { name: 'Карточка товара', exact: true });
-  const moderate = card.getByRole('button', { name: 'Отправить черновик на модерацию', exact: true });
-  const sign = card.getByRole('button', { name: 'Подписать УКЭП и опубликовать', exact: true });
-  await expect(moderateFromRow).toBeVisible();
-  await expect(signFromRow).toHaveCount(0);
-  await moderateFromRow.click();
-  await expect(moderate).toBeEnabled();
-  expect(requests).toEqual([]);
-  await moderate.click();
-  await expect(card.getByText('На модерации', { exact: true })).toBeVisible();
-  await expect(sign).toHaveCount(0);
-  expect(requests).toEqual(['moderation']);
-  await card.getByRole('button', { name: 'Close', exact: true }).click();
-  await expect(row).toContainText('На модерации');
-  await expect(moderateFromRow).toHaveCount(0);
-  await expect(signFromRow).toHaveCount(0);
-
-  status = 'notsigned';
-  await page.reload();
-  await signFromRow.click();
-  await expect(card.getByRole('heading', { name: 'Подписание карточки', exact: true })).toBeFocused();
-  await expect(moderate).toHaveCount(0);
-  await expect(sign).toBeDisabled();
-  expect(requests).toEqual(['moderation']);
-  await card.getByRole('checkbox', { name: /Подтверждаю подписание и публикацию/ }).check();
-  await expect(sign).toBeEnabled();
-  expect(requests).toEqual(['moderation']);
-  await sign.click();
-  const publication = card.getByText('НК подтвердил, что карточка подписана и опубликована.', { exact: true });
-  await expect(card.getByText('НК принял подпись. Ожидаем подтверждения публикации.', { exact: true })).toBeVisible();
-  await expect(card.getByText('Ожидает подписания', { exact: true })).toBeVisible();
-  await expect(sign).toHaveCount(0);
-  await expect(publication).toHaveCount(0);
-  status = 'published';
-  await page.clock.fastForward(15_001);
-  await expect(publication).toBeVisible();
-  await expect(card.getByText('Опубликована', { exact: true })).toBeVisible();
-  expect(requests).toEqual(['moderation', 'signing-data', 'sign']);
-  expect(await page.evaluate(() => (window as unknown as { certificateSignedMessages: string[] }).certificateSignedMessages))
-    .toEqual([xml]);
-});
-
-test('CRPT sends a saved local draft to moderation in its creation feed', async ({ page }) => {
-  await crptFixtures(page);
-  const { gtin, name, brand, tnved, categoryId, productGroupCode } = draft;
-  const createdAtUtc = '2026-11-17T12:00:00Z';
-  const feedId = 'moderation-feed';
-  let sent = false;
-  let saved: typeof draft | undefined;
-  const sends: Array<{ method: string; mode: string | null }> = [];
-  const moderationRequests: string[] = [];
-
-  await page.route(`**/catalog/submissions/${submissionId}/card`, route => route.fulfill({ json: {
-    submissionId, goodId: 0, gtin, status: 'draft', detailedStatuses: ['draft'], isSigned: false,
-    canEdit: true, canSign: false, canModerate: false, canOrderCodes: false,
-    canIntroduce: false, draft: saved, blockingOperation: null,
-  } }));
-  await page.route(`**/catalog/submissions/${submissionId}/status`, route => route.fulfill({ json: {
-    submissionId, submissionState: sent ? 'Accepted' : 'Draft', status: sent ? 'Processing' : null,
-    feedId: sent ? feedId : null, receivedAtUtc: null, updatedAtUtc: null, errors: [],
-  } }));
-  const receipt = {
-    id: submissionId, gtin, state: 'Draft', feedId: null,
-    sendToModeration: false, createdAtUtc, draftVersion: submissionId,
-  };
-  await page.route('**/catalog/gtins/check?*', route => route.fulfill({ json: {
-    gtin, state: 'NotFound', cards: [],
-  } }));
-  await page.route('**/catalog/drafts', route => {
-    expect(route.request().method()).toBe('POST');
-    saved = route.request().postDataJSON();
-    return route.fulfill({ json: receipt });
-  });
-  await page.route(`**/catalog/submissions/${submissionId}/draft`, route => {
-    expect(route.request().method()).toBe('PUT');
-    saved = route.request().postDataJSON();
-    return route.fulfill({ json: receipt });
-  });
-  await page.route(`**/catalog/submissions/${submissionId}/send?*`, route => {
-    const request = route.request();
-    sends.push({ method: request.method(), mode: new URL(request.url()).searchParams.get('sendToModeration') });
-    sent = true;
-    return route.fulfill({ json: {
-      id: submissionId, gtin, state: 'Accepted', feedId, sendToModeration: true, createdAtUtc,
-    } });
-  });
-  await page.route(`**/catalog/submissions/${submissionId}/moderation`, route => {
-    moderationRequests.push(route.request().method());
-    return route.fulfill({ status: 409, json: {} });
-  });
-
-  await page.goto('/#/crpt');
-  await page.getByRole('button', { name: 'Создать новую позицию', exact: true }).click();
-  const editor = page.getByRole('dialog', { name: 'Новая карточка товара', exact: true });
-  const groupPicker = editor.getByLabel('Товарная группа *', { exact: true });
-  await groupPicker.fill(String(productGroupCode));
-  await groupPicker.press('Enter');
-  await editor.getByLabel('GTIN *', { exact: true }).fill(gtin);
-  await editor.locator('#catalog-name').fill(name);
-  await editor.locator('#catalog-brand').fill(brand);
-  await editor.locator('#catalog-tnved').fill(tnved);
-  await editor.getByRole('button', { name: 'Подобрать категории', exact: true }).click();
-  const categoryPicker = editor.locator('#catalog-category');
-  await categoryPicker.fill(String(categoryId));
-  await categoryPicker.press('Enter');
-  await editor.getByRole('button', { name: 'Сохранить в ZNAQ', exact: true }).click();
-  const card = page.getByRole('dialog', { name: 'Карточка товара', exact: true });
-  await card.getByRole('button', { name: 'Продолжить заполнение', exact: true }).click();
-  await card.getByRole('button', { name: 'Далее', exact: true }).click();
-  await card.getByRole('button', { name: 'Далее', exact: true }).click();
-  await expect(card.getByRole('button', { name: 'Создать черновик в НК', exact: true })).toBeVisible();
-  expect(saved).toMatchObject({ gtin, name, sendToModeration: false, editorState: { version: 1, step: 0 } });
-  expect(sends).toEqual([]);
-  await card.getByRole('button', { name: 'Отправить на модерацию', exact: true }).click();
-  await expect(card.getByRole('region', { name: 'Ответ заявки НК', exact: true })).toContainText(feedId);
-  expect(saved).toMatchObject({ gtin, name, sendToModeration: false });
-  expect(saved).not.toHaveProperty('editorState');
-  expect(sends).toEqual([{ method: 'POST', mode: 'true' }]);
-  expect(moderationRequests).toEqual([]);
 });

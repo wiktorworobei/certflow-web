@@ -6,6 +6,7 @@ import {
   Checkbox,
   Chip,
   FormControlLabel,
+  IconButton,
   LinearProgress,
   Menu,
   MenuItem,
@@ -52,6 +53,7 @@ import { CatalogCardWorkflow } from '../marking/components/honest-sign/CatalogCa
 import { CatalogProductStatus } from '../marking/components/honest-sign/CatalogProductStatus';
 import { CatalogPermitsPanel } from '../marking/components/honest-sign/CatalogPermitsPanel';
 import { CatalogSubmissionHistory } from '../marking/components/honest-sign/CatalogSubmissionHistory';
+import { CatalogErrorDetails } from '../marking/components/honest-sign/CatalogErrorDetails';
 import {
   Dialog,
   DialogContent,
@@ -87,7 +89,7 @@ const columns = [
 const awaitingSignatureLabel = 'Ожидает подписания';
 type Column = (typeof columns)[number][0];
 type Editor = { title: string; card?: CatalogCardRequest; batch?: boolean };
-type Outcome = { gtin: string; message: string; error?: boolean };
+type Outcome = { gtin: string; message: string; error?: boolean; failure?: Error };
 type ProductAction =
   | { kind: 'open'; product?: CatalogProduct; focusAction?: CatalogCardAction }
   | { kind: 'similar' | 'set' | 'export' };
@@ -283,7 +285,7 @@ export function CrptCatalogWorkspace({
           }
           cards.push(card.draft);
         }
-        if (kind === 'export') exportSheet('ZNAQ-CRPT-карточки.xlsx', cardsToRows(cards));
+        if (kind === 'export') exportSheet('ЗNAK-CRPT-карточки.xlsx', cardsToRows(cards));
       } finally {
         opening.current = false;
       }
@@ -349,8 +351,9 @@ export function CrptCatalogWorkspace({
             ...value,
             {
               gtin: row.gtin,
-              message: `${e instanceof Error ? e.message : 'Ошибка'}. Проверьте карточку перед повтором.`,
+              message: e instanceof Error ? e.message : 'Ошибка операции с карточкой.',
               error: true,
+              failure: e instanceof Error ? e : undefined,
             },
           ]);
         }
@@ -419,6 +422,7 @@ export function CrptCatalogWorkspace({
               gtin: row.gtin,
               message: e instanceof Error ? e.message : 'Не удалось добавить РД.',
               error: true,
+              failure: e instanceof Error ? e : undefined,
             },
           ]);
         }
@@ -456,14 +460,15 @@ export function CrptCatalogWorkspace({
         }}
         variant="scrollable"
         scrollButtons="auto"
-        aria-label="Разделы ZNAQ.CRPT"
+        allowScrollButtonsMobile
+        aria-label="Разделы ЗNAK.CRPT"
         className="crpt-console-tabs"
       >
         <Tab value="products" label="Каталог товаров" />
+        <Tab value="history" label="Журнал операций" />
         <Tab value="batch" label={`Массовое создание${batch.length ? ` · ${batch.length}` : ''}`} />
         <Tab value="permits" label="Разрешительные документы" />
         <Tab value="access" label="Субаккаунты" />
-        <Tab value="history" label="Журнал операций" />
         <Tab value="deletion" label="Удаление карточек" />
       </Tabs>
       {tab === 'products' && (
@@ -742,7 +747,10 @@ export function CrptCatalogWorkspace({
               </div>
             )}
             <div className="crpt-table-wrap">
-              <table className="crpt-table">
+              <table
+                className="crpt-table crpt-card-register"
+                aria-label="Карточки Национального каталога"
+              >
                 <thead>
                   <tr>
                     <th className="crpt-check-cell">
@@ -763,6 +771,32 @@ export function CrptCatalogWorkspace({
                           )
                         }
                       />
+                      <div className="crpt-mobile-sort">
+                        <TextField
+                          select
+                          size="small"
+                          label="Сортировка"
+                          value={sort}
+                          onChange={(event) => {
+                            setSort(event.target.value as Column);
+                            setAscending(true);
+                          }}
+                        >
+                          {columns.map(([key, label]) => (
+                            <MenuItem key={key} value={key}>
+                              {label}
+                            </MenuItem>
+                          ))}
+                        </TextField>
+                        <IconButton
+                          aria-label={
+                            ascending ? 'Сортировать по убыванию' : 'Сортировать по возрастанию'
+                          }
+                          onClick={() => setAscending(!ascending)}
+                        >
+                          {ascending ? <ArrowUpwardRounded /> : <ArrowDownwardRounded />}
+                        </IconButton>
+                      </div>
                     </th>
                     {columns
                       .filter(([key]) => visibleColumns.includes(key))
@@ -815,26 +849,32 @@ export function CrptCatalogWorkspace({
                           />
                         </td>
                         {visibleColumns.includes('gtin') && (
-                          <td className="crpt-mono">{row.gtin || 'Назначается'}</td>
+                          <td className="crpt-mono" data-label="GTIN">
+                            {row.gtin || 'Назначается'}
+                          </td>
                         )}
                         {visibleColumns.includes('name') && (
-                          <td className="crpt-product-name">{row.name}</td>
+                          <td className="crpt-product-name crpt-card-title">{row.name}</td>
                         )}
-                        {visibleColumns.includes('brand') && <td>{row.brand || '—'}</td>}
+                        {visibleColumns.includes('brand') && (
+                          <td data-label="Бренд">{row.brand || '—'}</td>
+                        )}
                         {visibleColumns.includes('tnved') && (
-                          <td className="crpt-mono">{row.tnved || '—'}</td>
+                          <td className="crpt-mono" data-label="ТН ВЭД">
+                            {row.tnved || '—'}
+                          </td>
                         )}
                         {visibleColumns.includes('status') && (
-                          <td>
+                          <td className="crpt-card-wide" data-label="Статус карточки">
                             <CatalogProductStatus product={row} />
                           </td>
                         )}
                         {visibleColumns.includes('updatedAt') && (
-                          <td className="crpt-date">
+                          <td className="crpt-date" data-label="Обновление">
                             {row.updatedAt?.replace('T', ' ').slice(0, 16) || '—'}
                           </td>
                         )}
-                        <td>
+                        <td className="crpt-card-wide crpt-card-actions">
                           <div className="flex items-center gap-1">
                             {row.gtin && nextAction && (
                               <Button
@@ -952,6 +992,7 @@ export function CrptCatalogWorkspace({
               {outcomes.map((row, i) => (
                 <Alert key={i} severity={row.error ? 'warning' : 'success'}>
                   <strong>{row.gtin}</strong> · {row.message}
+                  {row.failure && <CatalogErrorDetails error={row.failure} />}
                 </Alert>
               ))}
             </section>
@@ -1038,7 +1079,7 @@ export function CrptCatalogWorkspace({
             <Button
               disabled={!selected.length}
               onClick={() =>
-                exportSheet('ZNAQ-CRPT-GTIN-для-сверки.xlsx', [
+                exportSheet('ЗNAK-CRPT-GTIN-для-сверки.xlsx', [
                   ['GTIN'],
                   ...selected.map((x) => [x.gtin]),
                 ])

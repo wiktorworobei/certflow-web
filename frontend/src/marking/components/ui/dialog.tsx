@@ -4,6 +4,12 @@ import * as React from "react";
 import { Button } from "@marking/components/ui/button";
 import { cn } from "@marking/lib/utils";
 
+const MarkingDialogContentContext = React.createContext(false);
+
+export function useInsideMarkingDialog() {
+    return React.useContext(MarkingDialogContentContext);
+}
+
 function Dialog({
     ...props
 }: React.ComponentProps<typeof DialogPrimitive.Root>) {
@@ -63,7 +69,9 @@ function DialogContent({
                 )}
                 {...props}
             >
-                {children}
+                <MarkingDialogContentContext.Provider value={true}>
+                    {children}
+                </MarkingDialogContentContext.Provider>
                 {showCloseButton && (
                     <DialogPrimitive.Close
                         data-slot="dialog-close"

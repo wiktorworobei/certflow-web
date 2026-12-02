@@ -5,12 +5,12 @@ import { certificateError, loginWithCertificate } from './certificateAuthenticat
 import type { AuthResponse } from './types';
 
 export function CertificateLoginForm({ busy, setBusy, onLogin, onError }: {
-  busy: boolean; setBusy: (busy: boolean) => void; onLogin: (auth: AuthResponse) => Promise<void>; onError: (error: string) => void;
+  busy: boolean; setBusy: (busy: boolean) => void; onLogin: (auth: AuthResponse) => void; onError: (error: string) => void;
 }) {
   const certificates = useSigningCertificates();
   async function submit(event: React.FormEvent) {
     event.preventDefault(); onError(''); setBusy(true);
-    try { await onLogin(await loginWithCertificate(certificates.selected)); }
+    try { onLogin(await loginWithCertificate(certificates.selected)); }
     catch (error) { onError(certificateError(error)); }
     finally { setBusy(false); }
   }

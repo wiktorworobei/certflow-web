@@ -11,6 +11,7 @@ import {
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import type { CatalogCardRequest } from '../marking/lib/honest-sign/catalogTypes';
 import { catalogApiService } from '../marking/lib/honest-sign/catalogApiService';
+import { CatalogErrorDetails } from '../marking/components/honest-sign/CatalogErrorDetails';
 import { catalogKeys } from '../marking/hooks/use-honest-sign-catalog';
 import { captureCrptEnvironment, assertCrptEnvironment } from './environment';
 import { crptApi, type BulkResult } from './api';
@@ -33,7 +34,7 @@ export function CrptBatchPanel({
   const client = useQueryClient();
   const [error, setError] = useState('');
   const [results, setResults] = useState<Record<string, BulkResult>>({});
-  const [delivery, setDelivery] = useState<Record<string, string>>({});
+  const [delivery, setDelivery] = useState<Record<string, { message: string; error?: Error }>>({});
   const [processed, setProcessed] = useState(0);
   const save = useMutation({
     mutationFn: async () => {
@@ -68,18 +69,23 @@ export function CrptBatchPanel({
             assertCrptEnvironment(scope);
             setDelivery((current) => ({
               ...current,
-              [card.requestId]:
-                receipt.state === 'Accepted'
-                  ? 'Принят НК · ожидает обработки'
-                  : receipt.state === 'Rejected'
-                    ? 'Отклонён НК'
-                    : 'Результат требует сверки в журнале',
+              [card.requestId]: {
+                message:
+                  receipt.state === 'Accepted'
+                    ? 'Принят НК · ожидает обработки'
+                    : receipt.state === 'Rejected'
+                      ? 'Отклонён НК'
+                      : 'Результат требует сверки в журнале',
+              },
             }));
           } catch (e) {
             assertCrptEnvironment(scope);
             setDelivery((current) => ({
               ...current,
-              [card.requestId]: `${e instanceof Error ? e.message : 'Ошибка отправки'}. Проверьте журнал перед повторной отправкой.`,
+              [card.requestId]: {
+                message: e instanceof Error ? e.message : 'Ошибка отправки',
+                error: e instanceof Error ? e : undefined,
+              },
             }));
           }
           setProcessed((value) => value + 1);
@@ -117,7 +123,7 @@ export function CrptBatchPanel({
         </Button>
         <Button
           startIcon={<DownloadRounded />}
-          onClick={() => exportSheet('ZNAQ-CRPT-шаблон.xlsx', [cardColumns])}
+          onClick={() => exportSheet('ЗNAK-CRPT-шаблон.xlsx', [cardColumns])}
         >
           Шаблон XLSX
         </Button>
@@ -130,7 +136,7 @@ export function CrptBatchPanel({
         </Button>
         <Button
           disabled={!cards.length || busy}
-          onClick={() => exportSheet('ZNAQ-CRPT-пакет.xlsx', cardsToRows(cards))}
+          onClick={() => exportSheet('ЗNAK-CRPT-пакет.xlsx', cardsToRows(cards))}
         >
           Экспорт пакета
         </Button>
@@ -212,11 +218,14 @@ export function CrptBatchPanel({
                   </td>
                   <td>
                     <span className={results[card.requestId]?.error ? 'crpt-error-text' : ''}>
-                      {delivery[card.requestId] ||
+                      {delivery[card.requestId]?.message ||
                         (results[card.requestId]?.submission
                           ? 'Черновик сохранён'
                           : results[card.requestId]?.error || 'Готов к сохранению')}
                     </span>
+                    {delivery[card.requestId]?.error && (
+                      <CatalogErrorDetails error={delivery[card.requestId].error} />
+                    )}
                   </td>
                   <td>
                     <Button

@@ -37,6 +37,17 @@ type Props = {
 };
 
 const endpoint = '/api/honest-sign/reports/utilisation/history';
+
+export async function fetchUtilisationHistory(
+  signal: AbortSignal,
+  params: { page: number; limit?: number } & Partial<typeof initialFilters>,
+) {
+  try {
+    return (await apiClient.get<HistoryPage>(endpoint, { params, signal })).data;
+  } catch (error) {
+    throw toHttpError('Не удалось загрузить историю отчётов.', error);
+  }
+}
 const sourceLabels: Record<string, string> = {
   Single: 'Одиночный',
   Batch: 'Из пакета',
@@ -147,12 +158,7 @@ export function CrptUtilisationHistory({
       const params = Object.fromEntries(
         Object.entries(filters).filter(([, value]) => value !== ''),
       );
-      try {
-        return (await apiClient.get<HistoryPage>(endpoint, { params: { ...params, page }, signal }))
-          .data;
-      } catch (error) {
-        throw toHttpError('Не удалось загрузить историю отчётов.', error);
-      }
+      return fetchUtilisationHistory(signal, { ...params, page });
     },
   });
   const refresh = useMutation({

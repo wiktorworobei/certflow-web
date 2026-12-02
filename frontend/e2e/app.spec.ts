@@ -153,7 +153,7 @@ test('company directory fills a declaration after reload and a failed refresh pr
   await warning.getByRole('button', { name: 'Сохранить ручные поля', exact: true }).click();
   await expect(row.getByRole('alert')).toContainText('DaData отключён');
   await page.reload(); await expect(page.getByText(name, { exact: true })).toBeVisible();
-  await page.getByRole('link', { name: 'Обзор', exact: true }).click();
+  await page.getByRole('link', { name: 'Сводка', exact: true }).click();
   await page.locator('a[href="#/declarations/new"]').click(); await createDeclarationDraft(page); await openDeclarationPart(page, 'Заявитель');
   await page.getByRole('combobox', { name: 'Подставить из справочника' }).first().fill('7707083893');
   await page.getByRole('option', { name: new RegExp(name) }).click();
@@ -165,11 +165,11 @@ test('company directory fills a declaration after reload and a failed refresh pr
 });
 
 async function login(page: Page) {
-  await page.goto('/');
+  await page.goto('/#/certification');
   await page.getByRole('textbox', { name: 'Логин', exact: true }).fill('SuperViktor');
   await page.getByLabel('Пароль', { exact: true }).fill('test12345-');
   const response = page.waitForResponse(r => r.url().endsWith('/api/auth/login') && r.status() === 200);
-  await page.getByRole('button', { name: 'Войти в ZNAQ' }).click();
+  await page.getByRole('button', { name: 'Войти в ЗNAK' }).click();
   const auth = await (await response).json();
   await expect(page.getByRole('heading', { name: 'Добрый день, Виктор' })).toBeVisible();
   return auth;
@@ -233,13 +233,13 @@ test('login, invalid credentials, session reload and logout', async ({ page }) =
   await page.goto('/');
   await page.getByRole('textbox', { name: 'Логин', exact: true }).fill('SuperViktor');
   await page.getByLabel('Пароль', { exact: true }).fill('wrong-password');
-  await page.getByRole('button', { name: 'Войти в ZNAQ' }).click();
+  await page.getByRole('button', { name: 'Войти в ЗNAK' }).click();
   await expect(page.getByText('Неверный логин или пароль.')).toBeVisible();
   await page.getByLabel('Пароль', { exact: true }).fill('test12345-');
-  await page.getByRole('button', { name: 'Войти в ZNAQ' }).click();
-  await expect(page.getByRole('heading', { name: 'Добрый день, Виктор' })).toBeVisible();
+  await page.getByRole('button', { name: 'Войти в ЗNAK' }).click();
+  await expect(page.getByRole('heading', { name: 'Общий обзор' })).toBeVisible();
   await page.reload();
-  await expect(page.getByRole('heading', { name: 'Добрый день, Виктор' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Общий обзор' })).toBeVisible();
   await page.getByRole('button', { name: 'Меню профиля' }).click();
   await page.getByRole('menuitem', { name: 'Выйти', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'С возвращением' })).toBeVisible();
@@ -426,8 +426,9 @@ test('desktop and mobile layouts', async ({ page }) => {
   await page.goto('/'); await expect(page.getByRole('heading', { name: 'С возвращением' })).toBeVisible();
   await page.screenshot({ path: path.join(screenshotDir, 'login.png'), fullPage: true });
   await login(page); await page.screenshot({ path: path.join(screenshotDir, 'overview.png'), fullPage: true });
-  const desktopMenu = page.getByRole('navigation', { name: 'Основное меню', exact: true });
-  await expect(desktopMenu.getByRole('link', { name: 'ZNAQ.CRPT', exact: true })).toBeVisible();
+  const desktopMenu = page.getByRole('main').getByRole('navigation', { name: 'Разделы модуля', exact: true });
+  await expect(page.getByRole('combobox', { name: 'Модуль ЗNAK' })).toHaveText('Сертификация');
+  await expect(desktopMenu.getByRole('link', { name: 'Национальный каталог', exact: true })).toHaveCount(0);
   await expect(desktopMenu.getByRole('link', { name: 'Карточки ЧЗ', exact: true })).toHaveCount(0);
   await expect(desktopMenu.getByRole('link', { name: 'ЧЗ и Наша марка', exact: true })).toHaveCount(0);
   await page.getByRole('link', { name: 'Декларации', exact: true }).click(); await expect(page.getByRole('table')).toBeVisible();
@@ -438,8 +439,9 @@ test('desktop and mobile layouts', async ({ page }) => {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await page.screenshot({ path: path.join(screenshotDir, 'mobile.png'), fullPage: true });
   await page.getByRole('button', { name: 'Открыть меню' }).click();
-  const mobileMenu = page.locator('#mobile-navigation').getByRole('navigation', { name: 'Основное меню', exact: true });
-  await expect(mobileMenu.getByRole('link', { name: 'ZNAQ.CRPT', exact: true })).toBeVisible();
+  const mobileMenu = page.locator('#mobile-navigation');
+  await expect(mobileMenu.getByRole('link', { name: 'Общий обзор', exact: true })).toBeVisible();
+  await expect(mobileMenu.getByRole('link', { name: 'Декларации', exact: true })).toHaveCount(0);
   await expect(mobileMenu.getByRole('link', { name: 'Карточки ЧЗ', exact: true })).toHaveCount(0);
   await expect(mobileMenu.getByRole('link', { name: 'ЧЗ и Наша марка', exact: true })).toHaveCount(0);
 });

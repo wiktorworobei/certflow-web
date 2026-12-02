@@ -18,9 +18,16 @@ function requestError(error: unknown) {
   return error instanceof Error ? error.message : errorMessage(error);
 }
 
-export function MarkingBatches({ selectedId, onSelect }: { selectedId: string; onSelect: (id: string) => void }) {
+export function MarkingBatches({ selectedId, onSelect, requestedBatchId = '', onBatchClosed }: {
+  selectedId: string;
+  onSelect: (id: string) => void;
+  requestedBatchId?: string;
+  onBatchClosed?: () => void;
+}) {
   const { firmId, canEdit } = useWorkspace(); const [search, setSearch] = useState(''); const [term, setTerm] = useState(''); const [page, setPage] = useState(1);
   const [onlySelected, setOnlySelected] = useState(true); const [opened, setOpened] = useState('');
+  const requested = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(requestedBatchId) ? requestedBatchId : '';
+  const activeBatchId = opened || requested;
   useEffect(() => { setPage(1); }, [selectedId]);
   const query = api.useMarkingBatchesQuery({ firmId, search: term, declarationId: onlySelected && selectedId ? selectedId : undefined, page });
   return <>
@@ -34,7 +41,7 @@ export function MarkingBatches({ selectedId, onSelect }: { selectedId: string; o
         {!!query.data?.total && <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ mt: 3, flexWrap: 'wrap', gap: 1 }}><Typography variant="body2" color="text.secondary">Всего партий: {query.data.total}</Typography><Pagination aria-label="Страницы журнала партий" page={page} count={Math.ceil(query.data.total / 10)} onChange={(_, value) => setPage(value)}/></Stack>}
       </>}
     </Section>
-    {!!opened && <BatchDialog key={opened} id={opened} onClose={() => setOpened('')}/>}
+    {!!activeBatchId && <BatchDialog key={activeBatchId} id={activeBatchId} onClose={() => { setOpened(''); onBatchClosed?.(); }}/>}
   </>;
 }
 
@@ -102,6 +109,9 @@ function BatchImport({ selectedId, onSelect, onSaved }: { selectedId: string; on
 
 function BatchDialog({ id, onClose }: { id: string; onClose: () => void }) {
   const { firmId, canEdit } = useWorkspace(); const metadata = api.useMarkingBatchQuery({ firmId, id });
+  const profile = api.useMarkingSettingsQuery(firmId).currentData?.profile;
+  const source = metadata.currentData?.declarations.find(link => link.provider === 'ChZ' && link.environment === profile);
+  const sourceParams = source ? new URLSearchParams({ batchId: id, declarationId: source.declarationId }) : null;
   const [page, setPage] = useState(1); const [result, setResult] = useState<Page<MarkingBatchCode> | null>(null); const [error, setError] = useState(''); const [loading, setLoading] = useState(false); const [downloading, setDownloading] = useState(false); const [reload, setReload] = useState(0);
   useEffect(() => {
     if (!canEdit) return; const controller = new AbortController(); setLoading(true); setResult(null); setError('');
@@ -119,5 +129,12 @@ function BatchDialog({ id, onClose }: { id: string; onClose: () => void }) {
         <Pagination aria-label="Страницы кодов партии" sx={{ mt: 2 }} page={page} count={Math.max(1, Math.ceil(result.total / 50))} onChange={(_, n) => setPage(n)}/>
       </>}
     </>}
-  </DialogContent><DialogActions>{canEdit && metadata.data && <Button startIcon={<FileDownloadOutlined/>} disabled={downloading} onClick={async () => { setDownloading(true); try { const response = await apiClient.get(`/api/firms/${firmId}/marking/batches/${id}/download`, { responseType: 'blob' }); downloadInBrowser(response.data, `marking-${id}.txt`); } catch (e) { setError(requestError(e)); } finally { setDownloading(false); } }}>{downloading ? 'Скачиваем…' : 'Скачать полные коды TXT'}</Button>}<Button onClick={onClose}>Закрыть</Button></DialogActions></Dialog>;
+  </DialogContent><DialogActions sx={{ flexWrap: 'wrap' }}>
+    {sourceParams && <Button component={RouterLink} to={`/logistics?${sourceParams}`}>Операции логистики</Button>}
+    {sourceParams && canEdit && metadata.data?.compositionConfirmed && (
+      <Button component={RouterLink} to={`/logistics?new=receipt&${sourceParams}`}>Создать приёмку</Button>
+    )}
+    {canEdit && metadata.data && <Button startIcon={<FileDownloadOutlined/>} disabled={downloading} onClick={async () => { setDownloading(true); try { const response = await apiClient.get(`/api/firms/${firmId}/marking/batches/${id}/download`, { responseType: 'blob' }); downloadInBrowser(response.data, `marking-${id}.txt`); } catch (e) { setError(requestError(e)); } finally { setDownloading(false); } }}>{downloading ? 'Скачиваем…' : 'Скачать полные коды TXT'}</Button>}
+    <Button onClick={onClose}>Закрыть</Button>
+  </DialogActions></Dialog>;
 }

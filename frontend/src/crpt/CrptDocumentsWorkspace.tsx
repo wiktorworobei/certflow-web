@@ -34,6 +34,8 @@ type Props = {
   companyId: string;
   environment: CrptEnvironment;
   selectedThumbprint: string;
+  initialSection?: 'withdrawal' | 'introduction' | 'utilisation';
+  logisticsOperationId?: string;
   onUnsavedChange: (value: boolean) => void;
   onBusyChange: (value: boolean) => void;
 };
@@ -46,11 +48,13 @@ export function CrptDocumentsWorkspace({
   companyId,
   environment,
   selectedThumbprint,
+  initialSection = 'utilisation',
+  logisticsOperationId,
   onUnsavedChange,
   onBusyChange,
 }: Props) {
   const client = useQueryClient();
-  const [section, setSection] = useState<Section>('utilisation');
+  const [section, setSection] = useState<Section>(initialSection);
   const [formOpen, setFormOpen] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -264,6 +268,7 @@ export function CrptDocumentsWorkspace({
           environment={environment}
           selectedThumbprint={selectedThumbprint}
           onUnsavedChange={setDirty}
+          logisticsOperationId={section === 'withdrawal' ? logisticsOperationId : undefined}
         />
       )}
       {section === 'receipts' && (

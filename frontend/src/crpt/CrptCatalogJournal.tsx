@@ -42,7 +42,14 @@ import {
   useCatalogProductGroups,
   useCatalogSubmissionHistorySession,
 } from '../marking/hooks/use-honest-sign-catalog';
-import { apiClient, toHttpError } from '../marking/lib/honest-sign/httpClient';
+import {
+  eventTime,
+  fetchProviderEvents,
+  operationLabel,
+  outcomeLabels,
+  providerLabels,
+  type ProviderEvent,
+} from './providerEvents';
 import { useAuthStore } from '../marking/src/store/auth';
 
 const groups = {
@@ -60,87 +67,6 @@ const groups = {
   other: 'Другие операции',
 } as const;
 
-const operations: Record<string, string> = {
-  'auth.challenge': 'Запрос для входа',
-  'auth.sign-in.client': 'Вход в СУЗ',
-  'auth.sign-in.bearer': 'Вход в ГИС МТ',
-  'connectivity.ping': 'Проверка соединения',
-  'participants.product-groups': 'Товарные группы участника',
-  'catalog.products': 'Список карточек',
-  'catalog.products.search': 'Поиск карточек',
-  'catalog.product': 'Сведения о карточке',
-  'catalog.product.public': 'Проверка публичных карточек',
-  'catalog.feed.create': 'Создание карточки',
-  'catalog.feed.update': 'Изменение карточки',
-  'catalog.feed.status': 'Статус заявки по карточке',
-  'catalog.feed.status.summary': 'Краткий статус заявки по карточке',
-  'catalog.moderation': 'Отправка карточки на модерацию',
-  'catalog.signing-data': 'Подготовка карточки к подписанию',
-  'catalog.sign': 'Подписание карточки',
-  'catalog.suz-product': 'Сведения о товаре для заказа',
-  'catalog.gtin.generate': 'Создание GTIN',
-  'catalog.gtin.existing': 'Список присвоенных GTIN',
-  'catalog.categories': 'Категории товаров',
-  'catalog.attributes': 'Характеристики категории',
-  'catalog.brands': 'Список товарных знаков',
-  'catalog.countries': 'Справочник стран',
-  'catalog.dictionary': 'Значения справочника',
-  'catalog.permits': 'Поиск разрешительных документов',
-  'catalog.product-permits': 'Разрешительные документы по GTIN',
-  'catalog.linked-accounts': 'Список субаккаунтов',
-  'catalog.linked-accounts.prepare': 'Подготовка изменения доступа',
-  'catalog.linked-accounts.sign': 'Изменение доступа к карточкам',
-  'orders.create': 'Создание заказа',
-  'orders.search': 'Поиск заказов',
-  'orders.status': 'Статус заказа',
-  'orders.codes': 'Получение кодов',
-  'orders.codes.retry': 'Повторное получение блока',
-  'orders.blocks': 'Список блоков заказа',
-  'orders.close': 'Закрытие заказа',
-  'codes.check': 'Проверка кодов',
-  'codes.info': 'Сведения о кодах',
-  'documents.create': 'Отправка документа',
-  'documents.search': 'Поиск документов',
-  'documents.details': 'Сведения о документе',
-  'documents.reconcile': 'Сверка документа',
-  'reports.utilisation.submit': 'Отправка отчёта о нанесении',
-  'reports.utilisation.status': 'Статус отчёта о нанесении',
-};
-
-const providerLabels: Record<string, string> = {
-  'national-catalog': 'Национальный каталог',
-  markirovka: 'ГИС МТ',
-  suz: 'СУЗ',
-};
-const outcomeLabels = {
-  Pending: 'Обращение начато',
-  Received: 'Ответ получен',
-  Rejected: 'Запрос отклонён',
-  Unknown: 'Исход неизвестен',
-};
-
-type ProviderEvent = {
-  id: string;
-  group: string;
-  provider: string;
-  operation: string;
-  method: string;
-  outcome: keyof typeof outcomeLabels;
-  httpStatus: number | null;
-  providerStatus: string | null;
-  errorCode: string | null;
-  reference: string | null;
-  createdAtUtc: string;
-  completedAtUtc: string | null;
-};
-type EventPage = { items: ProviderEvent[]; operations?: string[]; hasNextPage: boolean };
-
-const eventTime = new Intl.DateTimeFormat('ru-RU', {
-  dateStyle: 'short',
-  timeStyle: 'medium',
-  timeZone: 'Europe/Moscow',
-});
-const operationLabel = (code: string) => operations[code] ?? code;
 const cardReadOperations = new Set([
   'catalog.products',
   'catalog.products.search',
@@ -183,22 +109,12 @@ export function CrptCatalogJournal({
   const [page, setPage] = useState(1);
   const journal = useQuery({
     queryKey: ['honest-sign', companyId, actorVersion, 'events', group, operation, page],
-    queryFn: async ({ signal }) => {
-      try {
-        return (
-          await apiClient.get<EventPage>('/api/honest-sign/events', {
-            signal,
-            params: {
-              group: group === 'all' ? undefined : group,
-              operation: operation || undefined,
-              page,
-            },
-          })
-        ).data;
-      } catch (error) {
-        throw toHttpError('Не удалось загрузить историю событий.', error);
-      }
-    },
+    queryFn: ({ signal }) =>
+      fetchProviderEvents(signal, {
+        group: group === 'all' ? undefined : group,
+        operation: operation || undefined,
+        page,
+      }),
     enabled: Boolean(companyId),
     retry: false,
     refetchOnMount: 'always',

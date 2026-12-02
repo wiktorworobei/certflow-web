@@ -1,6 +1,9 @@
 import axios from "axios";
 import { apiClient } from "@marking/lib/api-client";
-import { parseHonestSignErrorDiagnostics } from "@marking/lib/honest-sign/errorDiagnostics";
+import {
+    parseHonestSignErrorDiagnostics,
+    readPublicErrorText,
+} from "@marking/lib/honest-sign/errorDiagnostics";
 
 import type { HonestSignErrorDiagnostics } from "@marking/lib/honest-sign/errorDiagnostics";
 
@@ -34,14 +37,22 @@ export function toHttpError(prefix: string, error: unknown): HttpError {
 
     const status = error.response?.status;
     const body = stringifyErrorBody(error.response?.data);
-    const responseMessage =
+    const fields =
         error.response?.data && typeof error.response.data === "object"
-            ? (error.response.data as { message?: unknown }).message
+            ? (error.response.data as {
+                  message?: unknown;
+                  detail?: unknown;
+                  title?: unknown;
+                  status?: unknown;
+              })
+            : undefined;
+    const problemMessage =
+        typeof status === "number" && fields?.status === status
+            ? (readPublicErrorText(fields.detail, 6000) ??
+              readPublicErrorText(fields.title))
             : undefined;
     const message =
-        typeof responseMessage === "string" && responseMessage.trim()
-            ? responseMessage.trim()
-            : prefix;
+        readPublicErrorText(fields?.message, 6000) ?? problemMessage ?? prefix;
     const result = new Error(message) as HttpError;
     result.status = status;
     result.body = body;

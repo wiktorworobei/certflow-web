@@ -41,7 +41,7 @@ export function FgisTransferButton({ document, disabled = false, onUseRegistrati
     setBusy(true); setError(''); setInspection(undefined); setResult(undefined); setMapping(false);
     try {
       const response = await requestFgis('inspect', { tabId: Number(tabId) });
-      if (!response.inspection) throw new Error('Обновите расширение «ZNAQ → ФГИС», чтобы проверить карточку.');
+      if (!response.inspection) throw new Error('Обновите расширение «ЗNAK → ФГИС», чтобы проверить карточку.');
       if (mounted.current) setInspection(response.inspection);
     } catch (e) { if (mounted.current) setError(e instanceof Error ? e.message : 'Не удалось прочитать карточку ФГИС.'); }
     finally { if (mounted.current) setBusy(false); }
@@ -91,9 +91,9 @@ export function FgisTransferButton({ document, disabled = false, onUseRegistrati
         {!!Object.keys(document.workspace?.printOverrides ?? {}).length && <Alert severity="warning" sx={{ mb: 2 }}>Переносятся структурированные реквизиты карточки. Ручные формулировки на печатном листе и тексты приложений проверьте и перенесите отдельно.</Alert>}
         {!connected && <div>
           <Typography component="ol" sx={{ pl: 3 }}>
-            <li><a href={`${import.meta.env.BASE_URL}fgis-extension.zip`} download style={{ textDecoration: 'underline', textUnderlineOffset: 3 }}>Скачайте расширение «ZNAQ → ФГИС»</a> и распакуйте ZIP.</li>
+            <li><a href={`${import.meta.env.BASE_URL}fgis-extension.zip`} download style={{ textDecoration: 'underline', textUnderlineOffset: 3 }}>Скачайте расширение «ЗNAK → ФГИС»</a> и распакуйте ZIP.</li>
             <li>Откройте страницу расширений: <code>edge://extensions</code> в Edge, <code>chrome://extensions</code> в Chrome, <code>browser://extensions</code> в Яндекс Браузере. Включите режим разработчика и выберите «Загрузить распакованное расширение».</li>
-            <li>В этой вкладке ZNAQ нажмите значок расширения, затем «Подключить эту вкладку ZNAQ».</li>
+            <li>В этой вкладке ЗNAK нажмите значок расширения, затем «Подключить эту вкладку ЗNAK».</li>
           </Typography>
           <Button onClick={() => void check()} disabled={busy}>Проверить подключение</Button>
         </div>}
@@ -112,7 +112,7 @@ export function FgisTransferButton({ document, disabled = false, onUseRegistrati
             <Typography variant="body2">Статус в ФГИС: {inspection.status || 'не удалось прочитать'}</Typography>
             {inspection.registrationNumber && <Typography variant="body2">Номер: {inspection.registrationNumber}</Typography>}
             {checkedInn && <Typography variant="body2">ИНН в ФГИС: {checkedInn}</Typography>}
-            {wrongApplicant && <Typography variant="body2">ИНН заявителя отличается от ИНН в декларации ZNAQ.</Typography>}
+            {wrongApplicant && <Typography variant="body2">ИНН заявителя отличается от ИНН в декларации ЗNAK.</Typography>}
             {wrongDraft && <Typography variant="body2">Открыта другая карточка ФГИС. Сверьте ID с черновиком, указанным в деле декларации.</Typography>}
             {!wrongApplicant && inspection.status === 'Черновик' && <Typography variant="body2">Присвоенный номер у черновика не подтверждает регистрацию. Завершите подписание и публикацию в ФГИС.</Typography>}
             {canLinkDraft && <Typography variant="body2">Перед привязкой сверьте заявителя и продукцию в открытой карточке ФГИС.</Typography>}

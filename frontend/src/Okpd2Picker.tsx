@@ -1,79 +1,122 @@
 import { useEffect, useId, useState } from 'react';
-import { Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, InputAdornment, LinearProgress, Link, List, ListItemButton, MenuItem, Stack, TextField, Typography, useMediaQuery, useTheme } from '@mui/material';
+import { Alert, Box, Button, DialogActions, DialogContent, DialogTitle, IconButton, InputAdornment, LinearProgress, Link, List, ListItemButton, MenuItem, Stack, TextField, Typography, useMediaQuery, useTheme } from '@mui/material';
 import { CheckCircleOutlineRounded, CloseRounded, MenuBookOutlined, SearchRounded } from '@mui/icons-material';
 import { dateTime, errorMessage } from './types';
 import { okpd2Api, type Okpd2Code } from './okpd2Api';
+import { ClassifierPickerDialog } from './ClassifierPickerDialog';
+import { useInsideMarkingDialog } from '@marking/components/ui/dialog';
 
-interface Props {
+interface BaseProps {
   firmId: string; value: string; productName?: string; disabled?: boolean;
-  onSelect: (code: Okpd2Code) => void;
 }
+type PickerCode = Pick<Okpd2Code, 'code' | 'name' | 'value'> & Partial<Pick<Okpd2Code, 'section'>>;
+type Props = BaseProps & (
+  | { catalogOptions?: undefined; fromClassifier?: never; onSelect: (code: Okpd2Code) => void }
+  | { catalogOptions: readonly PickerCode[]; fromClassifier?: boolean; onSelect: (code: PickerCode) => void }
+);
 
-export function Okpd2Picker({ firmId, value, productName = '', disabled = false, onSelect }: Props) {
+const normalizeSearch = (value: string) => value.trim().toLocaleLowerCase('ru-RU').replaceAll('ё', 'е');
+
+export function Okpd2Picker(props: Props) {
+  const { firmId, disabled = false } = props;
   const [open, setOpen] = useState(false);
   useEffect(() => { setOpen(false); }, [firmId, disabled]);
   return <>
     <Button type="button" size="small" variant="outlined" startIcon={<MenuBookOutlined/>} disabled={disabled} onClick={() => setOpen(true)}>Подобрать код ОКПД2</Button>
-    {open && <Okpd2Dialog key={firmId} firmId={firmId} value={value} productName={productName} onClose={() => setOpen(false)} onSelect={code => { if (!disabled) onSelect(code); setOpen(false); }}/>}
+    {open && <Okpd2Dialog key={firmId} {...props} onClose={() => setOpen(false)}/>}
   </>;
 }
 
-function Okpd2Dialog({ firmId, value, productName, onClose, onSelect }: Omit<Props, 'disabled'> & { onClose: () => void }) {
+function Okpd2Dialog(props: Props & { onClose: () => void }) {
+  const { firmId, value, productName, catalogOptions, fromClassifier, onClose } = props;
+  const local = catalogOptions !== undefined;
   const titleId = useId(); const theme = useTheme(); const mobile = useMediaQuery(theme.breakpoints.down('sm'));
-  const [query, setQuery] = useState(value.trim()); const [debounced, setDebounced] = useState(value.trim());
+  const nested = useInsideMarkingDialog();
+  const Option = nested ? 'option' : MenuItem;
+  const [query, setQuery] = useState(local ? '' : value.trim());
+  const [debounced, setDebounced] = useState(value.trim());
   const [section, setSection] = useState(''); const [exact, setExact] = useState(false);
-  const [selected, setSelected] = useState<Okpd2Code | null>(null);
-  const settings = okpd2Api.useOkpd2SettingsQuery(firmId, { refetchOnMountOrArgChange: true });
-  const available = settings.currentData?.isConfigured === true;
-  useEffect(() => { const timer = window.setTimeout(() => setDebounced(query.trim()), 350); return () => window.clearTimeout(timer); }, [query]);
+  const [selectedKey, setSelectedKey] = useState(local ? value : '');
+  const settings = okpd2Api.useOkpd2SettingsQuery(firmId, { skip: local, refetchOnMountOrArgChange: true });
+  const available = local || settings.currentData?.isConfigured === true;
+  useEffect(() => {
+    if (local) return;
+    const timer = window.setTimeout(() => setDebounced(query.trim()), 350);
+    return () => window.clearTimeout(timer);
+  }, [local, query]);
   const waiting = query.trim() !== debounced;
-  const search = okpd2Api.useOkpd2SearchQuery({ firmId, query: debounced, section: exact ? '' : section, exact }, { skip: !available || waiting || !debounced });
-  const data = available && !waiting && !!debounced ? search.currentData : undefined;
-  const loading = available && (waiting || (!!debounced && search.isFetching));
-  const searchError = available && !waiting && !!debounced ? search.error : undefined;
-  function changeQuery(next: string) { setQuery(next); setSelected(null); }
-  return <Dialog open onClose={onClose} maxWidth="md" fullWidth fullScreen={mobile} aria-labelledby={titleId}
-    sx={mobile ? { '& .MuiDialog-paper.MuiDialog-paper': { m: 0, width: '100%', maxWidth: '100%', height: '100dvh', maxHeight: '100dvh', borderRadius: 0 } } : undefined}>
+  const search = okpd2Api.useOkpd2SearchQuery({ firmId, query: debounced, section: exact ? '' : section, exact }, { skip: local || !available || waiting || !debounced });
+  const data = !local && available && !waiting && !!debounced ? search.currentData : undefined;
+  const loading = !local && available && (waiting || (!!debounced && search.isFetching));
+  const searchError = !local && available && !waiting && !!debounced ? search.error : undefined;
+  const normalized = normalizeSearch(query);
+  const digits = /^[\d.\s]+$/u.test(normalized) ? normalized.replace(/\D/gu, '') : '';
+  const words = normalized.split(/\s+/u);
+  const filteredOptions = normalized ? catalogOptions?.filter(code => {
+    if (digits) return code.code.replace(/\D/gu, '').includes(digits);
+    const text = normalizeSearch(`${code.code} ${code.name}`);
+    return words.every(word => text.includes(word));
+  }) : catalogOptions;
+  const items = filteredOptions ?? data?.items;
+  const itemKey = (code: PickerCode) => local ? code.value : code.code;
+  const selected = items?.find(code => itemKey(code) === selectedKey);
+  function changeQuery(next: string) { setQuery(next); setSelectedKey(''); }
+  function apply() {
+    if (props.disabled || !selected) return;
+    if (props.catalogOptions) props.onSelect(selected);
+    else {
+      const code = data?.items.find(item => item.code === selected.code);
+      if (code) props.onSelect(code);
+    }
+    onClose();
+  }
+  return <ClassifierPickerDialog onClose={onClose} maxWidth="md" mobile={mobile} titleId={titleId} title={
     <DialogTitle id={`${titleId}-heading`} sx={{ pr: 7 }}>
       <Stack direction="row" alignItems="center" spacing={1}><MenuBookOutlined color="primary"/><span id={titleId}>Подбор кода ОКПД2</span></Stack>
-      <Typography variant="body2" color="text.secondary" sx={{ mt: .75 }}>Найдите продукцию в справочнике DaData и выберите подходящий код.</Typography>
+      <Typography variant="body2" color="text.secondary" sx={{ mt: .75 }}>
+        {local
+          ? fromClassifier ? 'Коды из классификатора ОКПД2.' : 'Коды из списка Национального каталога.'
+          : 'Найдите продукцию в справочнике DaData и выберите подходящий код.'}
+      </Typography>
       <IconButton aria-label="Закрыть подбор ОКПД2" onClick={onClose} sx={{ position: 'absolute', right: 12, top: 12 }}><CloseRounded/></IconButton>
-    </DialogTitle>
+    </DialogTitle>}>
     <DialogContent dividers sx={{ p: { xs: 2, sm: 3 } }}>
-      {settings.isFetching && !settings.currentData && <LinearProgress aria-label="Проверка подключения DaData"/>}
-      {settings.error && <Alert severity="error" action={<Button color="inherit" onClick={() => void settings.refetch()}>Повторить</Button>}>{errorMessage(settings.error)}</Alert>}
-      {settings.currentData?.isConfigured === false && <Alert severity="info" sx={{ mb: 2 }}>
-        {settings.currentData.enabled ? <>Добавьте API-ключ DaData в <Link href="#/settings" onClick={onClose}>настройках</Link>.</> : 'Поиск DaData отключён администратором сервера.'} Код ОКПД2 можно ввести вручную в поле продукции.
+      {!local && settings.isFetching && !settings.currentData && <LinearProgress aria-label="Проверка подключения DaData"/>}
+      {!local && settings.error && <Alert severity="error" action={<Button color="inherit" onClick={() => void settings.refetch()}>Повторить</Button>}>{errorMessage(settings.error)}</Alert>}
+      {!local && settings.currentData?.isConfigured === false && <Alert severity="info" sx={{ mb: 2 }}>
+        {settings.currentData.enabled ? <>Добавьте API-ключ DaData в <Link href="#/settings" target={nested ? '_blank' : undefined} rel={nested ? 'noreferrer' : undefined} onClick={onClose}>настройках</Link>.</> : 'Поиск DaData отключён администратором сервера.'} Код ОКПД2 можно ввести вручную в поле продукции.
       </Alert>}
       <Stack spacing={1.5} sx={{ mt: 1, mb: 2 }}>
-        <TextField autoFocus fullWidth label="Код или название продукции" placeholder="Например: калоши или 95.23.10.133" value={query} disabled={!available}
+        <TextField autoFocus fullWidth label="Код или название продукции" placeholder={local ? undefined : 'Например: калоши или 95.23.10.133'} value={query} disabled={!available}
           onChange={event => changeQuery(event.target.value)} inputProps={{ maxLength: 300 }}
-          onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); setDebounced(query.trim()); } }}
+          onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); if (!local) setDebounced(query.trim()); } }}
           InputProps={{ startAdornment: <InputAdornment position="start"><SearchRounded/></InputAdornment>,
             endAdornment: query ? <InputAdornment position="end"><IconButton size="small" aria-label="Очистить поиск ОКПД2" onClick={() => changeQuery('')}><CloseRounded/></IconButton></InputAdornment> : undefined }}/>
-        <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5}>
-          <TextField select label="Способ поиска" value={exact ? 'exact' : 'suggest'} disabled={!available} sx={{ flex: 1, minWidth: 0 }}
-            onChange={event => { setExact(event.target.value === 'exact'); setSelected(null); }}>
-            <MenuItem value="suggest">По коду или названию</MenuItem><MenuItem value="exact">Точный код</MenuItem>
+        {!local && <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5}>
+          <TextField select label="Способ поиска" value={exact ? 'exact' : 'suggest'} disabled={!available} sx={{ flex: 1, minWidth: 0 }} SelectProps={{ native: nested }}
+            onChange={event => { setExact(event.target.value === 'exact'); setSelectedKey(''); }}>
+            <Option value="suggest">По коду или названию</Option><Option value="exact">Точный код</Option>
           </TextField>
-          <TextField select label="Раздел ОКПД2" value={section} disabled={!available || exact} sx={{ flex: 1, minWidth: 0 }} SelectProps={{ displayEmpty: true }} InputLabelProps={{ shrink: true }}
-            onChange={event => { setSection(event.target.value); setSelected(null); }}>
-            <MenuItem value="">Все разделы</MenuItem>
-            {Array.from('ABCDEFGHIJKLMNOPQRSTU').map(letter => <MenuItem key={letter} value={letter}>Раздел {letter}</MenuItem>)}
+          <TextField select label="Раздел ОКПД2" value={section} disabled={!available || exact} sx={{ flex: 1, minWidth: 0 }} SelectProps={{ displayEmpty: true, native: nested }} InputLabelProps={{ shrink: true }}
+            onChange={event => { setSection(event.target.value); setSelectedKey(''); }}>
+            <Option value="">Все разделы</Option>
+            {Array.from('ABCDEFGHIJKLMNOPQRSTU').map(letter => <Option key={letter} value={letter}>Раздел {letter}</Option>)}
           </TextField>
-        </Stack>
-        {!!productName?.trim() && <Button type="button" variant="outlined" disabled={!available} sx={{ alignSelf: 'flex-start' }} onClick={() => { setExact(false); changeQuery(productName.trim().slice(0, 300)); }}>Искать по названию продукции</Button>}
+        </Stack>}
+        {!local && !!productName?.trim() && <Button type="button" variant="outlined" disabled={!available} sx={{ alignSelf: 'flex-start' }} onClick={() => { setExact(false); changeQuery(productName.trim().slice(0, 300)); }}>Искать по названию продукции</Button>}
       </Stack>
       <Typography variant="body2" color="text.secondary" role="status" sx={{ mb: 1.5 }}>
-        {loading ? 'Ищем коды…' : data ? `Получено подсказок: ${data.items.length}` : 'Введите код или название продукции'}
+        {loading ? 'Ищем коды…' : local ? `Найдено: ${items?.length ?? 0}` : data ? `Получено подсказок: ${data.items.length}` : 'Введите код или название продукции'}
       </Typography>
       <Box sx={{ height: 3 }}>{loading && <LinearProgress aria-label="Поиск кодов ОКПД2"/>}</Box>
       {searchError && <Alert severity="error" sx={{ my: 1.5 }} action={<Button color="inherit" onClick={() => void search.refetch()}>Повторить</Button>}>{errorMessage(searchError)}</Alert>}
-      {!loading && !searchError && data?.items.length === 0 && <Alert severity="info">Ничего не найдено. Уточните код, название или раздел продукции.</Alert>}
+      {!loading && !searchError && items?.length === 0 && <Alert severity="info">
+        {local ? 'Ничего не найдено. Уточните код или название продукции.' : 'Ничего не найдено. Уточните код, название или раздел продукции.'}
+      </Alert>}
       <List aria-label="Найденные коды ОКПД2" disablePadding sx={{ maxHeight: { xs: 280, sm: 340 }, overflowY: 'auto', borderRadius: 2 }}>
-        {!loading && !searchError && data?.items.map(code => <ListItemButton key={code.code} selected={selected?.code === code.code}
-          onClick={() => setSelected(code)} sx={{ gap: 1.5, py: 1.5, alignItems: 'flex-start', borderBottom: '1px solid', borderColor: 'divider' }}>
-          <CheckCircleOutlineRounded color={selected?.code === code.code ? 'primary' : 'disabled'} sx={{ mt: .25 }}/>
+        {!loading && !searchError && items?.map(code => <ListItemButton key={itemKey(code)} selected={selected === code}
+          onClick={() => setSelectedKey(itemKey(code))} sx={{ gap: 1.5, py: 1.5, alignItems: 'flex-start', borderBottom: '1px solid', borderColor: 'divider' }}>
+          <CheckCircleOutlineRounded color={selected === code ? 'primary' : 'disabled'} sx={{ mt: .25 }}/>
           <Box sx={{ flex: 1, minWidth: 0 }}>
             <Typography component="div" fontWeight={700} sx={{ fontVariantNumeric: 'tabular-nums' }}>{code.code}</Typography>
             <Typography variant="body2" sx={{ overflowWrap: 'anywhere' }}>{code.name}</Typography>
@@ -91,7 +134,7 @@ function Okpd2Dialog({ firmId, value, productName, onClose, onSelect }: Omit<Pro
     </DialogContent>
     <DialogActions sx={{ px: 3, py: 2, flexWrap: 'wrap', gap: 1 }}>
       <Button type="button" onClick={onClose}>Отмена</Button>
-      <Button type="button" variant="contained" disabled={!selected || !available || loading || !!searchError} onClick={() => { if (selected) onSelect(selected); }}>Подставить код</Button>
+      <Button type="button" variant="contained" disabled={!selected || !available || loading || !!searchError} onClick={apply}>Подставить код</Button>
     </DialogActions>
-  </Dialog>;
+  </ClassifierPickerDialog>;
 }

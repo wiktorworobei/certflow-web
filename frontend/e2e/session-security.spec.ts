@@ -20,6 +20,42 @@ async function fixture(page: Page) {
   await expect(page.getByRole('heading', { name: 'Настройки', exact: true })).toBeVisible();
 }
 
+test('Pages accepts a successful login without a refresh cookie and preserves the requested route', async ({ page }) => {
+  const pagesOrigin = 'http://localhost:5188';
+  const serverOrigin = 'http://127.0.0.1:5188';
+  const destination = '/crpt?environment=sandbox';
+  let refreshes = 0;
+  await page.route(`${serverOrigin}/api/**`, async route => {
+    const headers = {
+      'Access-Control-Allow-Origin': pagesOrigin,
+      'Access-Control-Allow-Credentials': 'true',
+      'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+      'Access-Control-Allow-Headers': 'authorization, content-type, locale, x-requested-with',
+    };
+    const request = route.request();
+    if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
+    const path = new URL(request.url()).pathname;
+    if (path === '/api/auth/refresh') {
+      refreshes++;
+      return route.fulfill({ status: 401, headers, json: { detail: 'Войдите в аккаунт.' } });
+    }
+    if (path === '/api/auth/login') return route.fulfill({ headers, json: auth('pages-token') });
+    return route.fulfill({ headers, json: { items: [], total: 0, unreadCount: 0 } });
+  });
+  await page.goto(`${pagesOrigin}/#${destination}`);
+  await expect(page.getByRole('link', { name: 'Открыть серверную версию' })).toHaveAttribute('href', `${serverOrigin}/#${destination}`);
+  await page.getByLabel('Логин', { exact: true }).fill('security');
+  await page.getByLabel('Пароль', { exact: true }).fill('synthetic-password');
+  await page.getByRole('button', { name: 'Войти в ЗNAK' }).click();
+  await expect(page).toHaveURL(`${pagesOrigin}/#${destination}`);
+  await expect(page.getByRole('main').getByRole('navigation', { name: 'Разделы модуля' }).getByRole('link', { name: 'Национальный каталог', exact: true })).toHaveAttribute('aria-current', 'page');
+  expect(refreshes).toBe(1);
+
+  await page.reload();
+  await expect(page.getByRole('link', { name: 'Открыть серверную версию' })).toHaveAttribute('href', `${serverOrigin}/#${destination}`);
+  expect(refreshes).toBe(2);
+});
+
 test('parallel document requests share one refresh and use the newly rotated token', async ({ page }) => {
   await fixture(page); let refreshes = 0; const tokens: string[] = [];
   await page.route('**/api/auth/refresh', async route => { refreshes++; await new Promise(resolve => setTimeout(resolve, 100)); await route.fulfill({ json: auth('rotated-token') }); });
@@ -45,7 +81,7 @@ test('late refresh cannot sign a logged-out user back in', async ({ page }) => {
   await page.evaluate(async () => { const module = await import('/src/store.ts'); module.store.dispatch(module.signedOut()); });
   release();
   const state = await page.evaluate(async () => { await (window as any).securityRefresh; const { store } = await import('/src/store.ts'); return { user: store.getState().session.user, token: store.getState().session.token }; });
-  expect(state).toEqual({ user: null, token: null }); await expect(page.getByRole('button', { name: 'Войти в ZNAQ', exact: true })).toBeVisible();
+  expect(state).toEqual({ user: null, token: null }); await expect(page.getByRole('button', { name: 'Войти в ЗNAK', exact: true })).toBeVisible();
 });
 
 test('a late document response is discarded after switching companies', async ({ page }) => {

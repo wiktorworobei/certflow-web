@@ -25,6 +25,14 @@ type TurnoverJournalPage = {
   pageSize: number;
 };
 
+type LogisticsWithdrawalSource = {
+  number: string;
+  reason: string;
+  codeCount: number;
+  turnoverReceiptId: string | null;
+  codes: string[];
+};
+
 const base = '/api/honest-sign/turnover';
 const detail = (id: string) => `${base}/${encodeURIComponent(id)}`;
 const timeout = 120_000;
@@ -38,6 +46,12 @@ async function request<T>(read: () => Promise<{ data: T }>): Promise<T> {
 }
 
 export const turnoverApi = {
+  logisticsWithdrawal: (id: string, signal: AbortSignal) =>
+    request(() =>
+      apiClient.get<LogisticsWithdrawalSource>(`${base}/logistics/${encodeURIComponent(id)}`, {
+        signal,
+      }),
+    ),
   capabilities: (signal: AbortSignal) =>
     request(() => apiClient.get<TurnoverCapabilities>(`${base}/capabilities`, { signal })),
   page: (
@@ -54,12 +68,16 @@ export const turnoverApi = {
     ),
   get: (id: string, signal?: AbortSignal) =>
     request(() => apiClient.get<TurnoverReceipt>(detail(id), { signal })),
-  prepare: (body: {
-    requestId: string;
-    productGroup: string;
-    documentType: string;
-    documentJson: string;
-  }) => request(() => apiClient.post<TurnoverReceipt>(`${base}/prepare`, body, { timeout })),
+  prepare: (
+    body: { requestId: string; productGroup: string; documentType: string; documentJson: string },
+    logisticsOperationId?: string,
+  ) =>
+    request(() =>
+      apiClient.post<TurnoverReceipt>(`${base}/prepare`, body, {
+        timeout,
+        params: logisticsOperationId ? { logisticsOperationId } : undefined,
+      }),
+    ),
   submit: (
     id: string,
     body: { payloadHash: string; signature: string; certificateThumbprint: string },

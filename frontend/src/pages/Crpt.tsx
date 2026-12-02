@@ -25,12 +25,7 @@ import {
   Tabs,
   TextField,
 } from '@mui/material';
-import {
-  ArrowBackRounded,
-  OpenInNewRounded,
-  SettingsOutlined,
-  VerifiedOutlined,
-} from '@mui/icons-material';
+import { ArrowBackRounded, OpenInNewRounded, VerifiedOutlined } from '@mui/icons-material';
 import { PageTitle, Loading, useWorkspace } from '../common';
 import { useAppearance } from '../theme';
 import { HonestSignApp } from '../marking/components/honest-sign/honest-sign-app';
@@ -38,42 +33,59 @@ import { MarkingDeclarationContext } from '../marking/DeclarationContext';
 import { apiClient, toHttpError } from '../marking/lib/honest-sign/httpClient';
 import i18n from '../marking/src/i18n';
 import { activateCrptEnvironment, type CrptEnvironment } from '../crpt/environment';
+import { isCrptSummary } from '../moduleNavigation';
+import { CrptSummary } from '../crpt/CrptSummary';
 import { CrptCatalogJournal } from '../crpt/CrptCatalogJournal';
 import { CrptCatalogWorkspace } from '../crpt/CrptCatalogWorkspace';
 import { CrptDocumentsWorkspace } from '../crpt/CrptDocumentsWorkspace';
 import { CrptSuzWorkspace } from '../crpt/CrptSuzWorkspace';
 import { api } from '../store';
-import type { MarkingSettings } from '../types';
+import type { Declaration, MarkingSettings } from '../types';
 import '../marking/marking.css';
 import '../crpt/crpt.css';
 
 type CrptService = 'catalog' | 'suz' | 'documents';
-type CrptNavigationTarget = CrptEnvironment | CrptService | 'connection' | 'journal';
+type CrptNavigationTarget = CrptEnvironment | 'connection' | { sidebarQuery: string };
 
 export function Crpt() {
   const [params, setParams] = useSearchParams();
   const environment: CrptEnvironment =
     params.get('environment') === 'production' ? 'production' : 'sandbox';
-  const serviceParam = params.get('service');
+  const summary = isCrptSummary(params);
+  const serviceParam =
+    params.get('service') ??
+    (params.has('documentTab') || params.has('logisticsOperationId') ? 'documents' : null);
   const service: CrptService =
     serviceParam === 'suz' || serviceParam === 'documents' ? serviceParam : 'catalog';
   const connection = params.get('view') === 'connection';
   const journal = params.get('view') === 'journal';
   const { firmId, canEdit, isAdmin } = useWorkspace();
+  const declarationId = params.get('declarationId') ?? '';
+  const logisticsOperationId = params.get('logisticsOperationId') ?? undefined;
+  const documentTab = params.get('documentTab');
+  const documentSection =
+    documentTab === 'withdrawal' || documentTab === 'introduction'
+      ? documentTab
+      : logisticsOperationId && !documentTab
+        ? 'withdrawal'
+        : 'utilisation';
+  const declaration = api.useDeclarationQuery(
+    { firmId, id: declarationId },
+    {
+      skip: summary || !canEdit || !declarationId || service !== 'catalog' || connection || journal,
+    },
+  );
   const [mutating, setMutating] = useState(false);
   const [documentsBusy, setDocumentsBusy] = useState(false);
   const busy = mutating || documentsBusy;
   const [unsaved, setUnsaved] = useState(false);
   const [pending, setPending] = useState<CrptNavigationTarget | null>(null);
   const navigate = (target: CrptNavigationTarget) => {
-    const next = new URLSearchParams(params);
-    if (target === 'connection' || target === 'journal') {
-      if (next.get('view') === target) next.delete('view');
-      else next.set('view', target);
-    } else if (target === 'suz' || target === 'catalog' || target === 'documents') {
-      next.set('service', target);
-      if (journal) next.delete('view');
-    } else {
+    const next = new URLSearchParams(typeof target === 'object' ? target.sidebarQuery : params);
+    if (target === 'connection') {
+      if (connection) next.delete('view');
+      else next.set('view', 'connection');
+    } else if (typeof target === 'string') {
       next.set('environment', target);
     }
     setParams(next);
@@ -85,11 +97,69 @@ export function Crpt() {
     if (unsaved) setPending(target);
     else navigate(target);
   };
+  useEffect(() => {
+    const openSidebarSection = (event: Event) => {
+      const url = new URL((event as CustomEvent<string>).detail, window.location.origin);
+      if (url.pathname !== '/crpt') return;
+      event.preventDefault();
+      const currentSection = summary
+        ? 'summary'
+        : connection
+          ? 'connection'
+          : journal
+            ? 'journal'
+            : service;
+      const nextSection = isCrptSummary(url.searchParams)
+        ? 'summary'
+        : (url.searchParams.get('view') ?? url.searchParams.get('service'));
+      if (nextSection === currentSection) return;
+      requestNavigation({ sidebarQuery: url.search });
+    };
+    window.addEventListener('znaq:crpt-section', openSidebarSection);
+    return () => window.removeEventListener('znaq:crpt-section', openSidebarSection);
+  });
+  const environmentControls = (
+    <Paper className="crpt-environments">
+      <Tabs
+        value={environment}
+        onChange={(_, value: CrptEnvironment) => requestNavigation(value)}
+        aria-label="Контур Честного знака"
+      >
+        <Tab value="production" label="Рабочий контур" disabled={busy} />
+        <Tab value="sandbox" label="Песочница ЧЗ" disabled={busy} />
+      </Tabs>
+      {!summary && (
+        <Chip
+          size="small"
+          label={environment === 'sandbox' ? 'Тестовая среда' : 'Промышленная среда'}
+          variant="outlined"
+        />
+      )}
+    </Paper>
+  );
+  if (summary) {
+    return (
+      <CrptScope
+        key={firmId + ':' + environment + ':summary'}
+        environment={environment}
+        declaration={null}
+        onActivityChange={setMutating}
+        summary
+      >
+        <CrptSummary
+          firmId={firmId}
+          environment={environment}
+          controls={environmentControls}
+          canEdit={canEdit}
+        />
+      </CrptScope>
+    );
+  }
   return (
     <div className="crpt-page">
       <PageTitle
-        eyebrow="ЭКОСИСТЕМА ZNAQ / МАРКИРОВКА"
-        title="ZNAQ.CRPT"
+        eyebrow="ЭКОСИСТЕМА ЗNAK / МАРКИРОВКА"
+        title="ЗNAK.CRPT"
         subtitle={
           journal
             ? 'История обращений к Честному знаку в выбранном контуре.'
@@ -100,14 +170,6 @@ export function Crpt() {
                 : 'Национальный каталог. От первой карточки до публикации в Честном знаке.'
         }
       >
-        <Button
-          variant="outlined"
-          startIcon={<SettingsOutlined />}
-          disabled={busy || !canEdit}
-          onClick={() => requestNavigation('connection')}
-        >
-          {connection ? 'Вернуться к работе' : 'Подключение'}
-        </Button>
         <Button
           component="a"
           href={
@@ -144,36 +206,7 @@ export function Crpt() {
           </span>
         </div>
       )}
-      <Paper className="crpt-services">
-        <Tabs
-          value={journal ? 'journal' : service}
-          onChange={(_, value: CrptService | 'journal') => requestNavigation(value)}
-          variant="scrollable"
-          scrollButtons="auto"
-          allowScrollButtonsMobile
-          aria-label="Сервисы ZNAQ.CRPT"
-        >
-          <Tab value="catalog" label="Национальный каталог" disabled={busy} />
-          <Tab value="journal" label="История событий" disabled={busy || !canEdit} />
-          <Tab value="suz" label="СУЗ · Заказы кодов" disabled={busy} />
-          <Tab value="documents" label="Документы" disabled={busy} />
-        </Tabs>
-      </Paper>
-      <Paper className="crpt-environments">
-        <Tabs
-          value={environment}
-          onChange={(_, value: CrptEnvironment) => requestNavigation(value)}
-          aria-label="Контур Честного знака"
-        >
-          <Tab value="production" label="Рабочий контур" disabled={busy} />
-          <Tab value="sandbox" label="Песочница ЧЗ" disabled={busy} />
-        </Tabs>
-        <Chip
-          size="small"
-          label={environment === 'sandbox' ? 'Тестовая среда' : 'Промышленная среда'}
-          variant="outlined"
-        />
-      </Paper>
+      {environmentControls}
       <p className="crpt-environment-note">
         {environment === 'sandbox'
           ? 'Песочница Честного знака: отдельные подключение, сессия, карточки и история операций.'
@@ -187,6 +220,7 @@ export function Crpt() {
         <CrptScope
           key={`${firmId}:${environment}:${service}`}
           environment={environment}
+          declaration={declaration.currentData ?? null}
           onActivityChange={setMutating}
         >
           {connection ? (
@@ -197,52 +231,71 @@ export function Crpt() {
             />
           ) : journal ? (
             <CrptCatalogJournal companyId={firmId} onUnsavedChange={setUnsaved} />
+          ) : declaration.isLoading ? (
+            <Loading />
           ) : (
-            <HonestSignApp
-              companyId={firmId}
-              catalogOnly
-              onConfigureConnection={isAdmin ? () => requestNavigation('connection') : undefined}
-              workspaceTitle={
-                service === 'suz'
-                  ? 'СУЗ · управление заказами'
-                  : service === 'documents'
-                    ? 'Документы маркировки'
-                    : undefined
-              }
-              workspaceEyebrow={service === 'documents' ? 'Честный знак · Документы' : undefined}
-              workspaceDescription={
-                service === 'suz'
-                  ? 'Заказ, получение и архив кодов маркировки.'
-                  : service === 'documents'
-                    ? 'Подготовка, подписание и проверка результатов обработки.'
-                    : undefined
-              }
-              catalogWorkspace={(thumbprint) =>
-                service === 'suz' ? (
-                  <CrptSuzWorkspace
-                    companyId={firmId}
-                    environment={environment}
-                    selectedThumbprint={thumbprint}
-                    onUnsavedChange={setUnsaved}
-                  />
-                ) : service === 'documents' ? (
-                  <CrptDocumentsWorkspace
-                    companyId={firmId}
-                    environment={environment}
-                    selectedThumbprint={thumbprint}
-                    onUnsavedChange={setUnsaved}
-                    onBusyChange={setDocumentsBusy}
-                  />
-                ) : (
-                  <CrptCatalogWorkspace
-                    companyId={firmId}
-                    environment={environment}
-                    selectedThumbprint={thumbprint}
-                    onUnsavedChange={setUnsaved}
-                  />
-                )
-              }
-            />
+            <>
+              {service === 'catalog' && declaration.isError && (
+                <Alert
+                  severity="warning"
+                  action={
+                    <Button color="inherit" onClick={declaration.refetch}>
+                      Повторить
+                    </Button>
+                  }
+                >
+                  Не удалось загрузить данные декларации для карточки.
+                </Alert>
+              )}
+              <HonestSignApp
+                companyId={firmId}
+                catalogOnly
+                onConfigureConnection={isAdmin ? () => requestNavigation('connection') : undefined}
+                workspaceTitle={
+                  service === 'suz'
+                    ? 'СУЗ · управление заказами'
+                    : service === 'documents'
+                      ? 'Документы маркировки'
+                      : undefined
+                }
+                workspaceEyebrow={service === 'documents' ? 'Честный знак · Документы' : undefined}
+                workspaceDescription={
+                  service === 'suz'
+                    ? 'Заказ, получение и архив кодов маркировки.'
+                    : service === 'documents'
+                      ? 'Подготовка, подписание и проверка результатов обработки.'
+                      : undefined
+                }
+                catalogWorkspace={(thumbprint) =>
+                  service === 'suz' ? (
+                    <CrptSuzWorkspace
+                      companyId={firmId}
+                      environment={environment}
+                      selectedThumbprint={thumbprint}
+                      onUnsavedChange={setUnsaved}
+                    />
+                  ) : service === 'documents' ? (
+                    <CrptDocumentsWorkspace
+                      key={`${documentSection}-${logisticsOperationId ?? ''}`}
+                      companyId={firmId}
+                      environment={environment}
+                      selectedThumbprint={thumbprint}
+                      initialSection={documentSection}
+                      logisticsOperationId={logisticsOperationId}
+                      onUnsavedChange={setUnsaved}
+                      onBusyChange={setDocumentsBusy}
+                    />
+                  ) : (
+                    <CrptCatalogWorkspace
+                      companyId={firmId}
+                      environment={environment}
+                      selectedThumbprint={thumbprint}
+                      onUnsavedChange={setUnsaved}
+                    />
+                  )
+                }
+              />
+            </>
           )}
         </CrptScope>
       )}
@@ -268,12 +321,16 @@ export function Crpt() {
 
 function CrptScope({
   environment,
+  declaration,
   children,
   onActivityChange,
+  summary = false,
 }: {
   environment: CrptEnvironment;
+  declaration: Declaration | null;
   children: ReactNode;
   onActivityChange: (busy: boolean) => void;
+  summary?: boolean;
 }) {
   const { mode } = useAppearance();
   const [client] = useState(
@@ -296,10 +353,14 @@ function CrptScope({
     };
   }, [client, environment]);
   return (
-    <div className={`marking-surface crpt-surface ${mode === 'dark' ? 'dark' : ''}`}>
+    <div
+      className={
+        summary ? undefined : `marking-surface crpt-surface ${mode === 'dark' ? 'dark' : ''}`
+      }
+    >
       <QueryClientProvider client={client}>
         <I18nextProvider i18n={i18n}>
-          <MarkingDeclarationContext.Provider value={null}>
+          <MarkingDeclarationContext.Provider value={declaration}>
             <CrptActivity onChange={onActivityChange} />
             {ready ? children : <Loading />}
             <div id="marking-portals" />

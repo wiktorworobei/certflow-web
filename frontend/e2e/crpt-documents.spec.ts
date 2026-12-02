@@ -301,7 +301,7 @@ test('Documents show completed SUZ receipts and their code results in the select
 }) => {
   const { requests, errors } = await mockDocumentsApi(page);
   await page.goto('/#/crpt?service=suz');
-  await page.getByRole('tab', { name: 'Документы', exact: true }).click();
+  await page.getByRole('link', { name: 'Документы маркировки', exact: true }).click();
   await expect(page.getByRole('tab', { name: 'Ввод в оборот', exact: true })).toBeVisible();
   await expect(page.getByRole('tab', { name: 'Вывод из оборота', exact: true })).toBeVisible();
   await page.getByRole('tab', { name: 'Квитанции СУЗ' }).click();

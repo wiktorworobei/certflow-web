@@ -18,13 +18,6 @@ export function catalogProductStatuses(
     ];
 }
 
-/** Opening the workflow is not a signing decision; National Catalog decides on submission. */
-export function canOpenCatalogSigning(
-    product: Pick<CatalogProduct, "gtin" | "status" | "detailedStatuses">,
-): boolean {
-    return Boolean(product.gtin);
-}
-
 export function validCatalogProductDateRange(
     fromDate: string,
     toDate: string,

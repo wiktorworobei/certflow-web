@@ -1,0 +1,353 @@
+.logistics-page {
+  display: grid;
+  gap: 20px;
+}
+
+.logistics-page .page-title {
+  margin-bottom: 0;
+}
+
+.logistics-entry-actions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+  gap: 13px;
+}
+
+.logistics-entry,
+.logistics-card.MuiPaper-root {
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+}
+
+.logistics-entry {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  min-height: 73px;
+  padding: 12px 14px;
+  text-align: left;
+  color: var(--text);
+  cursor: pointer;
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease;
+}
+
+.logistics-entry:hover {
+  background: var(--surface-hover);
+  border-color: var(--accent);
+}
+
+.logistics-entry-icon {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 10px;
+  flex: 0 0 auto;
+}
+
+.logistics-entry-icon svg {
+  font-size: 21px;
+}
+
+.logistics-receipt {
+  background: var(--success-soft);
+  color: var(--success);
+}
+
+.logistics-shipment {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+
+.logistics-transfer {
+  background: var(--surface-soft);
+  color: var(--text);
+}
+
+.logistics-withdrawal {
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+
+.logistics-entry-arrow {
+  margin-left: auto;
+  color: var(--muted);
+}
+
+.logistics-entry .logistics-entry-arrow {
+  font-size: 17px;
+}
+
+.logistics-card.MuiPaper-root {
+  display: grid;
+  align-content: start;
+  gap: 18px;
+  min-width: 0;
+  padding: 21px;
+  box-shadow: none;
+}
+
+.logistics-board.MuiPaper-root {
+  display: block;
+  padding: 0;
+  overflow: hidden;
+}
+
+.logistics-board > .MuiAlert-root {
+  margin: 18px;
+}
+
+.logistics-filters {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 17px 18px;
+  background: var(--surface-soft);
+  border-bottom: 1px solid var(--border);
+}
+
+.logistics-filters .MuiFormControl-root {
+  flex: 0 1 173px;
+  min-width: 145px;
+}
+
+.logistics-filters .MuiOutlinedInput-root {
+  background: var(--surface);
+}
+
+.logistics-table-wrap {
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+}
+
+.logistics-table {
+  width: 100%;
+  min-width: 670px;
+  border-collapse: collapse;
+  color: var(--text);
+  font-size: 13px;
+}
+
+.logistics-table :is(th, td) {
+  padding: 13px 15px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: middle;
+}
+
+.logistics-table th {
+  color: var(--muted);
+  background: var(--surface-soft);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.logistics-table tr:hover td {
+  background: var(--surface-hover);
+}
+
+.logistics-table small,
+.logistics-warehouses small {
+  display: block;
+  margin-top: 5px;
+  color: var(--muted);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.logistics-table-link {
+  min-height: 35px;
+  border: 0;
+  background: none;
+  padding: 0;
+  color: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+
+.logistics-table-link strong {
+  color: var(--accent-text);
+  font-weight: 680;
+  overflow-wrap: anywhere;
+}
+
+.logistics-table-link:hover strong {
+  text-decoration: underline;
+}
+
+.logistics-table-link span {
+  display: block;
+  margin-top: 3px;
+  color: var(--muted);
+  text-transform: none;
+}
+
+.logistics-status.MuiChip-root {
+  border-radius: 7px;
+  background: var(--surface-hover);
+  color: var(--muted);
+}
+
+.logistics-status-posted.MuiChip-root {
+  background: var(--success-soft);
+  color: var(--success);
+}
+
+.logistics-stock-table code {
+  max-width: 300px;
+  display: inline-block;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+}
+
+.logistics-warehouse-toolbar {
+  display: flex;
+  justify-content: flex-end;
+  padding: 15px 18px 0;
+}
+
+.logistics-warehouses {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 16px 18px 20px;
+  list-style: none;
+}
+
+.logistics-warehouses li {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 11px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow-wrap: anywhere;
+}
+
+.logistics-warehouses li > .MuiButton-root {
+  margin-left: auto;
+}
+
+.logistics-warehouse-form.MuiDialogContent-root {
+  display: grid;
+  gap: 14px;
+  padding-top: 10px;
+}
+
+.logistics-back.MuiButton-root {
+  justify-self: start;
+}
+
+.logistics-editor {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+
+.logistics-fields,
+.logistics-source-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 13px;
+}
+
+.logistics-source-fields {
+  padding-top: 17px;
+  border-top: 1px solid var(--border);
+}
+
+.logistics-source-links,
+.logistics-source-fields > .MuiAlert-root,
+.logistics-wide {
+  grid-column: 1 / -1;
+}
+
+.logistics-source-links {
+  display: flex;
+  gap: 12px 18px;
+  flex-wrap: wrap;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.logistics-card-heading,
+.logistics-scan-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.logistics-card-heading {
+  justify-content: space-between;
+}
+
+.logistics-scan-row .MuiFormControl-root {
+  flex: 1;
+  min-width: 0;
+}
+
+.logistics-code-field textarea {
+  font-family: ui-monospace, monospace;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.logistics-editor-actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+@media (max-width: 1100px) {
+  .logistics-editor {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 640px) {
+  .logistics-entry-actions {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+
+  .logistics-entry {
+    min-height: 58px;
+    padding: 9px 11px;
+  }
+
+  .logistics-entry-icon {
+    width: 34px;
+    height: 34px;
+  }
+
+  .logistics-card.MuiPaper-root:not(.logistics-board) {
+    padding: 15px;
+  }
+
+  .logistics-fields,
+  .logistics-source-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .logistics-filters {
+    padding-inline: 12px;
+    gap: 12px 8px;
+  }
+
+  .logistics-filters .MuiFormControl-root {
+    flex: 1 1 165px;
+    min-width: 0;
+  }
+
+  .logistics-scan-row .MuiButton-root {
+    flex: 0 0 auto;
+  }
+}

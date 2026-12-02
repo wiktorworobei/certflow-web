@@ -16,7 +16,7 @@
       if (data.action === 'payment-invoice') request.quantity = data.quantity;
       reply(await chrome.runtime.sendMessage(request));
     }
-    catch { reply({ error: 'Расширение обновилось. Обновите вкладку ZNAQ и повторите подключение.' }); }
+    catch { reply({ error: 'Расширение обновилось. Обновите вкладку ЗNAK и повторите подключение.' }); }
     finally { running = false; }
   });
 })();

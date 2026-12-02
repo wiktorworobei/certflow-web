@@ -6,7 +6,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { Autocomplete, createFilterOptions, TextField } from "@mui/material";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ChevronDown, Loader2, Save } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, type Ref } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type Ref } from "react";
 import { Controller, useForm } from "react-hook-form";
 import type { FieldErrors, FieldPath } from "react-hook-form";
 import { useTranslation } from "react-i18next";
@@ -38,16 +38,19 @@ import {
 import { catalogApiService } from "@marking/lib/honest-sign/catalogApiService";
 import {
     buildCatalogCardRequest,
+    catalogGtinError,
     catalogLayerCompletion,
     createCatalogFormSchema,
     emptyCatalogForm,
-    catalogGtinError,
     isValidCatalogTnved,
     isCatalogFeedProcessing,
     catalogFormFromCard,
     catalogFailureRecoveryNotice,
     isCatalogGtinPreflightConflict,
     hasCatalogFormChanges,
+    catalogAttributeKey,
+    catalogOkpd2FromDeclaration,
+    isCatalogOkpd2Attribute,
     type CatalogFormValues,
 } from "@marking/lib/honest-sign/catalogForm";
 import {
@@ -61,9 +64,11 @@ import type {
     CatalogSubmission,
     CatalogProductGroup,
     CatalogFeedStatus,
+    CatalogAttribute,
     CatalogEditorState,
 } from "@marking/lib/honest-sign/catalogTypes";
 
+const emptyCatalogModel: CatalogAttribute[] = [];
 const creationSteps = ["basics", "details", "submission"] as const;
 const stepFields = [
     ["productGroupCode", "gtinMode", "composition", "tnved", "categoryId", "gtin", "name", "brand"],
@@ -167,9 +172,8 @@ export function CatalogCardForm({
             ? { ...emptyCatalogForm, ...resumeEditorState.values, sendToModeration: false }
             : initialCard
               ? catalogFormFromCard(initialCard)
-              : { ...emptyCatalogForm, name: declaration?.product.name ?? '', gtin: declaration?.product.gtin ?? '', tnved: singleDeclarationCode },
+              : { ...emptyCatalogForm, name: declaration?.product.name ?? "", gtin: declaration?.product.gtin ?? "", tnved: singleDeclarationCode },
     );
-    const [categoryId, setCategoryId] = useState(() => Number(initialValues.categoryId));
     const [lookupTnved, setLookupTnved] = useState(() =>
         initialCard || resumeEditorState ? initialValues.tnved.trim() : "",
     );
@@ -276,6 +280,7 @@ export function CatalogCardForm({
     const existingGtin = values.gtinMode === "existing";
     const gtinError = existingGtin || gtin ? catalogGtinError(gtin) : null;
     const showGtinError = gtinError && (gtinVisited || values.gtin || form.formState.errors.gtin);
+    const categoryId = Number(values.categoryId);
     const productGroupCode = values.productGroupCode
         ? Number(values.productGroupCode)
         : undefined;
@@ -285,13 +290,15 @@ export function CatalogCardForm({
         productGroupCode,
         values.composition === "set",
     );
-    const model = attributes.data ?? [];
+    const model = attributes.data ?? emptyCatalogModel;
+    const baseline = useMemo(
+        () => initialCard ? catalogFormFromCard(initialCard) : emptyCatalogForm,
+        [initialCard],
+    );
     const dirty =
-        (wizard ? form.formState.isDirty || step !== savedStep : hasCatalogFormChanges(
-            values,
-            initialCard ? catalogFormFromCard(initialCard) : emptyCatalogForm,
-            model,
-        )) ||
+        (wizard
+            ? form.formState.isDirty || step !== savedStep
+            : hasCatalogFormChanges(values, baseline, model)) ||
         mutation.isPending ||
         checkingReceipt ||
         form.formState.isSubmitting;
@@ -343,6 +350,42 @@ export function CatalogCardForm({
         automatic: isNewCard,
     });
     const duplicateGtin = isNewCard && gtinLookup.result?.state === "Found";
+    const declarationOkpd2 = initialCard ? "" : declaration?.product.okpd2?.trim();
+    const matchesDeclarationCode = !declarationCodes.length || declarationCodes.includes(tnved);
+    const importedOkpd2 = useRef(false);
+    const { getValues, setValue } = form;
+    const importDeclarationOkpd2 = useCallback(() => {
+        if (locked || importedOkpd2.current || !declarationOkpd2 || !matchesDeclarationCode) return;
+        const candidates = model.filter(isCatalogOkpd2Attribute)
+            .sort((a, b) => Number(a.id === 13936) - Number(b.id === 13936));
+        if (candidates.some(({ id }) => getValues(`attributes.${catalogAttributeKey(id)}`)
+            ?.some((entry) => entry.value?.trim()))) {
+            importedOkpd2.current = true;
+            return;
+        }
+        for (const attribute of candidates) {
+            const value = catalogOkpd2FromDeclaration(attribute, declarationOkpd2);
+            if (!value) continue;
+            importedOkpd2.current = true;
+            setValue(`attributes.${catalogAttributeKey(attribute.id)}`, [{ value, valueType: "" }], { shouldDirty: true });
+            break;
+        }
+    }, [declarationOkpd2, getValues, locked, matchesDeclarationCode, model, setValue]);
+    useEffect(importDeclarationOkpd2, [importDeclarationOkpd2]);
+    const resetAttributes = () => {
+        importedOkpd2.current = false;
+        setValue("attributes", {}, { shouldDirty: true });
+    };
+    const resetCategory = () => {
+        setValue("categoryId", "", { shouldDirty: true });
+        resetAttributes();
+        setLookupTnved("");
+    };
+    const selectTnved = (code: string) => {
+        if (code === getValues("tnved").trim()) return;
+        resetCategory();
+        setValue("tnved", code, { shouldDirty: true, shouldValidate: true });
+    };
     const lookupCategories = () => {
         if (
             !productGroupCode ||
@@ -360,8 +403,8 @@ export function CatalogCardForm({
     const submit = async (request: CatalogCardRequest, send = false) => {
         const scope = captureMarkingScope();
         if (inFlight.current || readOnly) return;
-        if ((send || (onStage && !request.editorState)) && (duplicateGtin || gtinLookup.isWaiting)) return;
         if (onStage && !request.editorState) {
+            if (duplicateGtin || gtinLookup.isWaiting) return;
             onStage(request);
             onDirtyChange?.(false);
             return;
@@ -546,10 +589,14 @@ export function CatalogCardForm({
         mediaOpened ||
         Boolean(form.formState.errors.photoUrl || form.formState.errors.images);
     const coreFields = ["tnved", "gtin", "name", "brand"] as const;
-    const gtinFieldError = showGtinError
-        ? t(`honestSign.catalog.${gtinError}`)
-        : duplicateGtin ? t("honestSign.catalog.gtinCheck.alreadyRegistered")
-            : form.formState.errors.gtin?.message;
+    const coreFieldErrors = {
+        tnved: form.formState.errors.tnved?.message,
+        gtin: showGtinError
+            ? t(`honestSign.catalog.${gtinError}`)
+            : duplicateGtin ? t("honestSign.catalog.gtinCheck.alreadyRegistered") : undefined,
+        name: form.formState.errors.name?.message,
+        brand: form.formState.errors.brand?.message,
+    };
     const gtinPreflightConflict = isCatalogGtinPreflightConflict(
         getHttpErrorStatus(submissionError),
         getHttpErrorCode(submissionError),
@@ -562,10 +609,15 @@ export function CatalogCardForm({
                 <p>Декларация {declaration.reference}: {declaration.registrationNumber || 'регистрационный номер не указан'}.</p>
                 <Button type="button" variant="outline" disabled={locked} onClick={() => {
                     form.setValue('name', declaration.product.name, { shouldDirty: true });
-                    if (singleDeclarationCode) form.setValue('tnved', singleDeclarationCode, { shouldDirty: true });
+                    const changedTnved = singleDeclarationCode && singleDeclarationCode !== tnved;
+                    if (changedTnved) selectTnved(singleDeclarationCode);
+                    else {
+                        importedOkpd2.current = false;
+                        importDeclarationOkpd2();
+                    }
                     if (declaration.product.gtin) form.setValue('gtin', declaration.product.gtin, { shouldDirty: true });
                     const permit = model.find(attribute => attribute.id === 23557);
-                    if (permit && declaration.registrationNumber && declaration.adoptedAt) form.setValue(`attributes.attr_${permit.id}`, [{ value: `${declaration.registrationNumber}:::${declaration.adoptedAt}`, valueType: '' }], { shouldDirty: true });
+                    if (!changedTnved && permit && declaration.registrationNumber && declaration.adoptedAt) form.setValue(`attributes.attr_${permit.id}`, [{ value: `${declaration.registrationNumber}:::${declaration.adoptedAt}`, valueType: '' }], { shouldDirty: true });
                 }}>Подставить данные декларации</Button>
                 {declarationCodes.length > 1 && <p className="break-words">Коды ТН ВЭД в декларации — {declarationCodes.join(', ')}. Укажите один код для этой карточки.</p>}
             </Notice>}
@@ -597,10 +649,7 @@ export function CatalogCardForm({
                             onChange={(value) => {
                                 if (value === field.value) return;
                                 field.onChange(value);
-                                form.setValue("categoryId", "", { shouldDirty: true });
-                                form.setValue("attributes", {}, { shouldDirty: true });
-                                setCategoryId(0);
-                                setLookupTnved("");
+                                resetCategory();
                             }}
                         />
                     )}
@@ -636,20 +685,7 @@ export function CatalogCardForm({
                             {...form.register(
                                 field,
                                 field === "tnved"
-                                    ? {
-                                          onChange: () => {
-                                              form.setValue("categoryId", "", {
-                                                  shouldDirty: true,
-                                              });
-                                              form.setValue(
-                                                  "attributes",
-                                                  {},
-                                                  { shouldDirty: true },
-                                              );
-                                              setCategoryId(0);
-                                              setLookupTnved("");
-                                          },
-                                      }
+                                    ? { onChange: resetCategory }
                                     : undefined,
                             )}
                             autoComplete="off"
@@ -693,16 +729,16 @@ export function CatalogCardForm({
                                 }
                             }}
                             aria-required={field === "gtin" ? existingGtin : undefined}
-                            aria-invalid={field === "gtin" ? Boolean(gtinFieldError) : Boolean(form.formState.errors[field])}
+                            aria-invalid={Boolean(coreFieldErrors[field])}
                             aria-describedby={`${idPrefix}-${field}-help`}
                         />
                         <div
                             id={`${idPrefix}-${field}-help`}
                             className="text-xs"
                         >
-                            {(field === "gtin" ? gtinFieldError : form.formState.errors[field]?.message) ? (
+                            {coreFieldErrors[field] ? (
                                 <p role="alert" className="text-destructive">
-                                    {field === "gtin" ? gtinFieldError : form.formState.errors[field]?.message}
+                                    {coreFieldErrors[field]}
                                 </p>
                             ) : field === "gtin" && existingGtin && gtin ? (
                                 <p role="status" className="text-muted-foreground">
@@ -716,12 +752,15 @@ export function CatalogCardForm({
                                 )
                             )}
                         </div>
-                        {field === "gtin" && existingGtin && (
-                            <CatalogGtinCheck lookup={gtinLookup} confirmedDuplicate={duplicateGtin} />
+                        {field === "gtin" && values.gtinMode === "existing" && (
+                            <CatalogGtinCheck
+                                lookup={gtinLookup}
+                                confirmedDuplicate={duplicateGtin}
+                            />
                         )}
                         {field === "gtin" &&
                             values.gtinMode === "existing" &&
-                            (!submissionId || (resumeEditorState && !identityLocked)) && (
+                            !identityLocked && (
                                 <CatalogGtinPicker
                                     companyId={companyId}
                                     disabled={locked}
@@ -754,11 +793,7 @@ export function CatalogCardForm({
                                 productName={values.name}
                                 disabled={locked}
                                 onSelect={(node) => {
-                                    form.setValue("tnved", node.code!, { shouldDirty: true, shouldValidate: true });
-                                    form.setValue("categoryId", "", { shouldDirty: true });
-                                    form.setValue("attributes", {}, { shouldDirty: true });
-                                    setCategoryId(0);
-                                    setLookupTnved("");
+                                    if (node.code) selectTnved(node.code);
                                 }}
                             />
                         )}
@@ -809,8 +844,7 @@ export function CatalogCardForm({
                                 onChange={(value) => {
                                     if (value === field.value) return;
                                     field.onChange(value);
-                                    form.setValue("attributes", {}, { shouldDirty: true });
-                                    setCategoryId(Number(value));
+                                    resetAttributes();
                                 }}
                             />
                         )}
@@ -877,13 +911,15 @@ export function CatalogCardForm({
                         <h3 className={wizard ? "sr-only" : "font-semibold"}>
                             {t("honestSign.catalog.detailsStage")}
                         </h3>
-                        <p className="text-sm text-muted-foreground">
-                            {t(wizard ? "honestSign.catalog.wizard.detailsHelp" : "honestSign.catalog.draftDetailsHelp")}
-                        </p>
+                        {!canResubmitForModeration && (
+                            <p className="text-sm text-muted-foreground">
+                                {t(wizard
+                                    ? "honestSign.catalog.wizard.detailsHelp"
+                                    : "honestSign.catalog.draftDetailsHelp")}
+                            </p>
+                        )}
                     </div>
-                    {attributes.isPending ? (
-                        <Skeleton className="h-32 w-full" />
-                    ) : attributes.isError ? (
+                    {attributes.isError && (
                         <Notice variant="error" role="alert">
                             <p>{attributes.error.message}</p>
                             <Button
@@ -896,7 +932,9 @@ export function CatalogCardForm({
                                 {t("honestSign.catalog.retry")}
                             </Button>
                         </Notice>
-                    ) : (
+                    )}
+                    {attributes.isPending && <Skeleton className="h-32 w-full" />}
+                    {attributes.data && (
                         <>
                             <div
                                 className="flex flex-wrap gap-x-6 gap-y-2 text-sm text-muted-foreground"
@@ -917,6 +955,7 @@ export function CatalogCardForm({
                             </div>
                             <CatalogAttributeGroups
                                 key={categoryId}
+                                companyId={companyId}
                                 model={model}
                                 values={values}
                                 form={form}
@@ -1157,7 +1196,7 @@ export function CatalogCardForm({
                             disabled={busy}
                             onClick={() => {
                                 form.reset(emptyCatalogForm);
-                                setCategoryId(0);
+                                importedOkpd2.current = false;
                                 setLookupTnved("");
                                 setStep(0);
                                 setSavedStep(0);

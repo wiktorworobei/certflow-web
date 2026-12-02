@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Link } from 'react-router-dom';
 import {
   Alert,
   Button,
@@ -47,6 +48,7 @@ type Props = {
   environment: CrptEnvironment;
   selectedThumbprint: string;
   operation: TurnoverOperation;
+  logisticsOperationId?: string;
   onUnsavedChange: (dirty: boolean) => void;
 };
 type ReceiptAction =
@@ -129,6 +131,7 @@ export function CrptTurnoverWorkspace({
   environment,
   selectedThumbprint,
   operation,
+  logisticsOperationId,
   onUnsavedChange,
 }: Props) {
   const client = useQueryClient();
@@ -155,6 +158,28 @@ export function CrptTurnoverWorkspace({
   const autoChecks = useRef(new Map<string, number>());
   const submitting = useRef(false);
   const mounted = useRef(false);
+  const openedLinkedReceipt = useRef<string | null>(null);
+  const fromLogistics = operation === 'Withdrawal' && Boolean(logisticsOperationId);
+  const logistics = useQuery({
+    queryKey: [
+      'crpt-logistics-withdrawal',
+      companyId,
+      environment,
+      authVersion,
+      logisticsOperationId,
+    ],
+    queryFn: ({ signal }) => turnoverApi.logisticsWithdrawal(logisticsOperationId!, signal),
+    enabled: fromLogistics,
+  });
+  const linkedMovement = logistics.data;
+  const linkedReceiptId = linkedMovement?.turnoverReceiptId;
+  const activeCodesText = fromLogistics ? (linkedMovement?.codes ?? []).join('\n') : codesText;
+  useEffect(() => {
+    if (linkedReceiptId && openedLinkedReceipt.current !== linkedReceiptId) {
+      openedLinkedReceipt.current = linkedReceiptId;
+      setSelectedId(linkedReceiptId);
+    }
+  }, [linkedReceiptId]);
   useEffect(() => {
     mounted.current = true;
     return () => {
@@ -229,7 +254,9 @@ export function CrptTurnoverWorkspace({
   const journalFiltered = Object.entries(journalFilters).some(
     ([key, value]) => key !== 'sort' && Boolean(value),
   );
-  const eligibleTypes = allowedTurnoverTypes(caps, group, operation);
+  const eligibleTypes = allowedTurnoverTypes(caps, group, operation).filter(
+    (item) => !fromLogistics || item.documentType === 'LK_RECEIPT',
+  );
   const selectedType = eligibleTypes.some((item) => item.documentType === type) ? type : '';
   const structured = hasStructuredTurnover(selectedType, group);
   const jsonMode = useJson || !structured;
@@ -322,12 +349,14 @@ export function CrptTurnoverWorkspace({
       const scope = captureMarkingScope();
       if (!caps || !group || !selectedType)
         throw new Error('Выберите товарную группу и вид документа.');
+      if (fromLogistics && (!linkedMovement || linkedReceiptId))
+        throw new Error('Откройте проведённое складское выбытие в том же контуре.');
       const documentJson = makeTurnoverDocument(
         caps,
         group,
         selectedType,
         fields,
-        codesText,
+        activeCodesText,
         jsonMode ? manualJson : null,
         metadata,
       );
@@ -336,12 +365,15 @@ export function CrptTurnoverWorkspace({
       const fingerprint = JSON.stringify([group, selectedType, documentJson]);
       if (attempt.current?.fingerprint !== fingerprint)
         attempt.current = { fingerprint, requestId: crypto.randomUUID() };
-      const result = await turnoverApi.prepare({
-        requestId: attempt.current.requestId,
-        productGroup: group,
-        documentType: selectedType,
-        documentJson,
-      });
+      const result = await turnoverApi.prepare(
+        {
+          requestId: attempt.current.requestId,
+          productGroup: group,
+          documentType: selectedType,
+          documentJson,
+        },
+        fromLogistics ? logisticsOperationId : undefined,
+      );
       assertScope(scope);
       return result;
     },
@@ -349,6 +381,7 @@ export function CrptTurnoverWorkspace({
       setStaged(true);
       storeReceipt(next);
       openReceipt(next.id);
+      if (fromLogistics) void logistics.refetch();
     },
   });
   const receiptAction = useMutation({
@@ -455,7 +488,11 @@ export function CrptTurnoverWorkspace({
     changed();
   };
   const canPrepare = Boolean(
-    caps && group && selectedType && (jsonMode ? manualJson.trim() : codesText.trim()),
+    caps &&
+    group &&
+    selectedType &&
+    (!fromLogistics || (linkedMovement && !linkedReceiptId && !staged)) &&
+    (jsonMode ? manualJson.trim() : activeCodesText.trim()),
   );
   const editJournalFilter = <Key extends keyof TurnoverJournalFilters>(
     key: Key,
@@ -470,6 +507,23 @@ export function CrptTurnoverWorkspace({
           {caps && <p>ИНН участника {caps.participantInn}</p>}
         </div>
       </div>
+      {fromLogistics && (
+        <Alert severity={logistics.isError ? 'warning' : 'info'}>
+          {linkedMovement
+            ? `Складское выбытие ${linkedMovement.number} · ${linkedMovement.codeCount} кодов${linkedMovement.reason ? ` · ${linkedMovement.reason}` : ''}.`
+            : logistics.isFetching
+              ? 'Загрузка складского выбытия…'
+              : 'Складское выбытие недоступно в этом контуре.'}{' '}
+          <Link to={`/logistics?operationId=${encodeURIComponent(logisticsOperationId ?? '')}`}>
+            Открыть в логистике
+          </Link>
+          {linkedReceiptId && (
+            <Button size="small" onClick={() => openReceipt(linkedReceiptId)}>
+              Документ Честного знака
+            </Button>
+          )}
+        </Alert>
+      )}
       <Tabs
         value={view}
         onChange={(_, value: 'compose' | 'journal') => setView(value)}
@@ -511,7 +565,9 @@ export function CrptTurnoverWorkspace({
               onChange={(event) => {
                 const next = event.target.value;
                 setGroup(next);
-                const types = allowedTurnoverTypes(caps, next, operation);
+                const types = allowedTurnoverTypes(caps, next, operation).filter(
+                  (item) => !fromLogistics || item.documentType === 'LK_RECEIPT',
+                );
                 setDocumentType(types.length === 1 ? types[0].documentType : '');
               }}
             >
@@ -543,7 +599,7 @@ export function CrptTurnoverWorkspace({
           )}
           {selectedType && caps && (
             <>
-              {structured && (
+              {structured && !fromLogistics && (
                 <FormControlLabel
                   label="Указать официальный JSON"
                   control={
@@ -616,36 +672,45 @@ export function CrptTurnoverWorkspace({
                         ? 'GTIN и количество'
                         : 'Коды идентификации'
                     }
-                    value={codesText}
+                    value={activeCodesText}
                     onChange={(event) => changeCodes(event.target.value)}
                     disabled={busy}
+                    InputProps={{ readOnly: fromLogistics }}
                     fullWidth
                     multiline
                     minRows={5}
                     helperText={
-                      selectedType === 'LK_GTIN_RECEIPT'
-                        ? 'Одна позиция на строку в формате GTIN;количество.'
-                        : 'Один КИ на строку. У полного КМ часть после разделителя GS будет отброшена.'
+                      fromLogistics
+                        ? 'Состав берётся из проведённого складского выбытия.'
+                        : selectedType === 'LK_GTIN_RECEIPT'
+                          ? 'Одна позиция на строку в формате GTIN;количество.'
+                          : 'Один КИ на строку. У полного КМ часть после разделителя GS будет отброшена.'
                     }
                   />
                 </>
               )}
               <div className="crpt-toolbar">
-                <Button component="label" variant="outlined" disabled={busy}>
-                  {jsonMode ? 'Загрузить JSON' : 'Загрузить CSV или TXT'}
-                  <input
-                    type="file"
-                    accept={jsonMode ? '.json,application/json' : '.csv,.txt,text/csv,text/plain'}
-                    className="sr-only"
-                    disabled={busy}
-                    onChange={(event) => {
-                      const file = event.target.files?.[0];
-                      event.target.value = '';
-                      if (file && !busy)
-                        fileRead.mutate({ file, maxBytes: caps.maxDocumentBytes, json: jsonMode });
-                    }}
-                  />
-                </Button>
+                {!fromLogistics && (
+                  <Button component="label" variant="outlined" disabled={busy}>
+                    {jsonMode ? 'Загрузить JSON' : 'Загрузить CSV или TXT'}
+                    <input
+                      type="file"
+                      accept={jsonMode ? '.json,application/json' : '.csv,.txt,text/csv,text/plain'}
+                      className="sr-only"
+                      disabled={busy}
+                      onChange={(event) => {
+                        const file = event.target.files?.[0];
+                        event.target.value = '';
+                        if (file && !busy)
+                          fileRead.mutate({
+                            file,
+                            maxBytes: caps.maxDocumentBytes,
+                            json: jsonMode,
+                          });
+                      }}
+                    />
+                  </Button>
+                )}
                 {metadataNeeded && (
                   <Button
                     variant="outlined"

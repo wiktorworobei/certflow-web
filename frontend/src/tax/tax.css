@@ -1,0 +1,209 @@
+.tax-page {
+  min-width: 0;
+}
+.tax-panel {
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  padding: 20px;
+  border-radius: 14px;
+  min-width: 0;
+}
+.tax-head,
+.tax-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.tax-head {
+  justify-content: space-between;
+  gap: 14px;
+}
+.tax-panel h2,
+.tax-panel h3 {
+  margin: 0;
+}
+.tax-panel h2 {
+  font-size: 19px;
+}
+.tax-panel h3 {
+  font-size: 16px;
+}
+.tax-head p,
+.tax-form p,
+.tax-panel small {
+  color: var(--muted);
+}
+.tax-panel > .MuiAlert-root {
+  margin-top: 16px;
+}
+.tax-head p {
+  margin: 4px 0;
+}
+.tax-connections {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(250px, 100%), 1fr));
+  gap: 16px;
+  margin-top: 20px;
+}
+.tax-connections > div {
+  background: var(--surface-soft);
+  padding: 16px;
+  border-radius: 10px;
+}
+.tax-form {
+  min-width: 0;
+  margin: 0;
+  padding: 8px 0;
+  display: grid;
+  gap: 16px;
+  border: 0;
+}
+.tax-form p {
+  margin: 0;
+}
+.tax-file {
+  display: grid;
+  gap: 5px;
+  font-size: 14px;
+  padding: 12px;
+  background: var(--surface-soft);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.tax-file input {
+  min-width: 0;
+  width: 100%;
+}
+.tax-records {
+  padding: 0;
+  margin: 16px 0;
+  list-style: none;
+}
+.tax-row {
+  width: 100%;
+  padding: 12px 0;
+  background: none;
+  border: 0;
+  border-top: 1px solid var(--border);
+  color: inherit;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+.tax-record-title {
+  flex: 1 1 180px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.tax-record-title small {
+  display: block;
+  margin-top: 4px;
+}
+.tax-detail {
+  padding: 14px;
+  background: var(--surface-soft);
+  border-radius: 7px;
+  overflow-wrap: anywhere;
+}
+.tax-detail dl {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px 28px;
+}
+.tax-detail dt {
+  font-size: 12px;
+  color: var(--muted);
+}
+.tax-detail dd {
+  margin: 3px 0 0;
+}
+.tax-detail a {
+  color: var(--accent-text);
+}
+.tax-detail .tax-actions,
+.tax-receipts {
+  margin-top: 12px;
+}
+.tax-receipts > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.tax-pagination {
+  margin-top: 12px;
+}
+.tax-profile-form {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 15px;
+}
+.diadoc-toolbar,
+.diadoc-row,
+.diadoc-row-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  min-width: 0;
+}
+.diadoc-toolbar {
+  justify-content: space-between;
+  margin: 16px 0;
+}
+.diadoc-toolbar p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.diadoc-toolbar small {
+  display: block;
+  margin-top: 4px;
+}
+.diadoc-row {
+  padding: 12px 0;
+  border-top: 1px solid var(--border);
+}
+.diadoc-row-meta {
+  max-width: min(460px, 100%);
+}
+.diadoc-row-meta .MuiChip-root {
+  max-width: 100%;
+  min-height: 24px;
+  height: auto;
+}
+.diadoc-row-meta .MuiChip-label {
+  padding-block: 3px;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.diadoc-row-meta time,
+.diadoc-pagination span {
+  color: var(--muted);
+  font-size: 13px;
+}
+.diadoc-pagination {
+  justify-content: flex-end;
+}
+@media (max-width: 600px) {
+  .tax-panel {
+    padding: 14px;
+  }
+  .tax-row {
+    gap: 7px;
+  }
+  .tax-record-title {
+    flex-basis: 100%;
+  }
+  .tax-page .MuiAlert-root {
+    flex-wrap: wrap;
+  }
+}

@@ -1,10 +1,10 @@
 import type { SVGProps } from 'react';
 
-// A Z cut into a square seal; the diagonal extension completes the Q.
-export const brandMarkPath = 'M0 0H32V32H0V0ZM8 7V12H17L8 21V25H24V20H15L24 11V7H8Z';
+// The Cyrillic З is cut into a square seal with a clipped corner.
+export const brandMarkPath = 'M2 0H31L40 9V38Q40 40 38 40H2Q0 40 0 38V2Q0 0 2 0ZM19.941 32.936Q17.106 32.936 14.916 31.962Q12.726 30.989 11.468 29.269Q10.209 27.549 10.192 25.301H16.132Q16.166 26.123 16.669 26.761Q17.173 27.398 18.037 27.751Q18.901 28.103 19.992 28.103Q21.082 28.103 21.913 27.717Q22.743 27.331 23.213 26.652Q23.683 25.972 23.683 25.066Q23.683 24.16 23.171 23.472Q22.66 22.784 21.712 22.39Q20.763 21.995 19.488 21.995H17.055V17.767H19.488Q20.596 17.767 21.451 17.381Q22.307 16.995 22.785 16.332Q23.264 15.67 23.264 14.78Q23.264 13.925 22.853 13.278Q22.441 12.632 21.712 12.272Q20.982 11.911 20.008 11.911Q18.985 11.911 18.163 12.272Q17.34 12.632 16.854 13.27Q16.367 13.908 16.367 14.797H10.679Q10.696 12.582 11.912 10.879Q13.129 9.176 15.235 8.219Q17.34 7.263 20.025 7.263Q22.676 7.263 24.707 8.203Q26.737 9.142 27.861 10.762Q28.985 12.381 28.985 14.411Q28.985 16.492 27.618 17.876Q26.25 19.26 24.086 19.579V19.764Q25.999 19.982 27.291 20.762Q28.583 21.542 29.237 22.759Q29.891 23.975 29.891 25.519Q29.891 27.667 28.625 29.353Q27.358 31.04 25.109 31.988Q22.861 32.936 19.941 32.936Z';
 export function BrandMark(props: SVGProps<SVGSVGElement>) {
-  return <svg viewBox="0 0 40 40" fill="none" aria-hidden="true" {...props}><path d={brandMarkPath} fill="currentColor" fillRule="evenodd"/><path d="M24 24H32L40 40H32L24 24Z" fill="currentColor"/></svg>;
+  return <svg viewBox="0 0 40 40" fill="none" aria-hidden="true" {...props}><path d={brandMarkPath} fill="currentColor" fillRule="evenodd"/></svg>;
 }
 export function Brand() {
-  return <><span className="brand-icon"><BrandMark/></span><span className="brand-wordmark">ZNAQ</span></>;
+  return <><span className="brand-icon"><BrandMark/></span><span className="brand-wordmark">ЗNAK</span></>;
 }
