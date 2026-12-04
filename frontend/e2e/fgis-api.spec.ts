@@ -1,4 +1,6 @@
 import { expect, test, type Page, type Request, type Route } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
+import { unzipSync } from 'fflate';
 
 const firmId = '11111111-1111-4111-8111-111111111111';
 const root = `/api/firms/${firmId}/fgis/declarations`;
@@ -156,6 +158,25 @@ function checkRequest(request: Request, method: string, path: string) {
     expect(request.postDataJSON()).toEqual(expect.any(Object));
   }
 }
+
+test('приложение для Windows скачивается без токена ФГИС и перехода на GitHub', async ({ page }) => {
+  const requests = await openFgis(page, 'Viewer');
+  const link = page.getByRole('link', { name: 'Скачать приложение для Windows' });
+  const filename = 'znak-fgis-windows-x64.zip';
+  await expect(link).toHaveAttribute('href', '/' + filename);
+  const pending = page.waitForEvent('download');
+  await link.click();
+  const download = await pending;
+  expect(download.suggestedFilename()).toBe(filename);
+  const files = unzipSync(await readFile(await download.path()));
+  expect(Array.from(files['znak-fgis.exe'].slice(0, 2))).toEqual([77, 90]);
+  expect(files['README.txt']).toBeDefined();
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.getByRole('tab', { name: 'Методы API' }).click();
+  await expect(link).toBeVisible();
+  expect(await link.evaluate((a) => a.getBoundingClientRect().right <= innerWidth)).toBe(true);
+  expect(requests).toHaveLength(0);
+});
 
 test('можно посмотреть методы ФГИС без входа, токен не сохраняется после перезагрузки', async ({
   page,

@@ -4,6 +4,7 @@ import {
   ArrowForwardRounded,
   CodeRounded,
   DescriptionOutlined,
+  FileDownloadOutlined,
   KeyOutlined,
   LoginRounded,
   OpenInNewRounded,
@@ -89,6 +90,16 @@ export default function Fgis() {
         title="ФГИС. Росаккредитация"
         subtitle="Сервис регистрации деклараций о соответствии"
       >
+        <Button
+          component="a"
+          href={`${import.meta.env.BASE_URL}znak-fgis-windows-x64.zip`}
+          download="znak-fgis-windows-x64.zip"
+          variant="contained"
+          startIcon={<FileDownloadOutlined />}
+          title="Windows x64 · ZIP, 2,5 МБ. Распакуйте архив и запустите znak-fgis.exe, чтобы открыть JSON и передать черновик во ФГИС."
+        >
+          Скачать приложение для Windows
+        </Button>
         {input && (
           <Button
             variant="outlined"
