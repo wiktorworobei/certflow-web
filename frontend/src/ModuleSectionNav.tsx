@@ -63,6 +63,7 @@ export function ModuleSectionNav({
           <Link
             key={link.label}
             to={link.to}
+            className={link.highlighted ? 'highlighted' : undefined}
             onClick={(event) => select(event, link)}
             aria-current={link.active ? 'page' : undefined}
           >

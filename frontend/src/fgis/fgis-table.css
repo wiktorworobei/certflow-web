@@ -1,0 +1,277 @@
+.fgis-table {
+  container-type: inline-size;
+}
+.fgis-table-tools,
+.fgis-table-search {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.fgis-table-tools {
+  margin-left: auto;
+  gap: 6px;
+}
+.fgis-table-search {
+  gap: 8px 16px;
+  padding: 14px 16px 10px;
+  color: var(--cf-muted);
+  font-size: 13px;
+  border-bottom: 1px solid var(--cf-border);
+}
+.fgis-table-search .MuiTextField-root {
+  width: min(100%, 450px);
+}
+.fgis-table-search [role='status']:empty {
+  display: none;
+}
+.fgis-grid-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+}
+.fgis-list-filters:not([hidden]) {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 185px), 1fr));
+  align-items: start;
+  gap: 12px;
+  padding: 14px;
+  background: var(--cf-surface-soft);
+  color: var(--cf-text);
+  font-size: 12px;
+  font-weight: 500;
+  border-bottom: 1px solid var(--cf-border);
+}
+.fgis-list-filters strong {
+  grid-column: 1 / -1;
+  font-size: 13px;
+}
+.fgis-list-filters fieldset {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.fgis-list-filters legend {
+  padding: 0;
+  margin-bottom: 5px;
+}
+.fgis-list-filters fieldset label {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  align-items: center;
+  color: var(--cf-muted);
+}
+.fgis-list-filters :is(select, input[type='date']),
+.fgis-narrow-controls .fgis-column-search {
+  min-width: 0;
+  width: 100%;
+  min-height: 35px;
+  padding: 4px 6px;
+  border-radius: 7px;
+  background: var(--cf-surface);
+  border: 1px solid var(--cf-border);
+  color: var(--cf-text);
+  font: inherit;
+}
+.fgis-list-filters select {
+  display: block;
+  margin-top: 5px;
+}
+.fgis-column-title,
+.fgis-narrow-controls {
+  display: none;
+}
+.fgis-column-search {
+  display: flex;
+  height: 100%;
+  align-items: center;
+  padding: 0 6px;
+  gap: 4px;
+  color: var(--cf-muted);
+}
+.fgis-column-search svg {
+  font-size: 16px;
+}
+.fgis-column-search input {
+  min-width: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--cf-text);
+  border: 0;
+  outline: none;
+  background: transparent;
+}
+.fgis-column-filter input::placeholder {
+  color: transparent;
+}
+.fgis-column-search:focus-within,
+.fgis-table .MuiTableSortLabel-root:focus-visible {
+  outline: 2px solid var(--cf-accent-text);
+  outline-offset: -2px;
+}
+.fgis-table table {
+  table-layout: fixed;
+}
+.fgis-table .MuiTableCell-root {
+  padding: 12px 8px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.fgis-table td:first-child {
+  padding-left: 16px;
+}
+.fgis-table td:last-child {
+  padding-right: 16px;
+}
+.fgis-table .fgis-open {
+  min-width: 0;
+  min-height: 32px;
+  padding: 4px 6px;
+  margin: 0 -6px -5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.fgis-table .fgis-subline {
+  margin-top: 4px;
+  color: var(--cf-muted);
+  font-size: 12px;
+}
+.fgis-table .fgis-product {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.fgis-table .fgis-status {
+  display: inline-block;
+  border-radius: 7px;
+  padding: 4px 8px;
+  background: var(--cf-surface-soft);
+  color: var(--cf-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+@container (min-width: 1210px) {
+  .fgis-grid-layout:has(.fgis-list-filters:not([hidden])) {
+    grid-template-columns: minmax(0, 1fr) 220px;
+  }
+  .fgis-list-filters:not([hidden]) {
+    grid-area: 1 / 2;
+    align-self: stretch;
+    align-content: start;
+    border-left: 1px solid var(--cf-border);
+    border-bottom: 0;
+  }
+}
+@container (width > 960px) {
+  .fgis-table .MuiTableCell-head {
+    position: relative;
+    padding: 0 0 32px;
+    vertical-align: top;
+    font-size: 11px;
+    letter-spacing: normal;
+    text-transform: none;
+    color: var(--cf-text);
+  }
+  .fgis-table .MuiTableCell-head + th {
+    border-left: 1px solid var(--cf-border);
+  }
+  .fgis-table .MuiTableSortLabel-root {
+    width: 100%;
+    min-height: 62px;
+    align-items: flex-start;
+    justify-content: space-between;
+    padding: 8px;
+    line-height: 1.35;
+  }
+  .fgis-table .MuiTableSortLabel-icon {
+    font-size: 14px;
+    margin: 1px 0 0 3px;
+  }
+  .fgis-table .MuiTableSortLabel-root:not(.Mui-active) .MuiTableSortLabel-icon {
+    opacity: 0.45;
+  }
+  .fgis-column-filter {
+    position: absolute;
+    inset: auto 0 0;
+    height: 32px;
+    border-top: 1px solid var(--cf-border);
+    background: var(--cf-surface);
+  }
+  .fgis-table .MuiTableCell-body {
+    font-size: 12px;
+    padding: 10px 8px;
+  }
+  .fgis-table .MuiTableCell-body:first-child {
+    text-align: center;
+  }
+}
+@container (max-width: 960px) {
+  .fgis-narrow-controls {
+    display: contents;
+  }
+  .fgis-table .MuiTableSortLabel-root,
+  .fgis-column-filter {
+    display: none;
+  }
+  .fgis-column-title {
+    display: inline;
+  }
+  .fgis-table-search {
+    padding: 16px;
+    border-bottom: 1px solid var(--cf-border);
+  }
+  .fgis-table table,
+  .fgis-table tbody {
+    display: block;
+  }
+  .fgis-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .fgis-table tbody tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px 16px;
+    padding: 16px;
+  }
+  .fgis-table tbody tr + tr {
+    border-top: 1px solid var(--cf-border);
+  }
+  .fgis-table tbody .MuiTableCell-root {
+    padding: 0;
+    min-width: 0;
+    border-bottom: none;
+  }
+  .fgis-table td:last-child {
+    grid-column: 1 / -1;
+  }
+  .fgis-table td::before {
+    display: block;
+    content: attr(data-label);
+    color: var(--cf-muted);
+    font-size: 11px;
+    font-weight: 600;
+    margin-bottom: 4px;
+  }
+  .fgis-table .fgis-open {
+    min-height: 44px;
+    margin-block: -2px -8px;
+  }
+}
+@container (max-width: 480px) {
+  .fgis-table td:nth-child(n + 5) {
+    grid-column: 1 / -1;
+  }
+}

@@ -15,6 +15,7 @@ const WorkspaceOverview = lazy(() =>
 const Registry = lazy(() =>
   import('./pages/Registry').then((module) => ({ default: module.Registry })),
 );
+const Fgis = lazy(() => import('./pages/Fgis'));
 const DeclarationEditor = lazy(() =>
   import('./pages/DeclarationEditor').then((module) => ({ default: module.DeclarationEditor })),
 );
@@ -87,6 +88,7 @@ export default function App() {
             <Route index element={<Navigate to="/overview" replace />} />
             <Route path="overview" element={<WorkspaceOverview />} />
             <Route path="certification" element={<Overview />} />
+            <Route path="certification/fgis" element={<Fgis />} />
             <Route path="declarations" element={<Registry />} />
             <Route path="declarations/new" element={<NewDeclaration />} />
             <Route path="declarations/:id" element={<DeclarationEditor />} />

@@ -80,6 +80,10 @@
   font-size: 18px;
   flex-shrink: 0;
 }
+.module-section-links a.highlighted {
+  color: var(--accent-text);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent-text) 35%, transparent);
+}
 .module-section-links a:hover {
   background: var(--surface-hover);
   color: var(--text);

@@ -1,0 +1,254 @@
+.fgis-page {
+  --fgis-pad: clamp(20px, 2.6vw, 40px);
+  --fgis-code: 13px/1.65 Consolas, 'Courier New', monospace;
+}
+.fgis-page .page-title {
+  margin-bottom: 12px;
+}
+.fgis-page p {
+  margin: 0;
+  color: var(--cf-muted);
+  font-size: 14px;
+  line-height: 1.65;
+}
+.fgis-tabs {
+  border-bottom: 1px solid var(--cf-border);
+  margin-bottom: 24px;
+}
+.fgis-access {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  overflow: hidden;
+}
+.fgis-access-section {
+  padding: var(--fgis-pad);
+  min-width: 0;
+}
+.fgis-access-section h2 + p {
+  margin-top: 8px;
+}
+.fgis-sign-in-tabs {
+  margin: 16px 0 24px;
+  border-bottom: 1px solid var(--cf-border);
+}
+.fgis-sign-in-tabs .MuiTab-root {
+  min-width: 0;
+  max-width: none;
+  padding: 8px;
+  min-height: 52px;
+  line-height: 1.45;
+}
+.fgis-fields {
+  display: grid;
+  gap: 18px;
+}
+.fgis-token {
+  background: var(--cf-surface-soft);
+  border-left: 1px solid var(--cf-border);
+}
+.fgis-token-heading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.fgis-key {
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  color: var(--cf-accent-text);
+  background: var(--cf-accent-soft);
+}
+.fgis-token .fgis-fields {
+  margin-top: 24px;
+}
+.fgis-access .fgis-note {
+  margin-top: 12px;
+  font-size: 13px;
+}
+.fgis-access .fgis-source[open] summary {
+  margin-bottom: 12px;
+}
+.fgis-methods {
+  display: grid;
+  grid-template-columns: 250px minmax(0, 1fr);
+  align-items: start;
+  gap: 20px;
+}
+.fgis-operations {
+  display: grid;
+  gap: 6px;
+}
+.fgis-operations button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  padding: 13px 10px;
+  background: transparent;
+  color: var(--cf-text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.fgis-operations button:hover {
+  background: var(--cf-surface-hover);
+}
+.fgis-operations button[aria-pressed='true'] {
+  background: var(--cf-surface);
+  border-color: var(--cf-border);
+  color: var(--cf-accent-text);
+}
+.fgis-verb {
+  display: inline-block;
+  flex-shrink: 0;
+  min-width: 47px;
+  text-align: center;
+  font:
+    700 12px/24px Consolas,
+    monospace;
+  border-radius: 6px;
+}
+.fgis-GET {
+  color: var(--cf-success);
+  background: var(--cf-success-soft);
+}
+.fgis-POST {
+  color: var(--cf-info);
+  background: var(--cf-info-soft);
+}
+.fgis-request {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+  padding: 24px;
+}
+.fgis-request code,
+.fgis-request pre,
+.fgis-editor textarea {
+  font: var(--fgis-code);
+  overflow-wrap: anywhere;
+}
+.fgis-row,
+.fgis-actions,
+.fgis-endpoint,
+.fgis-auth-line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.fgis-auth-line,
+.fgis-actions {
+  flex-wrap: wrap;
+  color: var(--cf-muted);
+  font-size: 13px;
+}
+.fgis-auth-line {
+  margin-top: -8px;
+  gap: 6px;
+}
+.fgis-auth-line button {
+  margin-left: auto;
+}
+.fgis-row {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  font-weight: 600;
+}
+.fgis-request pre,
+.fgis-editor textarea {
+  display: block;
+  width: 100%;
+  padding: 14px 16px;
+  border-radius: 10px;
+  border: 1px solid var(--cf-border);
+  color: var(--cf-text);
+  background: var(--cf-surface-soft);
+  margin: 6px 0 0;
+  overflow: auto;
+  white-space: pre-wrap;
+}
+.fgis-editor textarea {
+  resize: vertical;
+  min-height: 135px;
+}
+.fgis-request pre {
+  max-height: 380px;
+}
+.fgis-editor textarea:focus,
+.fgis-operations button:focus-visible,
+.fgis-example summary:focus-visible {
+  outline: 2px solid var(--cf-accent-text);
+  outline-offset: 2px;
+}
+.fgis-example summary {
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 13px;
+  color: var(--cf-accent-text);
+}
+.fgis-example p,
+.fgis-result p {
+  margin-top: 8px;
+}
+.fgis-actions,
+.fgis-result {
+  padding-top: 18px;
+  border-top: 1px solid var(--cf-border);
+}
+.fgis-result strong {
+  color: var(--cf-success);
+  font-size: 13px;
+}
+.fgis-request > div:empty {
+  display: none;
+}
+@media (max-width: 1120px) {
+  .fgis-methods {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+  .fgis-operations {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+@media (max-width: 760px) {
+  .fgis-access {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .fgis-token {
+    border-left: 0;
+    border-top: 1px solid var(--cf-border);
+  }
+  .fgis-request {
+    padding: 16px;
+    gap: 14px;
+  }
+  .fgis-auth-line button {
+    margin-left: 0;
+  }
+}
+@media (max-width: 520px) {
+  .fgis-operations button {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 5px;
+    padding: 10px 8px;
+    font-size: 12px;
+  }
+  .fgis-page .page-title {
+    align-items: flex-start;
+  }
+  .fgis-endpoint {
+    align-items: flex-start;
+  }
+  .fgis-actions button {
+    width: 100%;
+  }
+}

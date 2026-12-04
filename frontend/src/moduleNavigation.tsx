@@ -1,4 +1,5 @@
 import {
+  AccountBalanceOutlined,
   BusinessCenterOutlined,
   ChecklistOutlined,
   CorporateFareOutlined,
@@ -24,7 +25,13 @@ export const moduleLabels = {
   '/tax': 'ФНС и ЭДО',
 } as const;
 export type ModuleRoute = keyof typeof moduleLabels;
-export type ModuleLink = { to: string; label: string; icon: React.ReactNode; active: boolean };
+export type ModuleLink = {
+  to: string;
+  label: string;
+  icon: React.ReactNode;
+  active: boolean;
+  highlighted?: boolean;
+};
 export function crmSection(params: URLSearchParams) {
   if (params.has('operationId') || params.has('dealId')) return 'deals';
   if (params.has('accountId')) return 'accounts';
@@ -158,11 +165,19 @@ export function moduleLinks(
   return [
     { to: '/certification', label: 'Сводка', icon: <SpaceDashboardOutlined /> },
     { to: '/declarations', label: 'Декларации', icon: <DescriptionOutlined /> },
+    {
+      to: '/certification/fgis',
+      label: 'ФГИС. Росаккредитация',
+      icon: <AccountBalanceOutlined />,
+      highlighted: true,
+    },
     { to: '/registries', label: 'Проверка документов', icon: <FactCheckOutlined /> },
     { to: '/instruction', label: 'Инструкция', icon: <DescriptionOutlined /> },
     { to: '/directories', label: 'Справочники', icon: <CorporateFareOutlined /> },
   ].map((link) => ({
     ...link,
-    active: internal && (pathname === link.to || pathname.startsWith(link.to + '/')),
+    active:
+      internal &&
+      (pathname === link.to || (link.to !== module && pathname.startsWith(link.to + '/'))),
   }));
 }
