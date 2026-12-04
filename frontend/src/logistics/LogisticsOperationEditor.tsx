@@ -17,6 +17,7 @@ import {
 import {
   ArrowBackRounded,
   CheckRounded,
+  DescriptionOutlined,
   DownloadRounded,
   OpenInNewRounded,
   QrCodeScannerRounded,
@@ -26,6 +27,7 @@ import { PageTitle, useNotify, useWorkspace } from '../common';
 import { parseBatchCodes } from '../marking/lib/batch-file';
 import { formatDataMatrixCodeForDisplay } from '../marking/lib/honest-sign/codeNormalization';
 import { dateTime, errorMessage } from '../types';
+import { LogisticsInvoiceDialog } from './LogisticsInvoiceDialog';
 import { LogisticsSources } from './LogisticsSources';
 import {
   logisticsApi,
@@ -84,7 +86,7 @@ export function LogisticsOperationEditor({
   onClose,
   onCreated,
 }: Props) {
-  const { firmId, canEdit } = useWorkspace();
+  const { firmId, firm, canEdit } = useWorkspace();
   const notify = useNotify();
   const [record, setRecord] = useState(operation);
   const [requestId] = useState(() => crypto.randomUUID());
@@ -97,11 +99,13 @@ export function LogisticsOperationEditor({
   const [codeError, setCodeError] = useState('');
   const [error, setError] = useState('');
   const [confirm, setConfirm] = useState(false);
+  const [invoiceOpen, setInvoiceOpen] = useState(false);
   const scanInput = useRef<HTMLInputElement>(null);
   const alive = useRef(false);
   const [save, saving] = logisticsApi.useSaveLogisticsDraftMutation();
   const [post, posting] = logisticsApi.usePostLogisticsOperationMutation();
   const posted = record?.status === 'Posted';
+  const invoiceShipment = canEdit && posted && record.type === 'Shipment' ? record : null;
   const readOnly = !canEdit || posted;
   const busy = saving.isLoading || posting.isLoading;
   const batch = logisticsApi.useLogisticsBatchSourceQuery(
@@ -255,6 +259,15 @@ export function LogisticsOperationEditor({
         />
         {(operation?.turnoverReceiptId || record?.turnoverReceiptId) && (
           <Chip label="Документ маркировки связан" size="small" variant="outlined" />
+        )}
+        {invoiceShipment && (
+          <Button
+            variant="contained"
+            startIcon={<DescriptionOutlined />}
+            onClick={() => setInvoiceOpen(true)}
+          >
+            Создать инвойс
+          </Button>
         )}
         {record && (
           <Button
@@ -524,6 +537,14 @@ export function LogisticsOperationEditor({
           </div>
         )}
       </form>
+      {invoiceShipment && (
+        <LogisticsInvoiceDialog
+          open={invoiceOpen}
+          shipment={invoiceShipment}
+          firm={firm}
+          onClose={() => setInvoiceOpen(false)}
+        />
+      )}
       <Dialog
         open={confirm}
         onClose={() => {

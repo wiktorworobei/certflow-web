@@ -199,7 +199,7 @@ body { font-feature-settings: 'cv11', 'ss01'; }
 .login-kicker { color: var(--brand); font-size: 9px; letter-spacing: .17em; display: flex; align-items: center; gap: 9px; margin-bottom: 24px; }
 .login-kicker > i { width: 5px; height: 5px; display: block; background: var(--brand); }
 .login-story h1 { font-size: clamp(36px, 3.9vw, 59px); font-weight: 600; letter-spacing: -.065em; line-height: 1.09; color: #f1f8f8; margin: 0 0 25px; }
-.login-story h1 > span { color: var(--brand); }
+.login-story h1 > span { color: var(--brand); white-space: nowrap; }
 .login-story p { color: #b8cdce; font-size: 13px; line-height: 1.85; margin: 0; }
 .login-brand-visual { position: relative; height: 266px; margin-top: 38px; border: 1px solid #85ced121; border-radius: 12px; overflow: hidden; background: #182f33; }
 .brand-visual-grid { position: absolute; inset: 0; background-image: linear-gradient(#85ced108 1px, transparent 1px), linear-gradient(90deg, #85ced108 1px, transparent 1px); background-size: 35px 35px; }
