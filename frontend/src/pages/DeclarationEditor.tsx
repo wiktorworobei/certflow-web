@@ -1,5 +1,5 @@
 import { DeclarationBuilder } from '../DeclarationBuilder';
-import { FgisTransferButton } from '../FgisTransferButton';
+import { SendProjectDraft } from '../fgis/SendProjectDraft';
 import { declarationTabs, emptyWorkspace, type DeclarationWorkspace } from '../workspaceTypes';
 import '../declarationWorkspace.css';
 import type { EvidenceWorkflow } from '../evidenceTypes';
@@ -171,7 +171,7 @@ function DeclarationEditorForm({ id }: { id?: string }) {
     {document && canEdit && <Button variant="text" sx={{ mb: 2 }} disabled={isDirty} onClick={() => navigate(`/crpt?declarationId=${document.id}`)}>Карточки в ЗNAK.CRPT</Button>}
     {document && <Button variant="text" sx={{ mb: 2 }} disabled={isDirty} onClick={() => navigate(`/logistics?declarationId=${document.id}`)}>Операции логистики</Button>}
     <div className="editor-title"><div><div className="eyebrow">{document?.reference ?? 'НОВЫЙ ДОКУМЕНТ'}{document?.isSample && <span className="sample-label">Учебный пример</span>}</div><Typography variant="h4" component="h1">{document?.title ?? 'Новая декларация'}</Typography><div className="editor-title-meta"><StatusChip status={document?.status ?? 'Draft'}/><span>{document ? `Обновлено ${dateTime(document.updatedAt)}` : 'Заполните основные сведения и сохраните документ'}</span>{isDirty && <span className="unsaved-label">Есть изменения</span>}{!readOnly && <span role="status" aria-live="polite">{autosaving ? 'Автосохранение…' : autosavedAt ? `Автосохранено ${dateTime(autosavedAt)}` : 'Автосохранение каждую минуту'}</span>}</div></div><div className="page-actions">
-      {document && <FgisTransferButton key={`fgis-${firmId}-${document.id}`} document={document} disabled={saving || changing || exporting} onUseRegistration={useRegistrationNumber}/>}
+      {document && <SendProjectDraft document={document} disabled={saving || changing || exporting || copying} saveChanges={() => saveForm()}/>}
       {['docx','pdf','zip'].map(format => <Button key={format} variant="outlined" startIcon={format === 'docx' ? <FileDownloadOutlined/> : undefined} disabled={!printReady || saving || exporting} onClick={() => void exportDocument(format)}>{format === 'docx' ? 'Word' : format === 'pdf' ? 'PDF' : 'Комплект ZIP'}</Button>)}
       {document && canEdit && <Tooltip title={isDirty ? 'Сначала сохраните изменения' : ''}><span><Button variant="outlined" startIcon={<ContentCopyOutlined/>} disabled={copyDisabled} onClick={() => void copyDocument()}>{copying ? 'Копируем…' : 'Создать копию'}</Button></span></Tooltip>}
       {document && !readOnly && <Button variant="outlined" disabled={saving || changing || exporting || copying} onClick={() => setApplyFieldsOpen(true)}>Обновить поля в других макетах</Button>}

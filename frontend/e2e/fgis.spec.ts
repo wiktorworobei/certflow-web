@@ -1,4 +1,4 @@
-import { test, expect, chromium, type Page } from '@playwright/test';
+import { test, expect, chromium, type Page, type Request } from '@playwright/test';
 import { cp, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -28,7 +28,8 @@ async function appFixture(page: Page, document = documentFixture(), role = 'Admi
   const firm = { id, name: 'Тестовая компания', inn: '', role };
   const auth = { accessToken: 'fixture-only-token', expiresAt: '2099-01-01T00:00:00Z', user: { id, userName: 'Tester', displayName: 'Тест', email: '', firms: [firm] } };
   let gets = 0; const writes: string[] = [];
-  await page.route('**/api/**', async route => {
+  const appOrigin = new URL(test.info().project.use.baseURL!).origin;
+  await page.route(url => url.origin === appOrigin && url.pathname.startsWith('/api/'), async route => {
     const request = route.request(); const url = new URL(request.url()); const p = url.pathname.replace(/\/$/, '');
     if (request.method() !== 'GET') writes.push(p);
     if (p === '/api/auth/refresh') return route.fulfill({ json: auth });
@@ -52,10 +53,157 @@ async function appFixture(page: Page, document = documentFixture(), role = 'Admi
     if (p.includes('/document-fonts/')) return route.fulfill({ status: 204 });
     return route.fulfill({ json: [] });
   });
-  await page.goto(`/#/declarations/${id}`);
+  await page.goto(`${appOrigin}/#/declarations/${id}`);
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(document.title, { timeout: 30_000 });
   return { gets: () => gets, writes, document };
 }
+
+async function extensionTransfer(page: Page) {
+  await page.getByRole('tab', { name: /^Публикация/ }).click();
+  return page.getByRole('button', { name: 'Перенести в ФГИС', exact: true });
+}
+
+async function openExtensionTransfer(page: Page) {
+  const button = await extensionTransfer(page);
+  await button.click();
+}
+
+const draftToken = 'fixture-draft-token';
+const draftRoot = `/api/firms/${id}/fgis/declarations`;
+const draftBinding = `/api/firms/${id}/declarations/${id}/fgis/draft`;
+const draftId = 34568;
+
+async function draftFixture(page: Page, options: { role?: 'Viewer'; conflict?: boolean } = {}) {
+  const appOrigin = new URL(test.info().project.use.baseURL!).origin;
+  const posts: Request[] = [];
+  const links: Request[] = [];
+  const lists: Request[] = [];
+  const document = documentFixture();
+  document.applicant.address = 'Тестовый город, ул. Примерная, д. 1';
+  document.applicant.email = 'applicant@example.invalid';
+  document.regulations = ['ТР ТС 010/2011 О безопасности машин и оборудования'];
+  await page.route(url => url.origin !== appOrigin, route => route.abort());
+  const fixture = await appFixture(page, document, options.role);
+  await page.route(url => url.origin === appOrigin && url.pathname.startsWith('/api/'), async route => {
+    const request = route.request();
+    const url = new URL(request.url());
+    if (url.pathname.startsWith(draftRoot + '/')) {
+      expect(request.method()).toBe('POST');
+      expect(request.headers().authorization).toBe('Bearer fixture-only-token');
+      expect(request.headers()['x-fgis-token']).toBe(draftToken);
+      expect(request.headers()['content-type']).toMatch(/^application\/json\b/i);
+      expect(url.search).toBe('');
+      expect(request.postData() ?? '').not.toContain(draftToken);
+      if (url.pathname === draftRoot + '/draft') {
+        posts.push(request);
+        return route.fulfill({ json: { id: draftId } });
+      }
+      expect(url.pathname).toBe(draftRoot + '/get');
+      expect(request.postDataJSON()).toMatchObject({ page: 0, size: 10 });
+      lists.push(request);
+      return route.fulfill({ json: { items: [{ id: draftId, idStatus: 20, productFullName: document.product.name }], total: 1, size: 1 } });
+    }
+    expect(request.headers()['x-fgis-token']).toBeUndefined();
+    expect(JSON.stringify(request.headers())).not.toContain(draftToken);
+    expect(request.url()).not.toContain(draftToken);
+    expect(request.postData() ?? '').not.toContain(draftToken);
+    if (new URL(request.url()).pathname === draftBinding) {
+      expect(request.method()).toBe('PUT');
+      expect(request.headers().authorization).toBe('Bearer fixture-only-token');
+      expect(request.postDataJSON()).toEqual({ revision: document.revision, documentId: String(draftId), assignedNumber: '' });
+      links.push(request);
+      if (options.conflict && links.length === 1)
+        return route.fulfill({ status: 409, json: { detail: 'Декларация изменилась.' } });
+    }
+    return route.fallback();
+  });
+  const open = page.getByRole('button', { name: 'Отправить черновик во ФГИС', exact: true });
+  const dialog = page.getByRole('dialog', { name: 'Отправка черновика во ФГИС' });
+  const send = dialog.getByRole('button', { name: 'Отправить черновик', exact: true });
+  const verify = dialog.getByRole('link', { name: 'Проверить во ФГИС', exact: true });
+  async function prepare() {
+    await open.click();
+    const input = dialog.getByLabel('Bearer-токен');
+    await expect(input).toHaveAttribute('type', 'password');
+    await expect(send).toBeDisabled();
+    await input.fill(draftToken);
+    await expect(send).toBeEnabled();
+    expect(posts).toHaveLength(0);
+  }
+  return { ...fixture, open, dialog, send, verify, prepare, posts, links, lists };
+}
+
+test('отправка черновика из декларации сохраняет только привязку и открывает реестр ФГИС с полученным ID', async ({ page }) => {
+  const { document, prepare, send, verify, posts, links, lists } = await draftFixture(page);
+  await prepare();
+  await send.click();
+  await expect(verify).toBeVisible();
+  expect(posts).toHaveLength(1);
+  expect(links).toHaveLength(1);
+  expect(posts[0].postDataJSON()).toMatchObject({
+    idDeclaration: null, number: null, declRegDate: null,
+    idDeclScheme: null, idObjectDeclType: null, idTechnicalReglaments: [], idGroups: [],
+    applicant: {
+      fullName: document.applicant.name, inn: document.applicant.inn,
+      addresses: [{ fullAddress: document.applicant.address, idCodeOksm: 643 }],
+      contacts: [expect.objectContaining({ idContactType: 4, value: document.applicant.email })],
+    },
+    manufacturer: { fullName: document.manufacturer.name, inn: document.manufacturer.inn },
+    product: { fullName: document.product.name },
+  });
+  for (const value of [id, document.reference, document.title, 'fixture-only-token'])
+    expect(posts[0].postData()).not.toContain(value);
+  expect(document.workspace?.fgisDraft?.documentId).toBe(String(draftId));
+  expect(document.registrationNumber).toBe('');
+  expect(document.status).toBe('Draft');
+  await expect(send).toHaveCount(0);
+  await expect(verify).toHaveAttribute('href', `#/certification/fgis?draftId=${draftId}`);
+  await verify.click();
+  await expect(page).toHaveURL(new RegExp(`/#/certification/fgis\\?draftId=${draftId}$`));
+  await expect(page.getByRole('tab', { name: 'Декларации', exact: true })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByLabel('ID декларации').filter({ visible: true })).toHaveValue(String(draftId));
+  await expect(page.getByRole('table', { name: 'Декларации ФГИС' })).toContainText(document.product.name);
+  expect(lists.length).toBeGreaterThan(0);
+  expect(posts).toHaveLength(1);
+  expect(links).toHaveLength(1);
+  expect(await page.evaluate(() => JSON.stringify([localStorage, sessionStorage]))).not.toContain(draftToken);
+});
+
+test('при конфликте привязки черновика повторяется только локальный PUT', async ({ page }) => {
+  const { document, dialog, prepare, send, verify, posts, links } = await draftFixture(page, { conflict: true });
+  await prepare();
+  await send.click();
+  const retry = dialog.getByRole('button', { name: 'Повторить привязку' });
+  await expect(retry).toBeVisible();
+  await expect(dialog).toContainText(String(draftId));
+  await expect(send).toHaveCount(0);
+  expect(document.workspace?.fgisDraft).toBeUndefined();
+  expect(posts).toHaveLength(1);
+  expect(links).toHaveLength(1);
+  await retry.click();
+  await expect(retry).toBeHidden();
+  await expect(verify).toBeVisible();
+  await expect.poll(() => document.workspace?.fgisDraft?.documentId).toBe(String(draftId));
+  expect(links).toHaveLength(2);
+  expect(posts).toHaveLength(1);
+});
+
+test('Viewer не может отправить черновик из локальной декларации', async ({ page }) => {
+  const { open, posts, links } = await draftFixture(page, { role: 'Viewer' });
+  await expect(open).toHaveCount(0);
+  expect(posts).toHaveLength(0);
+  expect(links).toHaveLength(0);
+});
+
+test('изменившаяся ревизия декларации блокирует отправку черновика до внешнего POST', async ({ page }) => {
+  const { document, dialog, prepare, send, posts, links } = await draftFixture(page);
+  await prepare();
+  document.revision += 1;
+  await send.click();
+  await expect(dialog).toContainText('Декларация изменилась.');
+  expect(posts).toHaveLength(0);
+  expect(links).toHaveLength(0);
+});
 
 test('payload carries structured data without credentials or registration and keeps repeatable reports separate', () => {
   const document = documentFixture(); document.registrationNumber = 'PRIVATE-REGISTRATION'; document.registryUrl = 'https://example.invalid/private';
@@ -170,7 +318,7 @@ test('protocol rejects stale declarations, duplicate and unauthorized fields', a
 
 test('button explains installation, downloads a ZIP and blocks unsaved or protected documents', async ({ page }) => {
   await appFixture(page);
-  await page.getByRole('button', { name: 'Перенести в ФГИС', exact: true }).first().click();
+  await openExtensionTransfer(page);
   const dialog = page.getByRole('dialog'); await expect(dialog.getByRole('alert').filter({ hasText: 'Расширение не подключено' })).toBeVisible();
   await expect(dialog).toContainText('Яндекс Браузере'); await expect(dialog.getByRole('button', { name: 'Заполнить открытый раздел' })).toBeDisabled();
   const archive = await page.request.get('/fgis-extension.zip'); expect(archive.ok()).toBe(true); expect((await archive.body()).subarray(0, 4).toString('hex')).toBe('504b0304');
@@ -179,8 +327,9 @@ test('button explains installation, downloads a ZIP and blocks unsaved or protec
   expect(await dialog.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
   await page.screenshot({ path: path.resolve('../artifacts/fgis-qa/install-mobile.png') });
   await dialog.getByRole('button', { name: 'Закрыть', exact: true }).click();
+  await page.getByRole('tab', { name: /^Данные дела/ }).click();
   await page.getByRole('textbox', { name: 'Название декларации', exact: true }).fill('Несохранённое изменение');
-  await expect(page.getByRole('button', { name: 'Перенести в ФГИС', exact: true }).first()).toBeDisabled();
+  await expect(await extensionTransfer(page)).toBeDisabled();
 });
 
 test('requires an explicit tab selection and refuses a stale declaration before sending its data', async ({ page }) => {
@@ -194,7 +343,7 @@ test('requires an explicit tab selection and refuses a stale declaration before 
       window.postMessage({ channel: 'znaq-fgis-response', requestId: data.requestId, response: { version: 1, tabs: [{ id: 10, title: 'Кабинет 1' }, { id: 11, title: 'Кабинет 2' }] } }, location.origin);
     });
   });
-  await page.getByRole('button', { name: 'Перенести в ФГИС', exact: true }).first().click();
+  await openExtensionTransfer(page);
   const dialog = page.getByRole('dialog'); const button = dialog.getByRole('button', { name: 'Заполнить открытый раздел' });
   await expect(button).toBeDisabled(); await dialog.getByRole('combobox', { name: 'Вкладка кабинета ФГИС' }).click();
   await page.getByRole('option', { name: 'Кабинет 2 · вкладка 11' }).click(); await expect(button).toBeEnabled();
@@ -206,7 +355,7 @@ for (const fixture of [{ role: 'Viewer', status: 'Draft' }, { role: 'Admin', sta
   test(`transfer is unavailable for ${fixture.role}/${fixture.status}`, async ({ page }) => {
     const document = documentFixture(); document.status = fixture.status as Declaration['status'];
     await appFixture(page, document, fixture.role);
-    await expect(page.getByRole('button', { name: 'Перенести в ФГИС', exact: true }).first()).toBeDisabled();
+    await expect(await extensionTransfer(page)).toBeDisabled();
   });
 }
 
@@ -230,7 +379,7 @@ test('only a published SRD card for the matching applicant can prefill registrat
     });
   }, { registrationNumber, applicantInn: document.applicant.inn });
 
-  await page.getByRole('button', { name: 'Перенести в ФГИС', exact: true }).first().click();
+  await openExtensionTransfer(page);
   const dialog = page.getByRole('dialog', { name: /^Перенести в ФГИС/ });
   const inspect = dialog.getByRole('button', { name: 'Проверить карточку ФГИС' });
   const recordRegistration = dialog.getByRole('button', { name: 'Учесть регистрацию', exact: true });
@@ -267,7 +416,11 @@ test('publication shows the payments portal and the applicant identity', async (
 test('a saved SRD draft ID rejects another declaration from the same applicant', async ({ page }) => {
   const document = documentFixture();
   document.status = 'Ready';
-  document.workspace = { sections: {}, files: [], fgisDraft: { applicationId: '', documentId: '12345678', assignedNumber: '' } };
+  document.workspace = { sections: {}, files: [], fgisDraft: {
+    documentId: '12345678', assignedNumber: '', recordedBy: 'Tester', recordedAtUtc: '2026-11-20T00:00:00Z',
+    cabinetUrl: 'https://srd.fsa.gov.ru/srd/view/12345678/srd/common',
+    registryUrl: 'https://pub.fsa.gov.ru/rds/declaration/view/12345678/common',
+  } };
   await appFixture(page, document);
   await page.evaluate(applicantInn => {
     window.addEventListener('message', event => {
@@ -278,7 +431,7 @@ test('a saved SRD draft ID rejects another declaration from the same applicant',
       window.postMessage({ channel: 'znaq-fgis-response', requestId: data.requestId, response: { version: 1, ...response } }, location.origin);
     });
   }, document.applicant.inn);
-  await page.getByRole('button', { name: 'Перенести в ФГИС', exact: true }).first().click();
+  await openExtensionTransfer(page);
   const dialog = page.getByRole('dialog', { name: /^Перенести в ФГИС/ });
   await dialog.getByRole('button', { name: 'Проверить карточку ФГИС' }).click();
   await expect(dialog).toContainText('Открыта другая карточка ФГИС.');
@@ -328,7 +481,7 @@ test('real extension connects the app to an existing tab, fills a draft and reje
       const tabs = await chrome.tabs.query({ url: 'http://127.0.0.1/*' });
       await chrome.scripting.executeScript({ target: { tabId: tabs[0].id }, files: ['bridge.js'] });
     });
-    await source.getByRole('button', { name: 'Перенести в ФГИС', exact: true }).first().click();
+    await openExtensionTransfer(source);
     const dialog = source.getByRole('dialog'); const fillButton = dialog.getByRole('button', { name: 'Заполнить открытый раздел', exact: true });
     await expect(fillButton).toBeEnabled(); await fillButton.click();
     await expect(dialog).toContainText('Заполнено: 1.'); await expect(target.locator('#product')).toHaveValue('Тестовая продукция');
@@ -367,7 +520,7 @@ test('real extension connects the app to an existing tab, fills a draft and reje
     await expect(payment.locator('body')).toHaveAttribute('data-quantity-changed', 'yes');
     await expect(payment.locator('body')).not.toHaveAttribute('data-submitted', 'yes');
 
-    await source.getByRole('button', { name: 'Перенести в ФГИС', exact: true }).first().click();
+    await openExtensionTransfer(source);
     // A same-host sibling on another port must not inherit the paired origin's access.
     await context.route('http://127.0.0.1:5177/**', route => route.fulfill({ body: '<!doctype html><title>Unpaired source</title>' }));
     const unpaired = await context.newPage(); await unpaired.goto('http://127.0.0.1:5177/');
@@ -391,4 +544,41 @@ test('real extension connects the app to an existing tab, fills a draft and reje
     await dialog.getByRole('button', { name: 'Обновить список вкладок', exact: true }).click();
     await expect(dialog).toContainText('Подключите эту вкладку ЗNAK через значок расширения.');
   } finally { await context.close(); }
+});
+test('несохранённые правки и коды справочников попадают в один запрос черновика', async ({ page }) => {
+  const { document, dialog, prepare, send, verify, posts, links } = await draftFixture(page);
+  const localPath = `/api/firms/${id}/declarations/${id}`;
+  let saves = 0;
+  await page.route(url => url.pathname === localPath, async route => {
+    const request = route.request();
+    if (request.method() !== 'PUT') return route.fallback();
+    expect(request.postData() ?? '').not.toContain(draftToken);
+    expect(request.headers().authorization).toBe('Bearer fixture-only-token');
+    saves++;
+    Object.assign(document, request.postDataJSON(), { revision: document.revision + 1 });
+    return route.fulfill({ json: document });
+  });
+  await page.getByRole('textbox', { name: 'Название декларации', exact: true }).fill('Изменённая декларация');
+  await prepare();
+  expect(saves).toBe(1);
+  await expect(dialog).toContainText('Изменённая декларация');
+  await dialog.getByText(/Коды справочников ФГИС/).click();
+  const scheme = dialog.getByLabel('Схема декларирования · ID');
+  await scheme.fill('2д');
+  await expect(send).toBeDisabled();
+  await scheme.fill('11');
+  await dialog.getByLabel('Технические регламенты · ID').fill('34, 35');
+  await dialog.getByText('Тело запроса POST /draft').click();
+  await expect(dialog.locator('pre')).toContainText('"idDeclScheme": 11');
+  await expect(dialog.locator('pre')).not.toContainText(draftToken);
+  await page.setViewportSize({width:390,height:844});
+  expect(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await send.click();
+  await expect(verify).toBeVisible();
+  expect(posts).toHaveLength(1);
+  expect(posts[0].postDataJSON()).toMatchObject({ idDeclaration: null, idDeclScheme: 11, idTechnicalReglaments: [34, 35] });
+  expect(links).toHaveLength(1);
+  await dialog.getByRole('button', {name: 'Закрыть'}).click();
+  await expect(page.getByRole('button', { name:'Отправить черновик во ФГИС' })).toHaveCount(0);
+  await expect(page.getByRole('link', {name:'Проверить во ФГИС'})).toBeVisible();
 });

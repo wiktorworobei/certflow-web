@@ -14,11 +14,11 @@ import {
   Typography,
   useMediaQuery,
 } from '@mui/material';
-import { EditOutlined } from '@mui/icons-material';
+import { EditOutlined, OpenInNewRounded } from '@mui/icons-material';
 import { useWorkspace } from '../common';
 import { date } from '../types';
-import { ProjectDeclaration } from './ProjectDeclaration';
-import { failureMessage, pretty, sendRequest, validId } from './declarations';
+import { fgisCabinetCardUrl } from '../fgisTransfer';
+import { failureMessage, pretty, sendRequest } from './declarations';
 import {
   type Card,
   type Values,
@@ -32,11 +32,11 @@ import {
 } from './registryData';
 
 interface Props {
-  card: Card | null;
+  card: Card;
   row?: Card;
   token: string;
   onClose: () => void;
-  onSaved: (createdId?: string) => void;
+  onSaved: () => void;
 }
 
 const [main, applicant, manufacturer, product, tests, declaration] = groups;
@@ -83,14 +83,14 @@ function RelatedFields({
   section,
   editing,
 }: {
-  card: Card | null;
+  card: Card;
   section: Section;
   editing: boolean;
 }) {
   const entry = related.get(section);
   if (!entry) return null;
   const [title, key] = entry;
-  const data = card?.[key];
+  const data = card[key];
   if (!hasData(data) && section.fields.length) return null;
   return (
     <>
@@ -103,16 +103,11 @@ function RelatedFields({
           <pre>{pretty(data)}</pre>
         </details>
       ) : (
-        <Typography color="text.secondary">
-          {card
-            ? 'В карточке нет данных для этого раздела.'
-            : 'В новом черновике этот раздел пока пуст.'}
-        </Typography>
+        <Typography color="text.secondary">В карточке нет данных для этого раздела.</Typography>
       )}
       {editing && (
         <Typography variant="body2" color="text.secondary">
-          {card && 'Существующие записи сохранятся без изменений. '}Добавить записи можно в кабинете
-          ФГИС.
+          Существующие записи сохранятся без изменений. Добавить записи можно в кабинете ФГИС.
         </Typography>
       )}
     </>
@@ -198,11 +193,11 @@ function CardSummary({
 }
 
 export function FgisCard({ card, row, token, onClose, onSaved }: Props) {
-  const { canEdit } = useWorkspace();
+  const { firmId, canEdit } = useWorkspace();
   const mobile = useMediaQuery('(max-width: 620px)');
   const initial = useMemo(() => initialValues(card), [card]);
   const [values, setValues] = useState(initial);
-  const [editing, setEditing] = useState(!card);
+  const [editing, setEditing] = useState(false);
   const [step, setStep] = useState(0);
   const sections = editing ? editSteps : viewTabs;
   const group = sections[step];
@@ -217,8 +212,9 @@ export function FgisCard({ card, row, token, onClose, onSaved }: Props) {
     content.current?.scrollTo(0, 0);
   }, [editing, step]);
 
-  const id = card ? String(card.idDeclaration) : '';
-  const editable = canEdit && card?.block !== true;
+  const id = String(card.idDeclaration);
+  const cabinetUrl = fgisCabinetCardUrl(id);
+  const editable = canEdit && card.block !== true;
   const changed = fields.filter(
     (field) => values[field.name].trim() !== initial[field.name].trim(),
   );
@@ -241,8 +237,8 @@ export function FgisCard({ card, row, token, onClose, onSaved }: Props) {
     const { signal } = request;
     pending.current = request;
     try {
-      if (card?.lastUpdate) {
-        const { data } = await sendRequest(token, 'read', id, '', signal);
+      if (card.lastUpdate) {
+        const { data } = await sendRequest(firmId, token, 'read', id, '', signal);
         if (signal.aborted) return;
         if (
           !isRecord(data) ||
@@ -257,10 +253,9 @@ export function FgisCard({ card, row, token, onClose, onSaved }: Props) {
         }
       }
       const body = JSON.stringify(formBody(card, values));
-      const { data } = await sendRequest(token, card ? 'edit' : 'draft', id, body, signal);
+      await sendRequest(firmId, token, 'edit', id, body, signal);
       if (signal.aborted) return;
-      const createdId = isRecord(data) ? String(data.id) : '';
-      onSaved(!card && validId(createdId) ? createdId : undefined);
+      onSaved();
     } catch (reason) {
       if (!signal.aborted) setError(failureMessage(reason));
     } finally {
@@ -281,9 +276,9 @@ export function FgisCard({ card, row, token, onClose, onSaved }: Props) {
         aria-labelledby="fgis-card-title"
       >
         <DialogTitle id="fgis-card-title">
-          {card ? `${editing ? 'Редактирование' : 'Декларация'} · ID ${id}` : 'Новый черновик'}
+          {editing ? 'Редактирование' : 'Декларация'} · ID {id}
         </DialogTitle>
-        {card && !editing && (
+        {!editing && (
           <div className="fgis-card-meta">
             <strong>
               {String(card.number || row?.number || 'Без регистрационного номера')}
@@ -356,14 +351,13 @@ export function FgisCard({ card, row, token, onClose, onSaved }: Props) {
           id="fgis-active-section"
           aria-labelledby={'fgis-tab-' + step}
         >
-          {card?.block === true && (
+          {card.block === true && (
             <Alert severity="info">
               Карточка заблокирована во ФГИС и доступна только для просмотра.
             </Alert>
           )}
           {editing ? (
             <>
-              {!card && <ProjectDeclaration values={values} onApply={setValues} disabled={busy} />}
               <div className="fgis-card-tools">
                 <FormControlLabel
                   control={<Switch checked={mapping} onChange={(_, on) => setMapping(on)} />}
@@ -419,12 +413,24 @@ export function FgisCard({ card, row, token, onClose, onSaved }: Props) {
               </section>
             </>
           ) : (
-            card && <CardSummary card={card} row={row} values={initial} section={group} />
+            <CardSummary card={card} row={row} values={initial} section={group} />
           )}
           <RelatedFields key={group.title} card={card} section={group} editing={editing} />
         </DialogContent>
         {error && <Alert severity="error">{error}</Alert>}
         <DialogActions>
+          {!editing && cabinetUrl && (
+            <Button
+              href={cabinetUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              endIcon={<OpenInNewRounded />}
+              variant="outlined"
+              sx={{ mr: 'auto' }}
+            >
+              Открыть в ФГИС для подписи
+            </Button>
+          )}
           {editing && step > 0 && (
             <Button onClick={() => setStep(step - 1)} disabled={busy}>
               Назад
@@ -440,7 +446,7 @@ export function FgisCard({ card, row, token, onClose, onSaved }: Props) {
           </Button>
           {editing ? (
             <Button variant="contained" disabled={disabled} onClick={() => setConfirm('write')}>
-              {busy ? 'Отправляем…' : card ? 'Сохранить изменения' : 'Создать черновик'}
+              {busy ? 'Отправляем…' : 'Сохранить изменения'}
             </Button>
           ) : (
             editable && (
@@ -460,11 +466,7 @@ export function FgisCard({ card, row, token, onClose, onSaved }: Props) {
       </Dialog>
       <Dialog open={!!confirm} onClose={() => setConfirm(null)} maxWidth="xs" fullWidth>
         <DialogTitle>
-          {confirm === 'discard'
-            ? 'Закрыть без сохранения?'
-            : card
-              ? `Изменить декларацию с ID ${id}?`
-              : 'Создать черновик во ФГИС?'}
+          {confirm === 'discard' ? 'Закрыть без сохранения?' : `Изменить декларацию с ID ${id}?`}
         </DialogTitle>
         <DialogContent>
           {confirm === 'discard' ? (
@@ -483,7 +485,7 @@ export function FgisCard({ card, row, token, onClose, onSaved }: Props) {
                 ))}
               </dl>
               <details className="fgis-source">
-                <summary>Тело запроса POST /{id || 'draft'}</summary>
+                <summary>Тело запроса POST /{id}</summary>
                 {confirm === 'write' && <pre>{pretty(formBody(card, values))}</pre>}
               </details>
             </>

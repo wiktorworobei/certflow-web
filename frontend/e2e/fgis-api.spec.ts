@@ -1,9 +1,7 @@
 import { expect, test, type Page, type Request, type Route } from '@playwright/test';
-import { emptyDeclaration, type Declaration, type DeclarationRow } from '../src/types';
 
 const firmId = '11111111-1111-4111-8111-111111111111';
-const origin = 'https://srd.fsa.gov.ru';
-const root = '/api/v1/srd/common/declarations';
+const root = `/api/firms/${firmId}/fgis/declarations`;
 const appToken = 'fixture-app-token';
 const declarationId = 34567;
 const draftId = 34568;
@@ -42,11 +40,13 @@ function checkAppRequest(request: Request) {
 
 const isList = (request: Request) => new URL(request.url()).pathname === root + '/get';
 const isCardRead = (request: Request) => request.method() === 'GET' && !isList(request);
+const isWrite = (request: Request) => request.method() === 'POST' && !isList(request);
 
 async function openFgis(
   page: Page,
   role: 'Admin' | 'Viewer' = 'Admin',
   onList?: (route: Route) => Promise<void>,
+  linkedDraftId?: number,
 ) {
   const appOrigin = new URL(test.info().project.use.baseURL!).origin;
   const requests: Request[] = [];
@@ -64,7 +64,8 @@ async function openFgis(
     async (route) => {
       const request = route.request();
       const url = new URL(request.url());
-      if (url.origin === appOrigin) {
+      if (url.origin !== appOrigin) return route.abort();
+      if (!url.pathname.startsWith(root + '/')) {
         checkAppRequest(request);
         if (url.pathname === '/api/auth/refresh') {
           return route.fulfill({
@@ -82,22 +83,11 @@ async function openFgis(
         }
         return route.fulfill({ json: [] });
       }
-      if (url.origin !== origin || !url.pathname.startsWith(root + '/')) return route.abort();
-      if (request.method() === 'OPTIONS') {
-        return route.fulfill({
-          status: 204,
-          headers: {
-            'Access-Control-Allow-Origin': appOrigin,
-            'Access-Control-Allow-Methods': 'GET, POST',
-            'Access-Control-Allow-Headers': 'Authorization, Content-Type',
-          },
-        });
-      }
       const suffix = url.pathname.slice(root.length + 1);
       expect(suffix).toMatch(/^(get|draft|[1-9]\d*)$/);
       checkRequest(
         request,
-        suffix === 'get' ? 'GET' : suffix === 'draft' ? 'POST' : request.method(),
+        suffix === 'get' || suffix === 'draft' ? 'POST' : request.method(),
         suffix,
       );
       requests.push(request);
@@ -106,14 +96,12 @@ async function openFgis(
         return route.fulfill({ json: { items, size: items.length, total: items.length } });
       }
       if (url.pathname === root + '/draft') {
-        const data = request.postDataJSON();
-        items.unshift({
-          id: draftId,
-          applicantName: data.applicant.fullName,
-          productFullName: data.product.fullName,
-          idStatus: 20,
-        });
         return route.fulfill({ json: { id: draftId } });
+      }
+      if (url.pathname === `${root}/${draftId}` && request.method() === 'GET') {
+        return route.fulfill({
+          json: { ...declaration, idDeclaration: draftId, number: null, tempNumber: 'TEMP-34568' },
+        });
       }
       if (url.pathname === `${root}/${otherId}` && request.method() === 'GET') {
         return route.fulfill({
@@ -131,15 +119,14 @@ async function openFgis(
       return route.fulfill({ status: 404 });
     },
   );
-  await page.goto('/#/certification/fgis');
+  const query = linkedDraftId === undefined ? '' : `?draftId=${linkedDraftId}`;
+  await page.goto('/#/certification/fgis' + query);
   await expect(
     page.getByRole('link', { name: 'ФГИС. Росаккредитация', exact: true }),
   ).toHaveAttribute('aria-current', 'page', { timeout: 30_000 });
-  await expect(page.getByRole('tab', { name: 'Вход', exact: true })).toHaveAttribute(
-    'aria-selected',
-    'true',
-    { timeout: 30_000 },
-  );
+  const login = page.getByRole('tab', { name: 'Вход', exact: true });
+  if (linkedDraftId !== undefined) await login.click();
+  await expect(login).toHaveAttribute('aria-selected', 'true', { timeout: 30_000 });
   return requests;
 }
 
@@ -152,18 +139,17 @@ async function enterToken(page: Page) {
 
 function checkRequest(request: Request, method: string, path: string) {
   const url = new URL(request.url());
-  expect(url.origin).toBe(origin);
+  expect(url.origin).toBe(new URL(test.info().project.use.baseURL!).origin);
   expect(url.pathname).toBe(`${root}/${path}`);
   expect(['GET', 'POST']).toContain(method);
   expect(request.method()).toBe(method);
-  expect(request.headers()['x-fgis-token']).toBeUndefined();
-  expect(request.headers().authorization).toBe(`Bearer ${token}`);
-  expect(JSON.stringify(request.headers())).not.toContain(appToken);
+  expect(request.headers()['x-fgis-token']).toBe(token);
+  expect(request.headers().authorization).toBe(`Bearer ${appToken}`);
   expect(request.url()).not.toContain(appToken);
   expect(request.postData() ?? '').not.toContain(appToken);
   expect(request.url()).not.toContain(token);
   expect(request.postData() ?? '').not.toContain(token);
-  if (path !== 'get') expect(url.search).toBe('');
+  expect(url.search).toBe('');
   if (method === 'GET') expect(request.postData()).toBeNull();
   else {
     expect(request.headers()['content-type']).toMatch(/^application\/json\b/i);
@@ -204,7 +190,7 @@ test('список и карточка ФГИС используют разны�
   await enterToken(page);
   const run = page.getByRole('button', { name: 'Выполнить запрос' });
   await page.getByRole('button', { name: /Список деклараций/ }).click();
-  const parameters = page.getByLabel('Параметры запроса');
+  const parameters = page.getByLabel('Тело запроса');
   const defaults = JSON.parse(await parameters.inputValue());
   expect(defaults).toMatchObject({
     page: 0,
@@ -223,15 +209,13 @@ test('список и карточка ФГИС используют разны�
   await run.click();
   await expect(page.getByText(/HTTP 200/).first()).toBeVisible();
   expect(requests).toHaveLength(1);
-  checkRequest(requests[0], 'GET', 'get');
-  const query = new URL(requests[0].url()).searchParams;
-  expect(query.size).toBe(5);
-  expect(Object.fromEntries(query)).toEqual({
-    size: '25',
-    page: '2',
-    count: '7',
-    filter: JSON.stringify(filter),
-    columnsSort: JSON.stringify(columnsSort),
+  checkRequest(requests[0], 'POST', 'get');
+  expect(requests[0].postDataJSON()).toEqual({
+    size: 25,
+    page: 2,
+    count: 7,
+    filter,
+    columnsSort,
   });
   await page.getByRole('button', { name: /Декларация по ID/ }).click();
   await page.getByLabel('ID декларации').fill(String(declarationId));
@@ -257,7 +241,7 @@ test('вход по токену принимает заголовок цели�
   await input.fill('Authorization: Bearer ' + token);
   await input.press('Enter');
   await expect(page.getByRole('table', { name: 'Декларации ФГИС' })).toBeVisible();
-  checkRequest(requests[0], 'GET', 'get');
+  checkRequest(requests[0], 'POST', 'get');
   await page.getByRole('button', { name: 'Очистить токен' }).click();
   await expect(page.getByRole('table')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Указать токен' })).toBeVisible();
@@ -305,7 +289,7 @@ test('неверные параметры и отмена подтвержден
   const requests = await openFgis(page);
   await enterToken(page);
   const run = page.getByRole('button', { name: 'Выполнить запрос' });
-  const parameters = page.getByLabel('Параметры запроса');
+  const parameters = page.getByLabel('Тело запроса');
   await parameters.fill('{');
   await expect(run).toBeDisabled();
   await parameters.fill('{"page":-1,"size":10}');
@@ -326,38 +310,42 @@ test('неверные параметры и отмена подтвержден
 
 test('ошибка токена ФГИС оставляет открытым раздел сертификации', async ({ page }) => {
   const requests = await openFgis(page, 'Admin', (route) =>
-    route.fulfill({ status: 401, json: { title: 'ФГИС отклонила токен.' } }),
+    route.fulfill({ status: 502, json: { upstreamStatus: 401, title: 'ФГИС отклонила токен.' } }),
   );
   await page.getByLabel('Bearer-токен').fill('Bearer ' + token);
   await page.getByRole('button', { name: 'Перейти к методам' }).click();
   await page.getByRole('button', { name: 'Выполнить запрос' }).click();
   await expect(page.getByRole('alert')).toContainText('HTTP 401');
   expect(requests).toHaveLength(1);
-  checkRequest(requests[0], 'GET', 'get');
+  checkRequest(requests[0], 'POST', 'get');
   await page.getByRole('button', { name: 'Сменить токен' }).click();
   await expect(page.getByLabel('Bearer-токен')).toBeVisible();
 });
 
-test('при сетевой ошибке ФГИС запрос не повторяется через сервер приложения', async ({ page }) => {
+test('при сетевой ошибке приложение не дублирует запрос и не обращается к ФГИС напрямую', async ({
+  page,
+}) => {
   const requests = await openFgis(page, 'Admin', (route) => route.abort('failed'));
   await enterToken(page);
-  const localApi: string[] = [];
+  const external: string[] = [];
   const appOrigin = new URL(page.url()).origin;
   page.on('request', (request) => {
     const url = new URL(request.url());
-    if (url.origin === appOrigin && url.pathname.startsWith('/api/')) localApi.push(url.pathname);
+    if (url.origin !== appOrigin) external.push(url.origin);
   });
   await page.getByRole('button', { name: 'Выполнить запрос' }).click();
-  const alert = page.getByRole('alert');
-  await expect(alert).toContainText('Не удалось получить ответ от ФГИС');
-  await expect(alert).toContainText('CORS');
+  await expect(page.getByRole('alert')).toBeVisible();
   expect(requests).toHaveLength(1);
-  checkRequest(requests[0], 'GET', 'get');
-  expect(localApi).toEqual([]);
+  checkRequest(requests[0], 'POST', 'get');
+  expect(external).toEqual([]);
 });
 
-async function openDeclarations(page: Page, role: 'Admin' | 'Viewer' = 'Admin') {
-  const requests = await openFgis(page, role);
+async function openDeclarations(
+  page: Page,
+  role: 'Admin' | 'Viewer' = 'Admin',
+  linkedDraftId?: number,
+) {
+  const requests = await openFgis(page, role, undefined, linkedDraftId);
   await page.getByLabel('Bearer-токен').fill(token);
   await page.getByRole('button', { name: 'Открыть декларации' }).click();
   await expect(page.getByRole('tab', { name: 'Декларации', exact: true })).toHaveAttribute(
@@ -367,10 +355,11 @@ async function openDeclarations(page: Page, role: 'Admin' | 'Viewer' = 'Admin') 
   const table = page.getByRole('table', { name: 'Декларации ФГИС' });
   const openRow = table.getByRole('button', { name: `Открыть декларацию ${declarationId}` });
   await expect(openRow).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Новый черновик' })).toHaveCount(0);
   await expect(table).toContainText(declaration.applicant.fullName);
   await expect(table).toContainText(declaration.product.fullName);
-  checkRequest(requests[0], 'GET', 'get');
-  expect(new URL(requests[0].url()).searchParams.get('page')).toBe('0');
+  checkRequest(requests[0], 'POST', 'get');
+  expect(requests[0].postDataJSON()).toMatchObject({ page: 0, size: 10, count: 5 });
   return { requests, table, openRow };
 }
 
@@ -403,9 +392,7 @@ test('реестр ФГИС различает номера и даты, ище�
     ...Array.from({ length: 9 }, (_, i) => ({ id: 70000 + i, number: `TEST-${i}` })),
   ];
   await openFgis(page, 'Admin', (route) => {
-    const params = new URL(route.request().url()).searchParams;
-    const current = Number(params.get('page'));
-    const size = Number(params.get('size'));
+    const { page: current, size } = route.request().postDataJSON();
     pages.push(current);
     const items = entries.slice(current * size, (current + 1) * size);
     return route.fulfill({ json: { items, size, total: entries.length } });
@@ -669,150 +656,29 @@ test('правка из списка сохраняет вложенные да�
   await expect(confirm).toBeHidden();
 });
 
-test('форма черновика отправляет введённые данные после подтверждения и обновляет список', async ({
+test('ссылка из локальной декларации подставляет ID черновика и ждёт ручного открытия', async ({
   page,
 }) => {
-  const { requests, table } = await openDeclarations(page);
-  await page.getByRole('button', { name: 'Новый черновик' }).click();
-  const dialog = page.getByRole('dialog');
-  const sections = cardSections(page);
-  await sections.expectMode('edit');
-  await sections.select('Заявитель');
-  await dialog.getByLabel('Наименование заявителя').fill('Новый заявитель');
-  await sections.select('Сведения о продукции');
-  await dialog.getByLabel('Наименование продукции').fill('Новый товар');
-  await dialog.getByRole('button', { name: 'Создать черновик', exact: true }).click();
-  const confirm = dialog.getByRole('button', { name: 'Отправить', exact: true });
-  await expect(confirm).toBeVisible();
-  const drafts = () => requests.filter((r) => r.url().endsWith('/draft'));
-  expect(drafts()).toHaveLength(0);
-  await confirm.click();
-  await expect(
-    page.getByText(new RegExp(`черновик.*${draftId}|${draftId}.*черновик`, 'i')),
-  ).toBeVisible();
-  await expect(table.getByRole('button', { name: `Открыть декларацию ${draftId}` })).toBeVisible();
-  await expect(table).toContainText('Новый товар');
-  expect(drafts()).toHaveLength(1);
-  checkRequest(drafts()[0], 'POST', 'draft');
-  expect(drafts()[0].postDataJSON()).toMatchObject({
-    idDeclaration: null,
-    applicant: { fullName: 'Новый заявитель' },
-    product: { fullName: 'Новый товар' },
-    declStage: { idStage: 0, isValid: true },
-  });
-  const refresh = requests.slice(requests.indexOf(drafts()[0]) + 1).find(isList);
-  expect(refresh).toBeDefined();
-  checkRequest(refresh!, 'GET', 'get');
-});
+  const { requests, table } = await openDeclarations(page, 'Admin', draftId);
+  const id = page.getByLabel('ID декларации').filter({ visible: true });
+  await expect(id).toHaveValue(String(draftId));
+  await expect(table.getByRole('button', { name: `Открыть декларацию ${draftId}` })).toHaveCount(0);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  expect(requests.filter(isCardRead)).toHaveLength(0);
 
-test('перенос из проекта сохраняет ручной ввод и не переносит реквизиты регистрации и коды из примера', async ({
-  page,
-}) => {
-  const { requests } = await openDeclarations(page);
-  const empty = emptyDeclaration();
-  const local: Declaration = {
-    ...empty,
-    id: '77777777-7777-4777-8777-777777777777',
-    reference: 'LOCAL-345',
-    title: 'Серийные станки',
-    status: 'Registered',
-    registrationNumber: 'LOCAL-REG-901',
-    scheme: '1д',
-    regulations: ['ТР ТС 010/2011 О безопасности машин и оборудования'],
-    applicant: {
-      ...empty.applicant,
-      name: 'ООО «Тестовый заявитель»',
-      inn: '7701234567',
-      kpp: '770101001',
-      address: 'Тестовый город, ул. Примерная, д. 1',
-      email: 'applicant@example.invalid',
-      phone: '+70000000000',
-    },
-    manufacturer: { ...empty.manufacturer, name: 'Тестовый завод' },
-    product: { ...empty.product, name: 'Станок настольный', productionType: 'Serial' },
-    adoptedAt: '2026-03-14',
-    validUntil: '2029-03-13',
-    registryUrl: '',
-    createdAt: '2026-03-01T12:00:00Z',
-    updatedAt: '2026-03-14T12:00:00Z',
-    isSample: false,
-    attachments: [],
-    events: [],
-    missingRequirements: [],
-  };
-  const row: DeclarationRow = {
-    ...local,
-    applicant: local.applicant.name,
-    manufacturer: local.manufacturer.name,
-    product: local.product.name,
-    tnVed: local.product.tnVed,
-  };
-  const path = `/api/firms/${firmId}/declarations/`;
-  await page.route(`**${path}**`, (route) => {
-    const request = route.request();
-    checkAppRequest(request);
-    expect(request.method()).toBe('GET');
-    expect(request.headers().authorization).toBe(`Bearer ${appToken}`);
-    const pathname = new URL(request.url()).pathname;
-    if (pathname === path)
-      return route.fulfill({ json: { items: [row], page: 1, pageSize: 20, total: 1 } });
-    if (pathname === path + local.id) return route.fulfill({ json: local });
-    return route.fallback();
-  });
-
-  await page.getByRole('button', { name: 'Новый черновик' }).click();
-  const dialog = page.getByRole('dialog');
-  const sections = cardSections(page);
-  await sections.select('Заявитель');
-  const kpp = dialog.getByLabel('КПП заявителя');
-  await kpp.fill('770202002');
-  await dialog.getByRole('combobox', { name: 'Декларация из проекта' }).click();
-  await page.getByRole('option', { name: /LOCAL-345/ }).click();
-  await dialog.getByRole('button', { name: 'Заполнить пустые поля' }).click();
-  await expect(kpp).toHaveValue('770202002');
-  await expect(dialog.getByLabel('Наименование заявителя')).toHaveValue(local.applicant.name);
-  await sections.select('Декларация о соответствии');
-  await expect(dialog.getByLabel('Окончание действия')).toHaveValue(local.validUntil!);
-  await dialog.getByRole('button', { name: 'Создать черновик' }).click();
-  const drafts = () => requests.filter((request) => request.url().endsWith('/draft'));
-  expect(drafts()).toHaveLength(0);
-  await dialog.getByRole('button', { name: 'Отправить', exact: true }).click();
-  await expect.poll(() => drafts().length).toBe(1);
-  const request = drafts()[0];
-  checkRequest(request, 'POST', 'draft');
-  expect(request.postDataJSON()).toMatchObject({
-    idDeclaration: null,
-    number: null,
-    declRegDate: null,
-    declEndDate: `${local.validUntil}T00:00:00.000Z`,
-    idObjectDeclType: null,
-    idDeclScheme: null,
-    idTechnicalReglaments: [],
-    idGroups: [],
-    applicant: {
-      fullName: local.applicant.name,
-      inn: local.applicant.inn,
-      kpp: '770202002',
-      addresses: [{ idAddrType: 2, fullAddress: local.applicant.address, idCodeOksm: 643 }],
-      contacts: expect.arrayContaining([
-        expect.objectContaining({ idContactType: 4, value: local.applicant.email }),
-        expect.objectContaining({ idContactType: 1, value: local.applicant.phone }),
-      ]),
-    },
-    manufacturer: { fullName: local.manufacturer.name },
-    product: { fullName: local.product.name },
-  });
-  for (const value of [local.id, local.reference, local.registrationNumber, local.adoptedAt])
-    expect(request.postData()).not.toContain(value);
+  await page.getByRole('button', { name: 'Открыть по ID' }).click();
+  await cardSections(page).expectMode('view');
+  await expect(page.getByRole('dialog')).toContainText('TEMP-34568');
+  const reads = requests.filter(isCardRead);
+  expect(reads).toHaveLength(1);
+  checkRequest(reads[0], 'GET', String(draftId));
+  expect(requests.filter(isWrite)).toHaveLength(0);
 });
 
 test('Viewer может открыть декларацию по ID вне списка, но не может создать или изменить её', async ({
   page,
 }) => {
   const { requests } = await openDeclarations(page, 'Viewer');
-  await expect(page.getByRole('button', { name: 'Новый черновик', disabled: false })).toHaveCount(
-    0,
-  );
   await page.getByLabel('ID декларации').filter({ visible: true }).fill(String(otherId));
   await page.getByRole('button', { name: 'Открыть по ID' }).click();
   const dialog = page.getByRole('dialog');
@@ -833,5 +699,5 @@ test('Viewer может открыть декларацию по ID вне сп�
   await expect(
     dialog.getByRole('button', { name: 'Сохранить изменения', disabled: false }),
   ).toHaveCount(0);
-  expect(requests.filter((r) => r.method() === 'POST')).toHaveLength(0);
+  expect(requests.filter(isWrite)).toHaveLength(0);
 });

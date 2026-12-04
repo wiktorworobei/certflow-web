@@ -11,7 +11,9 @@ import {
 } from '@mui/icons-material';
 import { PageTitle } from '../common';
 import { CertificatePicker, useSigningCertificates } from '../CertificatePicker';
-import { parseToken } from '../fgis/declarations';
+import { useSearchParams } from 'react-router-dom';
+import { useFgisSession } from '../fgis/FgisSession';
+import { parseToken, validId } from '../fgis/declarations';
 import { FgisMethods } from '../fgis/FgisMethods';
 import { FgisRegistry } from '../fgis/FgisRegistry';
 import '../fgis/fgis.css';
@@ -67,8 +69,17 @@ function SignIn() {
 }
 
 export default function Fgis() {
-  const [tab, setTab] = useState<'login' | 'registry' | 'methods'>('login');
-  const [input, setInput] = useState('');
+  const [params] = useSearchParams();
+  const draftId = params.get('draftId') ?? '';
+  const { token: savedToken, setToken } = useFgisSession();
+  const [tab, setTab] = useState<'login' | 'registry' | 'methods'>(
+    savedToken ? 'registry' : 'login',
+  );
+  const [input, setInput] = useState(savedToken);
+  function updateToken(value: string) {
+    setInput(value);
+    setToken(parseToken(value));
+  }
   const token = parseToken(input);
   const invalid = !!input.trim() && !token;
   const [busy, setBusy] = useState(false);
@@ -83,7 +94,7 @@ export default function Fgis() {
             variant="outlined"
             startIcon={<VpnKeyOffOutlined />}
             disabled={busy}
-            onClick={() => setInput('')}
+            onClick={() => updateToken('')}
           >
             Очистить токен
           </Button>
@@ -130,8 +141,9 @@ export default function Fgis() {
               Вход по токену ФГИС
             </Typography>
             <p>
-              Вставьте токен с префиксом Bearer или без него. Браузер отправит его только напрямую
-              на srd.fsa.gov.ru. Токен удалится при выходе из раздела или перезагрузке страницы.
+              Вставьте токен с префиксом Bearer или без него. Сервер проекта передаст его во ФГИС в
+              заголовке Authorization. Токен удалится при выходе из разделов деклараций и ФГИС,
+              смене компании или перезагрузке страницы.
             </p>
             <form
               className="fgis-fields"
@@ -147,7 +159,7 @@ export default function Fgis() {
                 value={input}
                 autoComplete="off"
                 inputProps={{ spellCheck: false, autoCapitalize: 'none', autoCorrect: 'off' }}
-                onChange={(e) => setInput(e.target.value)}
+                onChange={(e) => updateToken(e.target.value)}
                 error={invalid}
                 helperText={invalid ? 'Проверьте формат токена.' : undefined}
               />
@@ -174,7 +186,13 @@ export default function Fgis() {
           </section>
         </Paper>
       )}
-      {tab === 'registry' && <FgisRegistry token={token} onLogin={() => setTab('login')} />}
+      {tab === 'registry' && (
+        <FgisRegistry
+          initialId={validId(draftId) ? draftId : undefined}
+          token={token}
+          onLogin={() => setTab('login')}
+        />
+      )}
       <div hidden={tab !== 'methods'}>
         <FgisMethods token={token} busy={busy} setBusy={setBusy} onLogin={() => setTab('login')} />
       </div>

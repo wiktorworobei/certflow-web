@@ -62,6 +62,11 @@ function partyFields(key: 'applicant' | 'manufacturer'): Field[] {
       label: 'Тип ' + who + ' · ID',
       kind: 'id',
       listKey: applicant ? 'applicantLegalSubjectType' : 'manufacterLegalSubjectType',
+      ...(applicant && {
+        source: 'applicant.legalForm',
+        fromProject: (d: Declaration) =>
+          /^(ип|индивидуальный предприниматель)$/i.test(d.applicant.legalForm?.trim()) ? '2' : '',
+      }),
     },
     ...(applicant
       ? [
@@ -75,16 +80,20 @@ function partyFields(key: 'applicant' | 'manufacturer'): Field[] {
       : []),
     party('fullName', 'Наименование ' + who, 'name', { wide: true }),
     party('shortName', 'Сокращённое наименование', 'shortName'),
+    party('nameLegalForm', 'Организационно-правовая форма', 'legalForm'),
     party('inn', 'ИНН ' + who, 'inn'),
     party('ogrn', 'ОГРН / ОГРНИП ' + who, 'ogrn'),
     party('kpp', 'КПП ' + who, 'kpp'),
     party('addresses', 'Адрес ' + who, 'address', { kind: 'address', wide: true }),
     party('country', 'Код страны по ОКСМ', 'country', {
       kind: 'country',
-      fromProject: (d) =>
-        d[key].address?.trim() && /^(россия|российская федерация|ru)$/i.test(d[key].country?.trim())
-          ? '643'
-          : '',
+      fromProject: (d) => {
+        if (!d[key].address?.trim()) return '';
+        // The project country selector uses ISO alpha-2, SRD expects numeric OKSM.
+        const country =
+          (!applicant && d.workspace?.manufacturerCountryCode?.trim()) || d[key].country?.trim();
+        return /^(россия|российская федерация|ru|643)$/i.test(country) ? '643' : '';
+      },
     }),
     ...(applicant
       ? []
@@ -116,6 +125,7 @@ function partyFields(key: 'applicant' | 'manufacturer'): Field[] {
 
 const oilRegulation = 'О требованиях к смазочным материалам, маслам и специальным жидкостям';
 const isOilRegulation = (d: Declaration) =>
+  d.kind === 'Декларация ТР ЕАЭС' &&
   d.regulations?.length === 1 &&
   d.regulations[0].trim().toLowerCase().endsWith(oilRegulation.toLowerCase());
 
@@ -150,7 +160,8 @@ export const groups: { title: string; fields: Field[] }[] = [
         fromProject: (d) =>
           isOilRegulation(d) &&
           d.workspace?.productGroups?.length === 1 &&
-          d.workspace.productGroups[0].name === 'Масла гидравлические'
+          d.workspace.productGroups[0].regulation?.trim() === d.regulations[0].trim() &&
+          d.workspace.productGroups[0].name?.trim() === 'Масла гидравлические'
             ? '1416'
             : '',
       },
@@ -187,21 +198,30 @@ export const groups: { title: string; fields: Field[] }[] = [
         source: 'product.name',
         fromProject: (d) => d.product.name,
       },
+      {
+        name: 'product.identification',
+        label: 'Идентификация продукции',
+        wide: true,
+        source: 'product.identification',
+        fromProject: (d) => d.product.identification,
+      },
       { name: 'product.marking', label: 'Маркировка' },
       { name: 'product.usageScope', label: 'Область применения' },
       {
         name: 'product.batchId',
         label: 'Номер партии',
         source: 'product.batchIdentifier',
-        fromProject: (d) => d.product.batchIdentifier,
+        fromProject: (d) => (d.product.productionType === 'Batch' ? d.product.batchIdentifier : ''),
       },
       {
         name: 'product.batchSize',
         label: 'Размер партии',
         source: 'product.batchQuantity + product.batchUnit',
         fromProject: (d) =>
-          d.product.batchQuantity
-            ? [d.product.batchQuantity, d.product.batchUnit].filter(Boolean).join(' ')
+          d.product.productionType === 'Batch' && d.product.batchQuantity?.trim()
+            ? [d.product.batchQuantity.trim(), d.product.batchUnit?.trim()]
+                .filter(Boolean)
+                .join(' ')
             : '',
       },
       {
@@ -233,7 +253,7 @@ export const groups: { title: string; fields: Field[] }[] = [
         label: 'Окончание действия',
         kind: 'date',
         source: 'validUntil',
-        fromProject: (d) => d.validUntil,
+        fromProject: (d) => (d.workspace?.validityNotEstablished ? null : d.validUntil),
       },
     ],
   },
@@ -276,7 +296,8 @@ export function fromProject(document: Declaration, values: Values) {
   const next = { ...values };
   for (const field of fields) {
     const value = field.fromProject?.(document)?.trim();
-    if (value && !values[field.name].trim()) next[field.name] = value;
+    if (value && !values[field.name].trim())
+      next[field.name] = field.kind === 'date' ? value.slice(0, 10) : value;
   }
   return next;
 }

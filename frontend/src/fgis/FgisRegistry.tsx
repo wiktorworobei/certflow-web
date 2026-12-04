@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { Link as RouterLink } from 'react-router-dom';
 import {
   Alert,
   Button,
@@ -8,7 +9,7 @@ import {
   TextField,
   Typography,
 } from '@mui/material';
-import { AddRounded, RefreshRounded, SearchRounded } from '@mui/icons-material';
+import { AddRounded, OpenInNewRounded, RefreshRounded, SearchRounded } from '@mui/icons-material';
 import { EmptyState, useWorkspace } from '../common';
 import { failureMessage, listBody, sendRequest, validId } from './declarations';
 import { type Card, isRecord, readList } from './registryData';
@@ -16,36 +17,76 @@ import { FgisTable } from './FgisTable';
 import { FgisCard } from './FgisCard';
 import './registry.css';
 
-export function FgisRegistry({ token, onLogin }: { token: string; onLogin: () => void }) {
+interface RegistryProps {
+  token: string;
+  onLogin: () => void;
+  initialId?: string;
+}
+
+function RegistryLinks() {
+  const { canEdit } = useWorkspace();
+  return (
+    <>
+      {canEdit && (
+        <Button component={RouterLink} to="/declarations/new" startIcon={<AddRounded />}>
+          Новая декларация
+        </Button>
+      )}
+      <Button
+        href="https://srd.fsa.gov.ru/srd"
+        target="_blank"
+        rel="noopener noreferrer"
+        endIcon={<OpenInNewRounded />}
+        variant="outlined"
+      >
+        Перейти в кабинет ФГИС
+      </Button>
+    </>
+  );
+}
+
+export function FgisRegistry({ token, onLogin, initialId = '' }: RegistryProps) {
+  const draftId = validId(initialId) ? initialId : '';
   if (!token)
     return (
       <Paper variant="outlined">
         <EmptyState
           title="Подключите кабинет ФГИС"
-          text="Для загрузки деклараций укажите действующий Bearer-токен на вкладке «Вход»."
+          text={
+            draftId
+              ? `Для проверки черновика с ID ${draftId} укажите токен или откройте кабинет ФГИС. Подписание доступно в кабинете.`
+              : 'Для загрузки деклараций укажите действующий Bearer-токен на вкладке «Вход». Проверить и подписать декларацию можно в кабинете ФГИС.'
+          }
         >
-          <Button variant="contained" onClick={onLogin}>
-            Указать токен
-          </Button>
+          <div className="fgis-registry-links">
+            <Button variant="contained" onClick={onLogin}>
+              Указать токен
+            </Button>
+            <RegistryLinks />
+          </div>
         </EmptyState>
       </Paper>
     );
-  return <Registry token={token} />;
+  return <Registry token={token} initialId={draftId} />;
 }
 
-function Registry({ token }: { token: string }) {
-  const { canEdit } = useWorkspace();
+function Registry({ token, initialId }: { token: string; initialId: string }) {
+  const { firmId, canEdit } = useWorkspace();
   const [page, setPage] = useState(0);
   const [size, setSize] = useState(listBody.size);
   const [reload, setReload] = useState(0);
   const [list, setList] = useState<ReturnType<typeof readList>>(null);
   const [listError, setListError] = useState('');
   const [loading, setLoading] = useState(true);
-  const [id, setId] = useState('');
+  const [id, setId] = useState(initialId);
+  useEffect(() => {
+    setId(initialId);
+    setOpenError('');
+  }, [initialId]);
   const [opening, setOpening] = useState(false);
   const [openError, setOpenError] = useState('');
   const [notice, setNotice] = useState('');
-  const [card, setCard] = useState<Card | null>();
+  const [card, setCard] = useState<Card>();
   const pending = useRef<AbortController | null>(null);
   useEffect(() => () => pending.current?.abort(), []);
 
@@ -58,7 +99,7 @@ function Registry({ token }: { token: string }) {
     const body = JSON.stringify({ ...listBody, page, size });
     const load = async () => {
       try {
-        const { data } = await sendRequest(token, 'list', '', body, signal);
+        const { data } = await sendRequest(firmId, token, 'list', '', body, signal);
         if (signal.aborted) return;
         const response = readList(data);
         if (!response) setListError('ФГИС вернула список в неожиданном формате.');
@@ -72,7 +113,7 @@ function Registry({ token }: { token: string }) {
     };
     void load();
     return () => controller.abort();
-  }, [token, page, size, reload]);
+  }, [firmId, token, page, size, reload]);
 
   async function openCard(target: string) {
     if (!validId(target) || pending.current) return;
@@ -82,7 +123,7 @@ function Registry({ token }: { token: string }) {
     const controller = new AbortController();
     pending.current = controller;
     try {
-      const { data } = await sendRequest(token, 'read', target, '', controller.signal);
+      const { data } = await sendRequest(firmId, token, 'read', target, '', controller.signal);
       if (controller.signal.aborted) return;
       if (!isRecord(data) || data.idDeclaration !== Number(target)) {
         setOpenError('ФГИС не вернула карточку с запрошенным ID. Проверьте номер декларации.');
@@ -97,18 +138,9 @@ function Registry({ token }: { token: string }) {
     }
   }
 
-  function saved(createdId?: string) {
+  function saved() {
     setCard(undefined);
     if (card) setNotice(`Изменения декларации с ID ${card.idDeclaration} сохранены.`);
-    else {
-      setPage(0);
-      setId(createdId ?? '');
-      setNotice(
-        createdId
-          ? `Создан черновик с ID ${createdId}.`
-          : 'ФГИС приняла запрос, но не вернула ID черновика. Проверьте список перед повторной отправкой.',
-      );
-    }
     setReload((value) => value + 1);
   }
 
@@ -126,22 +158,14 @@ function Registry({ token }: { token: string }) {
           >
             Обновить
           </Button>
-          {canEdit && (
-            <Button
-              variant="contained"
-              startIcon={<AddRounded />}
-              disabled={opening}
-              onClick={() => {
-                setOpenError('');
-                setNotice('');
-                setCard(null);
-              }}
-            >
-              Новый черновик
-            </Button>
-          )}
+          <RegistryLinks />
         </div>
       </div>
+      <Typography className="fgis-registry-hint" variant="body2" color="text.secondary">
+        {canEdit &&
+          'Создайте декларацию в разделе «Декларации» и отправьте её в ФГИС как черновик. '}
+        Проверьте данные здесь, затем подпишите декларацию в кабинете ФГИС.
+      </Typography>
       <form
         className="fgis-lookup"
         onSubmit={(event) => {
@@ -155,7 +179,13 @@ function Registry({ token }: { token: string }) {
           disabled={opening}
           inputProps={{ inputMode: 'numeric' }}
           error={!!id && !validId(id)}
-          helperText={id && !validId(id) ? 'Укажите целое число больше нуля.' : undefined}
+          helperText={
+            id && !validId(id)
+              ? 'Укажите целое число больше нуля.'
+              : initialId && id === initialId
+                ? 'ID черновика из проекта. Нажмите «Открыть по ID».'
+                : undefined
+          }
           onChange={(event) => {
             setId(event.target.value.trim());
             setOpenError('');
@@ -219,15 +249,11 @@ function Registry({ token }: { token: string }) {
           }
         />
       )}
-      {card !== undefined && (
+      {card && (
         <FgisCard
           card={card}
           token={token}
-          row={
-            card
-              ? list?.rows.find((row) => String(row.id) === String(card.idDeclaration))
-              : undefined
-          }
+          row={list?.rows.find((row) => String(row.id) === String(card.idDeclaration))}
           onClose={() => setCard(undefined)}
           onSaved={saved}
         />

@@ -5,6 +5,7 @@ import { CircularProgress } from '@mui/material';
 import type { RootState } from './store';
 import { Loading, Notifications } from './common';
 import { Layout } from './Layout';
+import { FgisSession } from './fgis/FgisSession';
 const Login = lazy(() => import('./pages/Login').then((module) => ({ default: module.Login })));
 const Overview = lazy(() =>
   import('./pages/Overview').then((module) => ({ default: module.Overview })),
@@ -88,10 +89,12 @@ export default function App() {
             <Route index element={<Navigate to="/overview" replace />} />
             <Route path="overview" element={<WorkspaceOverview />} />
             <Route path="certification" element={<Overview />} />
-            <Route path="certification/fgis" element={<Fgis />} />
-            <Route path="declarations" element={<Registry />} />
-            <Route path="declarations/new" element={<NewDeclaration />} />
-            <Route path="declarations/:id" element={<DeclarationEditor />} />
+            <Route element={<FgisSession key={session.user?.id + ':' + session.firmId} />}>
+              <Route path="certification/fgis" element={<Fgis />} />
+              <Route path="declarations" element={<Registry />} />
+              <Route path="declarations/new" element={<NewDeclaration />} />
+              <Route path="declarations/:id" element={<DeclarationEditor />} />
+            </Route>
             <Route path="instruction" element={<Instruction />} />
             <Route
               path="directories"

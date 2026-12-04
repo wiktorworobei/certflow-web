@@ -3,6 +3,7 @@
 }
 .fgis-registry-head,
 .fgis-registry-head > div,
+.fgis-registry-links,
 .fgis-lookup,
 .fgis-card-meta {
   display: flex;
@@ -13,6 +14,12 @@
 .fgis-registry-head {
   justify-content: space-between;
   padding: 20px 24px 0;
+}
+.fgis-registry-links {
+  justify-content: center;
+}
+.fgis-registry .fgis-registry-hint {
+  padding: 10px 24px 0;
 }
 .fgis-registry-head h2 span {
   font-size: 15px;
@@ -51,21 +58,6 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 12px;
-}
-.fgis-project-picker {
-  display: grid;
-  align-items: center;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 12px;
-}
-.fgis-project-picker .MuiAlert-root {
-  grid-column: 1 / -1;
-}
-.fgis-project-values {
-  background: var(--cf-surface-soft);
-  padding: 16px;
-  border: 1px solid var(--cf-border);
-  border-radius: 12px;
 }
 .fgis-source details {
   padding-top: 12px;
@@ -206,6 +198,12 @@
   .fgis-registry-head {
     padding-bottom: 0;
   }
+  .fgis-registry .fgis-registry-hint {
+    padding-inline: 16px;
+  }
+  .fgis-registry-head > div > a:last-child {
+    width: 100%;
+  }
   .fgis-lookup button {
     width: 100%;
   }
@@ -257,8 +255,7 @@
     padding-inline: 8px;
     font-size: 12px;
   }
-  .fgis-card-grid,
-  .fgis-project-picker {
+  .fgis-card-grid {
     grid-template-columns: minmax(0, 1fr);
   }
 }
