@@ -7,7 +7,7 @@ export const declarationsUrl = 'https://srd.fsa.gov.ru/api/v1/srd/common/declara
 export const methods = {
   list: {
     title: 'Список деклараций',
-    verb: 'GET',
+    verb: 'POST',
     path: 'get',
     description:
       'Задайте размер страницы в size и номер в page, начиная с 0. В filter укажите условия отбора, в columnsSort — порядок сортировки.',
@@ -170,11 +170,10 @@ export async function sendRequest(
   body: string,
   signal: AbortSignal,
 ): Promise<FgisResult> {
-  const { path } = methods[operation];
+  const { path, verb } = methods[operation];
   const suffix = path === '{id}' ? id : path;
-  // Browser fetch cannot carry a GET body. The server sends GET /get with the original JSON.
   const response = await authenticatedFetch(`/firms/${firmId}/fgis/declarations/${suffix}`, {
-    method: operation === 'read' ? 'GET' : 'POST',
+    method: verb,
     headers: {
       'X-Fgis-Token': token,
       ...(body ? { 'Content-Type': 'application/json' } : {}),

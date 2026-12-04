@@ -232,6 +232,39 @@ test('список и карточка ФГИС используют разны�
   await expect(page.getByLabel('Тело запроса')).not.toHaveValue(/TEST-123/);
 });
 
+test('Viewer в методах API получает список по POST без подтверждения, но не может создать или изменить декларацию', async ({
+  page,
+}) => {
+  const requests = await openFgis(page, 'Viewer');
+  await enterToken(page);
+  const list = page.getByRole('button', { name: /Список деклараций/ });
+  await expect(list.getByText('POST', { exact: true })).toBeVisible();
+  await list.click();
+  const endpoint = page.locator('.fgis-endpoint');
+  await expect(endpoint.getByText('POST', { exact: true })).toBeVisible();
+  await expect(endpoint.locator('code')).toHaveText(
+    'https://srd.fsa.gov.ru/api/v1/srd/common/declarations/get',
+  );
+  const run = page.getByRole('button', { name: 'Выполнить запрос' });
+  await expect(run).toBeEnabled();
+  await run.click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  const result = page.locator('.fgis-result');
+  await expect(result).toContainText('HTTP 200');
+  await expect(result).toContainText(declaration.product.fullName);
+  expect(requests).toHaveLength(1);
+  checkRequest(requests[0], 'POST', 'get');
+  expect(requests[0].postDataJSON()).toMatchObject({ page: 0, size: 10, filter: { status: [] } });
+
+  await page.getByRole('button', { name: /Создание черновика/ }).click();
+  await expect(run).toBeDisabled();
+  await page.getByRole('button', { name: /Редактирование/ }).click();
+  await page.getByLabel('ID декларации').fill(String(declarationId));
+  await expect(run).toBeDisabled();
+  await expect(page.getByText('У вас есть доступ только к чтению.')).toBeVisible();
+  expect(requests.filter(isWrite)).toHaveLength(0);
+});
+
 test('вход по токену принимает заголовок целиком и не повторяет Bearer', async ({ page }) => {
   const requests = await openFgis(page);
   await expect(page.getByRole('heading', { name: 'Вход по токену ФГИС' })).toBeVisible();

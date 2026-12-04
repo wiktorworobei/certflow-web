@@ -51,7 +51,7 @@ export function FgisMethods({ token, busy, setBusy, onLogin }: Props) {
   const previousToken = useRef(token);
   const method = methods[operation];
   const needsId = method.path === '{id}';
-  const write = method.verb === 'POST';
+  const write = operation === 'draft' || operation === 'edit';
   const path = needsId && validId(id) ? id : method.path;
   const body = bodies[operation] ?? template(operation, id);
   const validation = requestError(operation, id, body);
@@ -134,7 +134,7 @@ export function FgisMethods({ token, busy, setBusy, onLogin }: Props) {
         <Typography variant="body2" color="text.secondary">
           Запрос передаётся через сервер проекта.{' '}
           {operation === 'list' &&
-            'Браузер отправляет параметры серверу методом POST. Сервер передаёт их во ФГИС методом GET с JSON-телом.'}
+            'Для получения списка сервер отправляет во ФГИС POST с параметрами отбора в теле JSON.'}
         </Typography>
         {needsId && (
           <TextField
