@@ -198,7 +198,7 @@ function CardSummary({
 }
 
 export function FgisCard({ card, row, token, onClose, onSaved }: Props) {
-  const { firmId, canEdit } = useWorkspace();
+  const { canEdit } = useWorkspace();
   const mobile = useMediaQuery('(max-width: 620px)');
   const initial = useMemo(() => initialValues(card), [card]);
   const [values, setValues] = useState(initial);
@@ -242,7 +242,7 @@ export function FgisCard({ card, row, token, onClose, onSaved }: Props) {
     pending.current = request;
     try {
       if (card?.lastUpdate) {
-        const { data } = await sendRequest(firmId, token, 'read', id, '', signal);
+        const { data } = await sendRequest(token, 'read', id, '', signal);
         if (signal.aborted) return;
         if (
           !isRecord(data) ||
@@ -257,7 +257,7 @@ export function FgisCard({ card, row, token, onClose, onSaved }: Props) {
         }
       }
       const body = JSON.stringify(formBody(card, values));
-      const { data } = await sendRequest(firmId, token, card ? 'edit' : 'draft', id, body, signal);
+      const { data } = await sendRequest(token, card ? 'edit' : 'draft', id, body, signal);
       if (signal.aborted) return;
       const createdId = isRecord(data) ? String(data.id) : '';
       onSaved(!card && validId(createdId) ? createdId : undefined);

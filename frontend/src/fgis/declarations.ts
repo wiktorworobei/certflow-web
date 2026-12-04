@@ -1,5 +1,3 @@
-import { authenticatedFetch } from '../authenticatedFetch';
-import { errorMessage } from '../types';
 import draft from './draft.json';
 
 export const declarationsUrl = 'https://srd.fsa.gov.ru/api/v1/srd/common/declarations';
@@ -155,35 +153,82 @@ export interface FgisResult {
   data: unknown;
 }
 
+class FgisError extends Error {}
+
 export function failureMessage(error: unknown) {
-  const { data } = error as { data?: { title?: string; upstreamStatus?: number } };
-  return data?.upstreamStatus
-    ? `ФГИС · HTTP ${data.upstreamStatus}. ${data.title}`
-    : errorMessage(error);
+  return error instanceof FgisError
+    ? error.message
+    : 'Не удалось получить ответ от ФГИС. Проверьте подключение и доступ к srd.fsa.gov.ru.';
+}
+
+function httpError(status: number) {
+  const messages: Record<number, string> = {
+    401: 'ФГИС отклонила токен. Укажите действующий токен.',
+    403: 'Недостаточно прав в ФГИС для этой операции.',
+    404: 'Запись или метод не найдены.',
+    429: 'Слишком много запросов. Повторите попытку позже.',
+  };
+  return new FgisError(
+    'ФГИС · HTTP ' + status + '. ' + (messages[status] || 'Запрос не выполнен.'),
+  );
+}
+
+function requestUrl(operation: Operation, id: string, body: string) {
+  const path = methods[operation].path;
+  const url = new URL(declarationsUrl + '/' + (path === '{id}' ? id : path));
+  if (operation === 'list') {
+    // Fetch forbids GET bodies. The SRD example only documents the JSON body format.
+    const params = JSON.parse(body);
+    for (const [name, value] of Object.entries(params)) {
+      url.searchParams.set(name, typeof value === 'string' ? value : JSON.stringify(value));
+    }
+  }
+  return url;
 }
 
 export async function sendRequest(
-  firmId: string,
   token: string,
   operation: Operation,
   id: string,
   body: string,
   signal: AbortSignal,
 ): Promise<FgisResult> {
-  const { path } = methods[operation];
-  const suffix = path === '{id}' ? id : path;
-  // Browser fetch cannot carry a GET body. The server sends GET /get with the original JSON.
-  const response = await authenticatedFetch(`/firms/${firmId}/fgis/declarations/${suffix}`, {
-    method: operation === 'read' ? 'GET' : 'POST',
-    headers: {
-      'X-Fgis-Token': token,
-      ...(body ? { 'Content-Type': 'application/json' } : {}),
-    },
-    body: body || undefined,
-    signal,
-    redirect: 'error',
-    cache: 'no-store',
-  });
-  const text = await response.text();
-  return { status: response.status, data: text.trim() ? JSON.parse(text) : null };
+  const validation = requestError(operation, id, body);
+  if (validation) throw new FgisError(validation);
+  const bearer = parseToken(token);
+  if (!bearer) throw new FgisError('Укажите действующий токен ФГИС.');
+  const url = requestUrl(operation, id, body);
+  const { verb } = methods[operation];
+  const write = verb === 'POST';
+  const checkResult = write ? ' Проверьте состояние декларации перед повторной отправкой.' : '';
+  const timeout = AbortSignal.timeout(45000);
+  try {
+    const response = await fetch(url, {
+      method: verb,
+      headers: {
+        Authorization: 'Bearer ' + bearer,
+        Accept: 'application/json',
+        ...(write ? { 'Content-Type': 'application/json' } : {}),
+      },
+      body: write ? body : undefined,
+      signal: AbortSignal.any([signal, timeout]),
+      credentials: 'omit',
+      referrerPolicy: 'no-referrer',
+      mode: 'cors',
+      redirect: 'error',
+      cache: 'no-store',
+    });
+    if (!response.ok) throw httpError(response.status);
+    const text = await response.text();
+    return { status: response.status, data: text.trim() ? JSON.parse(text) : null };
+  } catch (error) {
+    if (signal.aborted || error instanceof FgisError) throw error;
+    if (timeout.aborted) throw new FgisError('ФГИС не ответила за 45 секунд.' + checkResult);
+    if (error instanceof SyntaxError)
+      throw new FgisError('ФГИС вернула ответ в неожиданном формате.' + checkResult);
+    throw new FgisError(
+      'Не удалось получить ответ от ФГИС. Проверьте доступ к srd.fsa.gov.ru. Браузер также может блокировать прямой запрос из-за ограничений CORS.' +
+        checkResult,
+    );
+  }
 }

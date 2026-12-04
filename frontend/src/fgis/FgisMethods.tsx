@@ -39,7 +39,7 @@ interface Props {
 }
 
 export function FgisMethods({ token, busy, setBusy, onLogin }: Props) {
-  const { firmId, canEdit } = useWorkspace();
+  const { canEdit } = useWorkspace();
   const [operation, setOperation] = useState<Operation>('list');
   const [id, setId] = useState('');
   const [bodies, setBodies] = useState<Partial<Record<Operation, string>>>({});
@@ -82,7 +82,7 @@ export function FgisMethods({ token, busy, setBusy, onLogin }: Props) {
     const controller = new AbortController();
     pending.current = controller;
     try {
-      const data = await sendRequest(firmId, token, operation, id, body, controller.signal);
+      const data = await sendRequest(token, operation, id, body, controller.signal);
       if (!controller.signal.aborted) setResult(data);
     } catch (error) {
       if (!controller.signal.aborted) setFailure(failureMessage(error));
@@ -131,6 +131,12 @@ export function FgisMethods({ token, busy, setBusy, onLogin }: Props) {
           </Button>
         </div>
         <p>{method.description}</p>
+        {operation === 'list' && (
+          <Alert severity="info" role="note">
+            Браузер отправляет GET без тела. Параметры передаются в адресе, filter и columnsSort — в
+            формате JSON. Поддержка такого формата во ФГИС пока не подтверждена.
+          </Alert>
+        )}
         {needsId && (
           <TextField
             label="ID декларации"
@@ -147,7 +153,9 @@ export function FgisMethods({ token, busy, setBusy, onLogin }: Props) {
         {operation !== 'read' && (
           <div className="fgis-editor">
             <div className="fgis-row">
-              <label htmlFor="fgis-body">Тело запроса</label>
+              <label htmlFor="fgis-body">
+                {operation === 'list' ? 'Параметры запроса' : 'Тело запроса'}
+              </label>
               <Button
                 size="small"
                 disabled={busy || bodies[operation] === undefined}
