@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#10282C">
+  <meta name="description" content="ЗNAK объединяет CRM, сертификацию, маркировку, склад и ЭДО. Посмотрите на примере одной партии, как команда ведёт работу от сделки до УПД.">
+  <meta property="og:title" content="ЗNAK — от сделки до отгрузки">
+  <meta property="og:description" content="Декларации, карточки товаров, коды маркировки, склады и документы в одном рабочем пространстве.">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="ru_RU">
+  <meta property="og:url" content="https://wiktorworobei.github.io/certflow-web/welcome/">
+  <link rel="canonical" href="https://wiktorworobei.github.io/certflow-web/welcome/">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="preload" href="assets/inter-cyrillic-700-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="product.css">
+  <script src="scenario.js" defer></script>
+  <title>ЗNAK — от сделки до отгрузки</title>
+</head>
+<body>
+  <svg class="icon-library" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></symbol>
+    <symbol id="i-users" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2m20 0v-2a4 4 0 0 0-3-3.9M16 3.2a4 4 0 0 1 0 7.6"/><circle cx="9" cy="7" r="4"/></symbol>
+    <symbol id="i-doc" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zm0 0v6h6M8 13h8m-8 4h6"/></symbol>
+    <symbol id="i-code" viewBox="0 0 24 24"><rect x="3" y="3" width="6" height="6" rx="1"/><rect x="15" y="3" width="6" height="6" rx="1"/><rect x="3" y="15" width="6" height="6" rx="1"/><path d="M15 15h3v3h3v3m-6 0v-3m6-4v1M3 12h1m8-9v2m0 7h3m-3 5v1"/></symbol>
+    <symbol id="i-box" viewBox="0 0 24 24"><path d="M12 2 2.5 7v10l9.5 5 9.5-5V7L12 2Zm0 10 9.5-5M12 12 2.5 7M12 12v10m-5-17.4L17 10"/></symbol>
+    <symbol id="i-send" viewBox="0 0 24 24"><path d="m22 2-7 20-4-9-9-4 20-7ZM22 2 11 13"/></symbol>
+    <symbol id="i-truck" viewBox="0 0 24 24"><path d="M1 4h14v13H1zm14 5h4l4 4v4h-8"/><circle cx="5.5" cy="17.5" r="2.5"/><circle cx="18.5" cy="17.5" r="2.5"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
+  </svg>
+
+  <a class="skip-link" href="#main">К содержанию</a>
+  <header class="site-header" id="top">
+    <div class="frame header-inner">
+      <a class="wordmark" href="#top" aria-label="ЗNAK, начало страницы"><img src="assets/znaq-logo-on-dark.svg" width="126" height="36" alt="ЗNAK"></a>
+      <nav class="site-nav" aria-label="Разделы страницы">
+        <a href="#scenario">Сценарий</a><a href="#modules">Модули</a><a href="#integrations">Интеграции</a><a href="#faq">Вопросы</a>
+      </nav>
+      <a class="header-login" href="../#/login">Войти в ЗNAK</a>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="hero" aria-labelledby="hero-title">
+      <div class="frame hero-grid">
+        <div class="hero-copy">
+          <p class="hero-note">Точность имеет знак</p>
+          <h1 id="hero-title">От сделки до отгрузки <em>маркированного товара</em></h1>
+          <p class="hero-lede">Рабочее пространство для производителей, импортёров и поставщиков. Ведите сделки, готовьте декларации и коды, управляйте складом, УПД и отчётностью.</p>
+          <div class="hero-actions">
+            <a class="button button--primary" href="#scenario">Посмотреть в работе</a>
+            <a class="button button--ghost" href="#modules">Изучить модули</a>
+          </div>
+        </div>
+
+        <figure class="hero-visual">
+          <div class="hero-app">
+            <div class="app-bar">
+              <img src="assets/znaq-symbol.svg" width="24" height="24" alt="">
+              <b>ЗNAK</b><span class="app-company">Север · Демо</span>
+            </div>
+            <div class="app-body">
+              <div class="app-sidebar" aria-label="Разделы на демонстрационном экране">
+                <div class="app-nav-item"><svg class="icon"><use href="#i-grid"/></svg><span>Обзор</span></div>
+                <div class="app-nav-item is-active"><svg class="icon"><use href="#i-doc"/></svg><span>Декларации</span></div>
+                <div class="app-nav-item"><svg class="icon"><use href="#i-code"/></svg><span>Маркировка</span></div>
+                <div class="app-nav-item"><svg class="icon"><use href="#i-box"/></svg><span>Логистика</span></div>
+              </div>
+              <div class="app-main">
+                <div class="app-crumb">Сертификация / Декларации</div>
+                <div class="app-title-row">
+                  <div><span class="app-kicker">Декларация о соответствии</span><strong>Масло «Север М-5»</strong></div>
+                  <span class="app-status">Зарегистрирована</span>
+                </div>
+                <dl class="app-detail">
+                  <div class="app-field"><dt>Заявитель</dt><dd>ООО «Демо Север»</dd></div>
+                  <div class="app-field"><dt>Партия</dt><dd>СМ-042 · 240 ед.</dd></div>
+                  <div class="app-field"><dt>Испытания</dt><dd>Протокол и файлы</dd></div>
+                  <div class="app-field"><dt>Комплект</dt><dd>Word, PDF, ZIP</dd></div>
+                </dl>
+                <div class="app-progress">
+                  <div class="app-progress-head"><span>Этапы работы с партией</span><strong>4 из 5</strong></div>
+                  <progress class="app-progress-track" value="4" max="5" aria-label="Пройдено четыре из пяти этапов">4 из 5</progress>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="shipment-card">
+            <span class="shipment-icon"><svg class="icon"><use href="#i-truck"/></svg></span>
+            <span class="shipment-meta"><strong>Отгрузка СМ-042</strong><small>180 ед. · Основной склад</small></span>
+            <span class="shipment-state"><svg class="icon"><use href="#i-check"/></svg>Проведена</span>
+          </div>
+          <figcaption class="hero-caption">Демонстрационный экран · данные вымышлены</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section class="section section--scenario" id="scenario" aria-labelledby="scenario-title">
+      <div class="frame">
+        <div class="section-heading">
+          <p class="eyebrow">Интерактивный пример</p>
+          <h2 id="scenario-title">Как команда ведёт одну партию</h2>
+          <p>Проследите путь 240 единиц моторного масла «Север М-5». На каждом шаге видно, кто выполняет работу и какие данные пригодятся дальше.</p>
+        </div>
+        <div class="scenario-stage">
+          <div id="scenario-tabs" role="tablist" aria-label="Этапы работы с партией"></div>
+          <div id="scenario-panel">
+            <noscript><ol><li>Менеджер заводит контрагента и сделку.</li><li>Специалист готовит декларацию и комплект доказательных документов.</li><li>Специалист по маркировке связывает товар, заказ кодов и партию.</li><li>Кладовщик проводит отгрузку по кодам.</li><li>Сотрудник передаёт готовый XML УПД с подписью через Диадок.</li></ol></noscript>
+          </div>
+        </div>
+        <p class="scenario-note"><svg class="icon" aria-hidden="true"><use href="#i-doc"/></svg><span>Налоговая отчётность идёт отдельным маршрутом. Бухгалтер передаёт поддерживаемый XML как черновик в Контур.Экстерн, подписывает и отправляет его в кабинете оператора.</span></p>
+      </div>
+    </section>
+
+    <section class="section section--modules" id="modules" aria-labelledby="modules-title">
+      <div class="frame">
+        <div class="section-heading">
+          <p class="eyebrow">Рабочее пространство</p>
+          <h2 id="modules-title">Пять модулей ЗNAK</h2>
+          <p>У каждого отдела свой рабочий раздел. Связи между сделкой, декларацией, партией и документами помогают проследить, на каком этапе находится товар.</p>
+        </div>
+        <div class="module-grid">
+          <article class="module module--crm">
+            <span class="module-icon"><svg class="icon" aria-hidden="true"><use href="#i-users"/></svg></span>
+            <h3>CRM</h3>
+            <p>Ведите контрагентов, контакты, сделки и задачи. Назначайте ответственных, фиксируйте этапы, суммы и сроки.</p>
+            <details><summary>Проверки и связи</summary><p>При подключённой DaData доступны проверка реквизитов и статуса по данным ЕГРЮЛ и ЕГРИП и история с источником и датой. К сделке можно привязать складскую операцию и УПД.</p></details>
+          </article>
+          <article class="module module--cert">
+            <span class="module-icon"><svg class="icon" aria-hidden="true"><use href="#i-doc"/></svg></span>
+            <h3>Сертификация</h3>
+            <p>Заполняйте декларацию в интерактивном конструкторе и сразу сверяйте печатный лист. Ведите реестр, испытания и доказательные документы.</p>
+            <details><summary>Конструктор и выгрузка</summary><p>Карточка хранит сведения о заявителе, изготовителе и продукции, направления в лабораторию, протоколы и файлы. Есть справочники компаний, лабораторий, ТН ВЭД, ОКПД2, регламентов и стандартов, а также пошаговая инструкция. Реестр поддерживает поиск, фильтры, историю, копирование и архив. Доступны Word, PDF и ZIP с приложениями и описью.</p></details>
+            <details><summary>Перенос черновика и проверка статуса</summary><p>Расширение заполняет доступные поля в открытом черновике ФГИС, считывает карточку и помогает заполнить форму счёта в кабинете оплаты. Сверка, подпись и публикация выполняются в кабинете СРД. Уже зарегистрированные документы можно проверять через API Marketplaces. При настроенном доступе ЗNAK ежедневно проверяет декларации с регистрационным номером и уведомляет об изменениях.</p></details>
+          </article>
+          <article class="module module--mark">
+            <span class="module-icon"><svg class="icon" aria-hidden="true"><use href="#i-code"/></svg></span>
+            <h3>Маркировка</h3>
+            <p>Работайте с карточками товаров, заказами и кодами в ЗNAK.CRPT. Связывайте товар по GTIN, внешний заказ и партию с декларацией.</p>
+            <details><summary>Национальный каталог и СУЗ</summary><p>Поиск по GTIN, карточки, наборы, упаковки и разрешительные документы. Доступны массовый импорт и экспорт, модерация, подпись и история отправок. Заказы кодов создаются вручную или пакетами, с получением, восстановлением ранее выданных блоков и архивом файлов.</p></details>
+            <details><summary>Документы маркировки и DMkod</summary><p>Проверяйте коды, готовьте отчёты о нанесении, агрегации и документы ввода или вывода из оборота. Смотрите журнал и квитанции. В «Нашей марке» доступны товары, заказы, диапазоны, отчёты и доверенности. Состав операций зависит от контура, прав и товарной группы.</p></details>
+          </article>
+          <article class="module module--stock">
+            <span class="module-icon"><svg class="icon" aria-hidden="true"><use href="#i-box"/></svg></span>
+            <h3>Логистика</h3>
+            <p>Проводите приёмку, перемещение, отгрузку и выбытие по кодам маркировки. Смотрите журнал движений и остатки по складам.</p>
+            <details><summary>Инвентаризация и отгрузка</summary><p>Сверяйте сканы с учётными остатками и выгружайте ведомость XLSX с недостачами, излишками и повторными сканами. Связывайте движение с декларацией и подтверждённой партией. Из проведённой отгрузки можно подготовить печатный инвойс. Отправка выбытия в «Честный знак» выполняется отдельным действием.</p></details>
+          </article>
+          <article class="module module--edo">
+            <span class="module-icon"><svg class="icon" aria-hidden="true"><use href="#i-send"/></svg></span>
+            <h3>ФНС и ЭДО</h3>
+            <p>Передавайте готовые УПД и отчёты операторам, просматривайте документы и сверяйте полученные статусы.</p>
+            <details><summary>Диадок и Контур.Экстерн</summary><p>Для УПД загрузите готовый XML с откреплённой подписью. В Диадоке доступны входящие и исходящие, скачивание оригиналов и отправка подписанных неформализованных файлов. Поддерживаемые XML-отчёты уходят черновиками в Экстерн. Подпись и отправка выполняются в кабинете оператора, а в ЗNAK видны состояние обмена и доступные квитанции.</p></details>
+          </article>
+          <aside class="workspace-card">
+            <span class="module-icon"><svg class="icon" aria-hidden="true"><use href="#i-grid"/></svg></span>
+            <h3>Общее для команды</h3>
+            <p>Сводка с задачами и переходами к работе, отдельные пространства компаний, роли и настройки подключений.</p>
+            <p>Вход по паролю или привязанному сертификату. Светлый, тёмный и системный режимы интерфейса.</p>
+          </aside>
+        </div>
+      </div>
+    </section>
+
+    <section class="section section--integrations" id="integrations" aria-labelledby="integrations-title">
+      <div class="frame integration-layout">
+        <div class="section-heading">
+          <p class="eyebrow">Подключения</p>
+          <h2 id="integrations-title">С какими сервисами работает ЗNAK</h2>
+          <p>Подключения настраиваются для компании. Права и доступные операции определяет соответствующий сервис.</p>
+        </div>
+        <dl class="integration-list">
+          <div><dt>DaData</dt><dd>Поиск и проверка реквизитов компаний и ИП. Нужен настроенный API-ключ.</dd></div>
+          <div><dt>ФГИС · СРД</dt><dd>Перенос полей в открытый черновик через расширение. Нужны расширение и вход в кабинет Росаккредитации.</dd></div>
+          <div><dt>Росаккредитация · Marketplaces</dt><dd>Проверка сертификатов и деклараций РФ и ЕАЭС. Нужен ключ с правами на выбранные запросы и выгрузки.</dd></div>
+          <div><dt>«Честный знак» · Национальный каталог · СУЗ</dt><dd>Карточки товаров, заказы кодов и документы маркировки. Нужны подключение участника в выбранном контуре и сертификат для подписи.</dd></div>
+          <div><dt>«Наша марка» · DMkod</dt><dd>Товары, заказы и операции с кодами. Нужна учётная запись в тестовом или рабочем контуре.</dd></div>
+          <div><dt>Контур.Диадок</dt><dd>Обмен УПД и другими документами. Нужны доступ к API и ящик в выбранном контуре.</dd></div>
+          <div><dt>Контур.Экстерн</dt><dd>Передача черновиков отчётов и получение статусов. Нужны аккаунт, доступ к API и открытый сертификат подписанта.</dd></div>
+          <div><dt>КриптоПро</dt><dd>Вход по привязанному сертификату и работа с электронной подписью. Нужны действующий сертификат и настроенное окружение КриптоПро.</dd></div>
+        </dl>
+      </div>
+    </section>
+
+    <section class="section section--faq" id="faq" aria-labelledby="faq-title">
+      <div class="frame faq-layout">
+        <div class="section-heading">
+          <p class="eyebrow">Вопросы и ответы</p>
+          <h2 id="faq-title">Перед началом работы</h2>
+        </div>
+        <div class="faq-list">
+          <details><summary>Где регистрируется декларация?</summary><p>Соответствующий сотрудник сверяет, подписывает и публикует декларацию в кабинете СРД. В ЗNAK он готовит документы, переносит доступные поля через расширение и учитывает сведения о регистрации.</p></details>
+          <details><summary>Можно ли попробовать операции в песочнице?</summary><p>Для маркировки и отдельных подключений ЭДО предусмотрены тестовые контуры. Для работы нужны реквизиты и права тестовой площадки оператора. Публичный сценарий на этой странице доступен сразу и использует вымышленные данные.</p></details>
+          <details><summary>Когда нужна электронная подпись?</summary><p>Вход по сертификату доступен после его привязки к профилю. Подпись нужна для соответствующих операций маркировки, ЭДО и внешних кабинетов. Требования зависят от операции и сервиса.</p></details>
+          <details><summary>В каких форматах доступны выгрузки?</summary><p>Декларация выгружается в Word и PDF, комплект с файлами и описью — в ZIP. Ведомость инвентаризации и ряд реестров маркировки доступны в XLSX. Для отдельных списков и файлов кодов используются CSV и TXT.</p></details>
+          <details><summary>Как сотрудники получают доступ?</summary><p>Администратор добавляет участников в рабочее пространство компании и назначает роль администратора, специалиста или наблюдателя. Доступ к данным и операциям зависит от компании и роли.</p></details>
+        </div>
+      </div>
+    </section>
+
+    <section class="final-section" aria-labelledby="final-title">
+      <div class="frame final-inner">
+        <div><h2 id="final-title">Откройте рабочее пространство ЗNAK</h2><p>Перейдите в кабинет или ещё раз посмотрите путь партии по модулям.</p></div>
+        <div class="final-actions"><a class="button button--primary" href="../#/login">Войти в ЗNAK</a><a class="button button--ghost" href="#scenario">К примеру</a></div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="frame footer-inner">
+      <a class="wordmark" href="#top" aria-label="ЗNAK, начало страницы"><img src="assets/znaq-logo-on-dark.svg" width="126" height="36" alt="ЗNAK"></a>
+      <span>Рабочее пространство для маркированных товаров</span>
+      <a href="#top">Наверх</a>
+    </div>
+  </footer>
+</body>
+</html>
