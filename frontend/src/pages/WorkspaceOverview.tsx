@@ -18,6 +18,7 @@ import { useWorkspace } from '../common';
 import { crmApi } from '../crm/crmApi';
 import { crmCalendarDay } from '../crm/CrmControls';
 import { logisticsApi, logisticsTypeLabels } from '../logistics/logisticsApi';
+import { moduleLabels } from '../moduleNavigation';
 import { api } from '../store';
 import { fiscalStateLabels, taxApi } from '../tax/taxApi';
 import { date, dateTime } from '../types';
@@ -91,7 +92,7 @@ const destinations = [
     icon: <AssignmentOutlined />,
   },
   {
-    title: 'Электронная маркировка',
+    title: moduleLabels['/crpt'],
     description: 'Карточки товаров, коды и оборот',
     to: '/crpt',
     icon: <QrCode2Rounded />,

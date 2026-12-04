@@ -39,7 +39,7 @@ export function Login({ returnTo }: { returnTo: string }) {
   }
   return <div className="login-page">
     <aside className="login-story"><div className="login-story-brand"><div className="brand"><Brand/></div><span>COMPLIANCE PLATFORM</span></div>
-      <div className="login-story-content"><div className="login-kicker"><i/>ТОЧНОСТЬ ИМЕЕТ ЗНАК</div><h1>Сложные процессы.<br/><span>Ясные решения.</span></h1><p>Декларации, сертификация и маркировка.<br/>Одна платформа для тех, кто отвечает за результат.</p>
+      <div className="login-story-content"><div className="login-kicker"><i/>ТОЧНОСТЬ ИМЕЕТ ЗНАК</div><h1>У каждого процесса <span>свои правила.</span></h1><p>Декларации, сертификация и маркировка.<br/>Одна платформа для тех, кто отвечает за результат.</p>
         <div className="login-brand-visual" aria-hidden="true"><div className="brand-visual-grid"/><div className="brand-visual-orbit"/><BrandMark className="brand-visual-symbol"/><span className="brand-visual-coordinate">Z / 01</span><span className="brand-visual-label">BUILT FOR CLARITY</span><div className="brand-visual-node node-documents"><i/>Документы</div><div className="brand-visual-node node-marking"><i/>Маркировка</div></div>
       </div><div className="login-story-footer"><span>От данных — к допуску на рынок.</span><span>ЗNAK © {new Date().getFullYear()}</span></div>
     </aside>

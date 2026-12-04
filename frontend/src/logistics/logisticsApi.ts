@@ -61,6 +61,26 @@ export interface LogisticsStockUnit {
   receiptOperationId: string;
 }
 
+export interface LogisticsInventoryDifference {
+  code: string;
+  gtin: string;
+  expected: number;
+  counted: number;
+  duplicateScans: number;
+}
+
+export interface LogisticsInventoryReconciliationResult {
+  warehouse: LogisticsWarehouse;
+  checkedAt: string;
+  expectedCount: number;
+  countedCount: number;
+  matchedCount: number;
+  missingCount: number;
+  unexpectedCount: number;
+  duplicateScanCount: number;
+  differences: LogisticsInventoryDifference[];
+}
+
 export interface LogisticsBatchSource {
   id: string;
   declarationId: string;
@@ -150,6 +170,16 @@ export const logisticsApi = api.enhanceEndpoints({ addTagTypes: ['Logistics'] })
     logisticsInventory: build.query<Page<LogisticsStockUnit>, PageArgs>({
       query: ({ firmId, ...params }) => ({ url: `${root(firmId)}/inventory`, params }),
       providesTags: [stockTag],
+    }),
+    reconcileLogisticsInventory: build.mutation<
+      LogisticsInventoryReconciliationResult,
+      { firmId: string; warehouseId: string; codes: string[] }
+    >({
+      query: ({ firmId, ...body }) => ({
+        url: `${root(firmId)}/inventory/reconcile`,
+        method: 'POST',
+        body,
+      }),
     }),
     logisticsBatchSources: build.query<LogisticsBatchSource[], { firmId: string; search?: string }>(
       {

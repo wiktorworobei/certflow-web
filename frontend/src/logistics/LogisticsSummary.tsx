@@ -82,6 +82,20 @@ export function LogisticsSummary() {
         },
       ]}
     >
+      {canEdit && (
+        <SummaryPanel title="Инвойсы и инвентаризация">
+          <SummaryRow
+            title="Инвойс по отгрузке"
+            detail="Откройте проведённую отгрузку и нажмите «Создать инвойс»."
+            to={sectionLink('operations', { type: 'Shipment', status: 'Posted' })}
+          />
+          <SummaryRow
+            title="Инвентаризация склада"
+            detail="Сверьте фактические коды с учётными остатками и скачайте ведомость."
+            to={sectionLink('inventory', { reconcile: '1' })}
+          />
+        </SummaryPanel>
+      )}
       <SummaryPanel
         title="Последние складские операции"
         action={

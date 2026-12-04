@@ -18,7 +18,7 @@ import {
 
 export const moduleLabels = {
   '/certification': 'Сертификация',
-  '/crpt': 'Электронная маркировка',
+  '/crpt': 'Маркировка',
   '/logistics': 'Логистика',
   '/crm': 'CRM',
   '/tax': 'ФНС и ЭДО',

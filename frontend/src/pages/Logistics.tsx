@@ -19,12 +19,14 @@ import {
   ArrowDownwardRounded,
   ArrowOutwardRounded,
   ArrowUpwardRounded,
+  FactCheckOutlined,
   Inventory2Outlined,
   RemoveCircleOutlineRounded,
   SwapHorizRounded,
   WarehouseOutlined,
 } from '@mui/icons-material';
 import { EmptyState, ErrorState, Loading, PageTitle, useNotify, useWorkspace } from '../common';
+import { LogisticsInventoryReconciliation } from '../logistics/LogisticsInventoryReconciliation';
 import { LogisticsOperationEditor } from '../logistics/LogisticsOperationEditor';
 import { LogisticsSummary } from '../logistics/LogisticsSummary';
 import { logisticsSection } from '../moduleNavigation';
@@ -134,6 +136,7 @@ function LogisticsWorkspace({ view }: { view: View }) {
     codes: [],
   };
   const isEditor = !!rawOperation || !!entry;
+  const canReconcile = view === 'inventory' && canEdit && warehouseItems.length > 0;
   return (
     <div className="logistics-page">
       {isEditor ? (
@@ -196,6 +199,15 @@ function LogisticsWorkspace({ view }: { view: View }) {
             title="Логистика"
             subtitle="Приёмки, перемещения, отгрузки и выбытия маркированных товаров."
           >
+            {canReconcile && (
+              <Button
+                variant="contained"
+                startIcon={<FactCheckOutlined />}
+                onClick={() => change({ reconcile: '1' })}
+              >
+                Начать инвентаризацию
+              </Button>
+            )}
             <Button
               component={Link}
               to="/crpt?service=documents"
@@ -306,7 +318,23 @@ function LogisticsWorkspace({ view }: { view: View }) {
                     onOpen={(id) => change({ operationId: id })}
                   />
                 )}
-                {view === 'inventory' && (
+                {view === 'inventory' && warehouseItems.length === 0 && (
+                  <EmptyState
+                    title="Складов пока нет"
+                    text="Добавьте склад, чтобы учитывать остатки и проводить сверку."
+                  >
+                    {canEdit && (
+                      <Button
+                        variant="contained"
+                        startIcon={<AddRounded />}
+                        onClick={() => setWarehouseDialog(true)}
+                      >
+                        Добавить склад
+                      </Button>
+                    )}
+                  </EmptyState>
+                )}
+                {view === 'inventory' && warehouseItems.length > 0 && (
                   <InventoryList
                     firmId={firmId}
                     warehouses={warehouseItems}
@@ -342,6 +370,14 @@ function LogisticsWorkspace({ view }: { view: View }) {
         </>
       )}
       {warehouseDialog && <WarehouseDialog onClose={() => setWarehouseDialog(false)} />}
+      {!isEditor && canReconcile && params.get('reconcile') === '1' && (
+        <LogisticsInventoryReconciliation
+          key={`${firmId}:${warehouseId}`}
+          warehouses={warehouseItems}
+          initialWarehouseId={warehouseId}
+          onClose={() => change({ reconcile: null })}
+        />
+      )}
     </div>
   );
 }
