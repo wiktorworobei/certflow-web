@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fgisPayload, type FgisField, type FgisPayload, type FgisTransferResult } from '../src/fgisTransfer';
 import { emptyDeclaration, type Declaration } from '../src/types';
+import { projectDraftBody } from '../src/fgis/projectDraft';
 import { printLayoutFixture } from './declaration-builder-helpers';
 
 const extension = path.resolve('../browser-extensions/fgis');
@@ -133,6 +134,104 @@ async function draftFixture(page: Page, options: { role?: 'Viewer'; conflict?: b
   return { ...fixture, open, dialog, send, verify, prepare, posts, links, lists };
 }
 
+test('пустой JSON черновика ФГИС не содержит адреса и кодов из примера', () => {
+  const source = emptyDeclaration();
+  source.kind = '';
+  const body = projectDraftBody(source);
+  expect(body).toMatchObject({
+    idDeclaration: null, idDeclType: null, idDeclScheme: null, idObjectDeclType: null,
+    idGroups: [], idTechnicalReglaments: [], number: null, assignRegNumber: false,
+    applicant: { fullName: null, idApplicantType: null, idLegalSubjectType: null, addresses: [], contacts: [] },
+    manufacturer: { fullName: null, addresses: [] }, product: { fullName: null },
+    scanCopy: [], testingLabs: [], documents: { commonDocuments: {} },
+  });
+  source.product.name = 'Новая продукция';
+  expect(projectDraftBody(source)).toMatchObject({ product: { fullName: source.product.name } });
+  expect(body.product).toMatchObject({ fullName: null });
+});
+
+test('Сохранить JSON выгружает текущую неполную форму без записи и отправки', async ({ page }) => {
+  const { document, writes, posts, links } = await draftFixture(page);
+  await page.getByRole('button', { name: 'Продукция', exact: true }).click();
+  await page.getByLabel('Наименование продукции', { exact: true }).fill('Товар без схемы');
+  await page.getByRole('textbox', { name: 'Название декларации', exact: true }).clear();
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Сохранить JSON', exact: true }).click();
+  const file = await download;
+  expect(file.suggestedFilename()).toBe(document.reference + '-fgis-draft.json');
+  const json = await readFile(await file.path(), 'utf8');
+  expect(JSON.parse(json)).toMatchObject({
+    idDeclaration: null, idDeclScheme: null, idTechnicalReglaments: [], idGroups: [],
+    applicant: { fullName: document.applicant.name }, product: { fullName: 'Товар без схемы' },
+  });
+  for (const value of [id, document.reference, document.title, 'fixture-only-token', draftToken])
+    expect(json).not.toContain(value);
+  expect(writes).not.toContain(`/api/firms/${id}/declarations/${id}`);
+  expect(posts).toHaveLength(0);
+  expect(links).toHaveLength(0);
+  await expect(page.getByText('Есть изменения', { exact: true })).toBeVisible();
+});
+
+test('неполный черновик ФГИС отправляется после проверки и сохраняет локальные правки', async ({ page }) => {
+  const { prepare, dialog, send, posts, links, writes } = await draftFixture(page);
+  await page.getByRole('button', { name: 'Продукция', exact: true }).click();
+  const name = page.getByLabel('Наименование продукции', { exact: true });
+  await name.fill('Несохранённая продукция');
+  const title = page.getByRole('textbox', { name: 'Название декларации', exact: true });
+  await title.clear();
+  await prepare();
+  await dialog.getByText(/Коды справочников ФГИС/).click();
+  const scheme = dialog.getByLabel('Схема декларирования · ID');
+  await scheme.fill('abc');
+  await expect(send).toBeDisabled();
+  await scheme.fill('123');
+  const download = page.waitForEvent('download');
+  await dialog.getByRole('button', { name: 'Сохранить JSON', exact: true }).click();
+  const json = await readFile(await (await download).path(), 'utf8');
+  expect(json).not.toContain(draftToken);
+  expect(posts).toHaveLength(0);
+  await send.click();
+  await expect(dialog).toContainText('Создан черновик ФГИС');
+  expect(posts).toHaveLength(1);
+  expect(posts[0].postDataJSON()).toEqual(JSON.parse(json));
+  expect(posts[0].postDataJSON()).toMatchObject({
+    idDeclScheme: 123, product: { fullName: 'Несохранённая продукция' },
+  });
+  await expect.poll(() => links.length).toBe(1);
+  await dialog.getByRole('button', { name: 'Закрыть' }).click();
+  await expect(name).toHaveValue('Несохранённая продукция');
+  await expect(title).toHaveValue('');
+  await expect(page.getByText('Есть изменения', { exact: true })).toBeVisible();
+  expect(writes).not.toContain(`/api/firms/${id}/declarations/${id}`);
+  await title.fill('Исправленный заголовок');
+  const save = page.waitForRequest(request => request.method() === 'PUT' && request.url().endsWith('/declarations/' + id));
+  await page.getByRole('button', { name: 'Сохранить', exact: true }).click();
+  expect((await save).postDataJSON()).toMatchObject({
+    revision: 4, workspace: { fgisDraft: { documentId: String(draftId) } },
+  });
+});
+
+test('проверка черновика приостанавливает автосохранение до отмены без отправки', async ({ page }) => {
+  await page.clock.install();
+  await page.setViewportSize({ width: 390, height: 844 });
+  const { prepare, dialog, writes, posts, links } = await draftFixture(page);
+  const title = page.getByRole('textbox', { name: 'Название декларации', exact: true });
+  await title.fill('Несохранённая правка');
+  await prepare();
+  await expect(dialog.getByRole('button', { name: 'Сохранить JSON', exact: true })).toBeInViewport({ ratio: 1 });
+  await page.clock.fastForward(60_000);
+  expect(writes).not.toContain(`/api/firms/${id}/declarations/${id}`);
+  await dialog.getByRole('button', { name: 'Отмена' }).click();
+  await expect(title).toHaveValue('Несохранённая правка');
+  const saved = page.waitForRequest(request => request.method() === 'PUT' && request.url().endsWith('/declarations/' + id));
+  await page.clock.fastForward(60_000);
+  expect((await saved).postDataJSON().title).toBe('Несохранённая правка');
+  await expect(page.getByText(/^Автосохранено /)).toBeVisible();
+  await expect(page.getByText('Экран, Word и PDF используют общий макет')).toBeVisible();
+  expect(posts).toHaveLength(0);
+  expect(links).toHaveLength(0);
+});
+
 test('отправка черновика из декларации сохраняет только привязку и открывает реестр ФГИС с полученным ID', async ({ page }) => {
   const { document, prepare, send, verify, posts, links, lists } = await draftFixture(page);
   await prepare();
@@ -191,6 +290,7 @@ test('при конфликте привязки черновика повтор
 test('Viewer не может отправить черновик из локальной декларации', async ({ page }) => {
   const { open, posts, links } = await draftFixture(page, { role: 'Viewer' });
   await expect(open).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Сохранить JSON', exact: true })).toHaveCount(0);
   expect(posts).toHaveLength(0);
   expect(links).toHaveLength(0);
 });
@@ -560,7 +660,8 @@ test('несохранённые правки и коды справочнико
   });
   await page.getByRole('textbox', { name: 'Название декларации', exact: true }).fill('Изменённая декларация');
   await prepare();
-  expect(saves).toBe(1);
+  // Review the unsaved snapshot, even when local validation would reject a save.
+  expect(saves).toBe(0);
   await expect(dialog).toContainText('Изменённая декларация');
   await dialog.getByText(/Коды справочников ФГИС/).click();
   const scheme = dialog.getByLabel('Схема декларирования · ID');
@@ -578,7 +679,12 @@ test('несохранённые правки и коды справочнико
   expect(posts).toHaveLength(1);
   expect(posts[0].postDataJSON()).toMatchObject({ idDeclaration: null, idDeclScheme: 11, idTechnicalReglaments: [34, 35] });
   expect(links).toHaveLength(1);
+  expect(saves).toBe(0);
   await dialog.getByRole('button', {name: 'Закрыть'}).click();
   await expect(page.getByRole('button', { name:'Отправить черновик во ФГИС' })).toHaveCount(0);
-  await expect(page.getByRole('link', {name:'Проверить во ФГИС'})).toBeVisible();
+  await expect(page.getByRole('textbox', { name: 'Название декларации', exact: true })).toHaveValue('Изменённая декларация');
+  await page.getByRole('button', { name: 'Сохранить', exact: true }).click();
+  await expect.poll(() => saves).toBe(1);
+  await expect(page.getByRole('link', {name:'Проверить во ФГИС'})).toBeEnabled();
+  expect(posts).toHaveLength(1);
 });

@@ -1,6 +1,7 @@
-import draft from './draft.json';
-import { validId } from './declarations';
-import type { Declaration, Party } from '../types';
+import draft from './draft.json' with { type: 'json' };
+import type { SaveDeclaration, Party } from '../types';
+
+export const validId = (id: string) => /^[1-9]\d*$/.test(id) && Number.isSafeInteger(Number(id));
 
 export type Card = Record<string, unknown>;
 export const isRecord = (value: unknown): value is Card =>
@@ -25,7 +26,7 @@ export type Field = {
   kind?: 'id' | 'ids' | 'date' | 'address' | 'country' | 'gln' | 'phone' | 'email' | 'website';
   wide?: boolean;
   source?: string;
-  fromProject?: (document: Declaration) => string | null | undefined;
+  fromProject?: (document: SaveDeclaration) => string | null | undefined;
   listKey?: string;
 };
 
@@ -64,7 +65,7 @@ function partyFields(key: 'applicant' | 'manufacturer'): Field[] {
       listKey: applicant ? 'applicantLegalSubjectType' : 'manufacterLegalSubjectType',
       ...(applicant && {
         source: 'applicant.legalForm',
-        fromProject: (d: Declaration) =>
+        fromProject: (d: SaveDeclaration) =>
           /^(ип|индивидуальный предприниматель)$/i.test(d.applicant.legalForm?.trim()) ? '2' : '',
       }),
     },
@@ -103,7 +104,7 @@ function partyFields(key: 'applicant' | 'manufacturer'): Field[] {
             label: 'GLN адреса изготовителя',
             kind: 'gln' as const,
             source: 'workspace.manufacturerAddressIdentifier.gln',
-            fromProject: (d: Declaration) => d.workspace?.manufacturerAddressIdentifier?.gln,
+            fromProject: (d: SaveDeclaration) => d.workspace?.manufacturerAddressIdentifier?.gln,
           },
         ]),
     party('phone', 'Телефон ' + who, 'phone', { kind: 'phone' }),
@@ -124,7 +125,7 @@ function partyFields(key: 'applicant' | 'manufacturer'): Field[] {
 }
 
 const oilRegulation = 'О требованиях к смазочным материалам, маслам и специальным жидкостям';
-const isOilRegulation = (d: Declaration) =>
+const isOilRegulation = (d: SaveDeclaration) =>
   d.kind === 'Декларация ТР ЕАЭС' &&
   d.regulations?.length === 1 &&
   d.regulations[0].trim().toLowerCase().endsWith(oilRegulation.toLowerCase());
@@ -292,7 +293,7 @@ export function apiField(field: Field) {
     : field.name;
 }
 
-export function fromProject(document: Declaration, values: Values) {
+export function fromProject(document: SaveDeclaration, values: Values) {
   const next = { ...values };
   for (const field of fields) {
     const value = field.fromProject?.(document)?.trim();

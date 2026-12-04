@@ -1,6 +1,9 @@
 import { authenticatedFetch } from '../authenticatedFetch';
 import { errorMessage } from '../types';
 import draft from './draft.json';
+import { validId } from './registryData';
+
+export { validId };
 
 export const declarationsUrl = 'https://srd.fsa.gov.ru/api/v1/srd/common/declarations';
 
@@ -86,7 +89,6 @@ export const listBody = {
   columnsSort: [{ column: 'id', sort: 'DESC' }],
 };
 
-export const validId = (id: string) => /^[1-9]\d*$/.test(id) && Number.isSafeInteger(Number(id));
 export const pretty = (value: unknown) => JSON.stringify(value, null, 2);
 
 export function template(operation: Operation, id: string) {

@@ -1,5 +1,6 @@
 import { DeclarationBuilder } from '../DeclarationBuilder';
 import { SendProjectDraft } from '../fgis/SendProjectDraft';
+import { SaveDraftJson } from '../fgis/SaveDraftJson';
 import { declarationTabs, emptyWorkspace, type DeclarationWorkspace } from '../workspaceTypes';
 import '../declarationWorkspace.css';
 import type { EvidenceWorkflow } from '../evidenceTypes';
@@ -70,6 +71,7 @@ function DeclarationEditorForm({ id }: { id?: string }) {
   const [printReady, setPrintReady] = useState(false); const [exporting, setExporting] = useState(false); const [serverError, setServerError] = useState('');
   const [autosaving, setAutosaving] = useState(false); const [autosavedAt, setAutosavedAt] = useState<string>();
   const [applyFieldsOpen, setApplyFieldsOpen] = useState(false);
+  const [reviewingDraft, setReviewingDraft] = useState(false);
   useEffect(() => { if (!id) { reset(formValues()); loadedId.current = undefined; } }, [id, firmId, reset]);
   const [statusMenu, setStatusMenu] = useState<HTMLElement | null>(null); const [statusTarget, setStatusTarget] = useState<Status | null>(null);
   const [restoreTarget, setRestoreTarget] = useState<ArchiveSelection | null>(null);
@@ -127,9 +129,17 @@ function DeclarationEditorForm({ id }: { id?: string }) {
     const saved = await saveForm();
     if (mounted.current) return saved?.revision;
   }
+  function onDraftLinked(linked: Declaration) {
+    if (!document || linked.id !== document.id || getValues('revision') !== document.revision) return;
+    // Linking changes the server revision. Rebase unsaved fields on that response.
+    const saved = formValues(linked);
+    const current = keepNewerChanges(saved, formValues(document), getValues()) as SaveDeclaration;
+    reset(saved);
+    if (JSON.stringify(current) !== JSON.stringify(saved)) reset(current, { keepDefaultValues: true });
+  }
   const autosave = useRef(() => {});
   autosave.current = () => {
-    if (!id || !document || readOnly || !dirty.current || saveInFlight.current || saving || changing || exporting || statusTarget || restoreTarget || applyFieldsOpen || form.formState.isSubmitting) return;
+    if (!id || !document || readOnly || !dirty.current || saveInFlight.current || saving || changing || exporting || statusTarget || restoreTarget || applyFieldsOpen || reviewingDraft || form.formState.isSubmitting) return;
     void saveForm(true);
   };
   useEffect(() => { const timer = window.setInterval(() => autosave.current(), 60_000); return () => window.clearInterval(timer); }, []);
@@ -171,7 +181,8 @@ function DeclarationEditorForm({ id }: { id?: string }) {
     {document && canEdit && <Button variant="text" sx={{ mb: 2 }} disabled={isDirty} onClick={() => navigate(`/crpt?declarationId=${document.id}`)}>Карточки в ЗNAK.CRPT</Button>}
     {document && <Button variant="text" sx={{ mb: 2 }} disabled={isDirty} onClick={() => navigate(`/logistics?declarationId=${document.id}`)}>Операции логистики</Button>}
     <div className="editor-title"><div><div className="eyebrow">{document?.reference ?? 'НОВЫЙ ДОКУМЕНТ'}{document?.isSample && <span className="sample-label">Учебный пример</span>}</div><Typography variant="h4" component="h1">{document?.title ?? 'Новая декларация'}</Typography><div className="editor-title-meta"><StatusChip status={document?.status ?? 'Draft'}/><span>{document ? `Обновлено ${dateTime(document.updatedAt)}` : 'Заполните основные сведения и сохраните документ'}</span>{isDirty && <span className="unsaved-label">Есть изменения</span>}{!readOnly && <span role="status" aria-live="polite">{autosaving ? 'Автосохранение…' : autosavedAt ? `Автосохранено ${dateTime(autosavedAt)}` : 'Автосохранение каждую минуту'}</span>}</div></div><div className="page-actions">
-      {document && <SendProjectDraft document={document} disabled={saving || changing || exporting || copying} saveChanges={() => saveForm()}/>}
+      <SaveDraftJson getSource={getValues} reference={document?.reference}/>
+      {document && <SendProjectDraft document={document} disabled={saving || changing || exporting || copying} onReview={setReviewingDraft} onLinked={onDraftLinked}/>}
       {['docx','pdf','zip'].map(format => <Button key={format} variant="outlined" startIcon={format === 'docx' ? <FileDownloadOutlined/> : undefined} disabled={!printReady || saving || exporting} onClick={() => void exportDocument(format)}>{format === 'docx' ? 'Word' : format === 'pdf' ? 'PDF' : 'Комплект ZIP'}</Button>)}
       {document && canEdit && <Tooltip title={isDirty ? 'Сначала сохраните изменения' : ''}><span><Button variant="outlined" startIcon={<ContentCopyOutlined/>} disabled={copyDisabled} onClick={() => void copyDocument()}>{copying ? 'Копируем…' : 'Создать копию'}</Button></span></Tooltip>}
       {document && !readOnly && <Button variant="outlined" disabled={saving || changing || exporting || copying} onClick={() => setApplyFieldsOpen(true)}>Обновить поля в других макетах</Button>}

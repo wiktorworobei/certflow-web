@@ -19,6 +19,7 @@ import { api } from '../store';
 import { errorMessage, type Declaration, type SaveDeclaration } from '../types';
 import { failureMessage, parseToken, pretty, sendRequest, validId } from './declarations';
 import { useFgisSession } from './FgisSession';
+import { SaveDraftJson } from './SaveDraftJson';
 import { projectDraftBody, projectDraftOmissions, projectDraftValues } from './projectDraft';
 import { apiField, fieldError, fields, groups, isRecord, type Values } from './registryData';
 import './send-project-draft.css';
@@ -26,7 +27,8 @@ import './send-project-draft.css';
 type Props = {
   document: Declaration;
   disabled: boolean;
-  saveChanges: () => Promise<Declaration | undefined>;
+  onReview: (open: boolean) => void;
+  onLinked: (linked: Declaration) => void;
 };
 
 const staleMessage =
@@ -158,15 +160,18 @@ function ReviewDraft({
   );
 }
 
-export function SendProjectDraft({ document, disabled, saveChanges }: Props) {
+export function SendProjectDraft({ document, disabled, onReview, onLinked }: Props) {
   const { canEdit, firmId } = useWorkspace();
   const { token, setToken } = useFgisSession();
   const {
+    getValues,
+    watch,
     formState: { isDirty },
   } = useFormContext<SaveDeclaration>();
   const [read] = api.useLazyDeclarationQuery();
   const [record] = fgisApi.useRecordFgisDraftMutation();
   const [source, setSource] = useState<Declaration>();
+  const [edited, setEdited] = useState(false);
   const [values, setValues] = useState<Values>({});
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
@@ -178,6 +183,11 @@ export function SendProjectDraft({ document, disabled, saveChanges }: Props) {
   const pending = useRef<AbortController | null>(null);
   const mounted = useRef(true);
   useEffect(() => {
+    if (!source) return;
+    const subscription = watch(() => setEdited(true));
+    return () => subscription.unsubscribe();
+  }, [source, watch]);
+  useEffect(() => {
     mounted.current = true;
     return () => {
       mounted.current = false;
@@ -186,7 +196,8 @@ export function SendProjectDraft({ document, disabled, saveChanges }: Props) {
   }, []);
   const linkedId = document.workspace?.fgisDraft?.documentId;
   const knownId = sentId || linkedId;
-  const changed = isDirty || (!!source && source.revision !== document.revision);
+  const changed = edited || (!!source && source.revision !== document.revision);
+  const invalid = fields.some((field) => fieldError(field, values[field.name] ?? ''));
   const bearer = parseToken(input);
   const blocked =
     busy ||
@@ -198,28 +209,22 @@ export function SendProjectDraft({ document, disabled, saveChanges }: Props) {
     !source ||
     !!sentId ||
     acceptedWithoutId ||
-    fields.some((field) => fieldError(field, values[field.name]));
+    invalid;
 
-  async function prepare() {
-    if (inFlight.current || disabled) return;
-    inFlight.current = true;
-    setBusy(true);
-    try {
-      const snapshot = isDirty ? await saveChanges() : document;
-      if (!mounted.current || !snapshot) return;
-      setValues(projectDraftValues(snapshot));
-      setSource(snapshot);
-      setInput(token);
-      if (!unlinked) setError('');
-    } finally {
-      inFlight.current = false;
-      if (mounted.current) setBusy(false);
-    }
+  function prepare() {
+    if (inFlight.current || disabled || !canEdit) return;
+    const snapshot = { ...document, ...structuredClone(getValues()) };
+    setEdited(false);
+    setValues(projectDraftValues(snapshot));
+    setSource(snapshot);
+    onReview(true);
+    setInput(token);
+    if (!unlinked) setError('');
   }
 
   async function linkDraft(snapshot: Declaration, id: string) {
     try {
-      await record({
+      const linked = await record({
         firmId,
         id: snapshot.id,
         revision: snapshot.revision,
@@ -227,6 +232,7 @@ export function SendProjectDraft({ document, disabled, saveChanges }: Props) {
         assignedNumber: '',
       }).unwrap();
       if (mounted.current) {
+        onLinked(linked);
         setUnlinked(false);
         setError('');
       }
@@ -251,6 +257,7 @@ export function SendProjectDraft({ document, disabled, saveChanges }: Props) {
       const fresh = await read({ firmId, id: source.id }, false).unwrap();
       if (controller.signal.aborted) return;
       if (retryLink && fresh.workspace?.fgisDraft?.documentId === sentId) {
+        onLinked(fresh);
         setUnlinked(false);
         return;
       }
@@ -291,6 +298,7 @@ export function SendProjectDraft({ document, disabled, saveChanges }: Props) {
 
   function close() {
     if (busy) return;
+    onReview(false);
     setInput('');
     setSource(undefined);
     setValues({});
@@ -314,7 +322,7 @@ export function SendProjectDraft({ document, disabled, saveChanges }: Props) {
         (statusAllowsDraft(document) || unlinked) && (
           <Button
             disabled={disabled || busy}
-            onClick={() => void prepare()}
+            onClick={prepare}
             variant="contained"
             startIcon={<SendOutlined />}
           >
@@ -344,6 +352,11 @@ export function SendProjectDraft({ document, disabled, saveChanges }: Props) {
                       отправкой.
                     </Alert>
                   )}
+                  {isDirty && (
+                    <Alert severity="info">
+                      Закройте окно и сохраните правки в проекте, чтобы перейти в реестр ФГИС.
+                    </Alert>
+                  )}
                   <Typography>
                     Сверьте сведения в реестре и перейдите в кабинет ФГИС для подписания. Черновик
                     ещё не подписан и не зарегистрирован.
@@ -352,9 +365,14 @@ export function SendProjectDraft({ document, disabled, saveChanges }: Props) {
               ) : (
                 <>
                   <Typography variant="body2" color="text.secondary">
-                    Проверьте данные из сохранённой декларации. Сервер проекта отправит черновик во
-                    ФГИС без подписания.
+                    Проверьте данные из формы. Можно отправить неполный черновик и дополнить его во
+                    ФГИС перед подписанием.
                   </Typography>
+                  {isDirty && (
+                    <Alert severity="info">
+                      В черновик войдут несохранённые правки. Сохраните их в проекте отдельно.
+                    </Alert>
+                  )}
                   <ReviewDraft source={source} values={values} update={setValues} />
                   <TextField
                     label="Bearer-токен"
@@ -374,7 +392,7 @@ export function SendProjectDraft({ document, disabled, saveChanges }: Props) {
               )}
             </Stack>
           </DialogContent>
-          <DialogActions>
+          <DialogActions disableSpacing sx={{ flexWrap: 'wrap', gap: 1 }}>
             <Button onClick={close} disabled={busy}>
               {success ? 'Закрыть' : 'Отмена'}
             </Button>
@@ -383,11 +401,19 @@ export function SendProjectDraft({ document, disabled, saveChanges }: Props) {
                 Повторить привязку
               </Button>
             )}
+            {!success && (
+              <SaveDraftJson
+                getSource={() => source}
+                reference={source.reference}
+                values={values}
+                disabled={invalid || changed || busy}
+              />
+            )}
             {success ? (
               <Button
                 variant="contained"
                 component={Link}
-                disabled={busy}
+                disabled={busy || isDirty}
                 to={sentId ? checkLink(sentId) : '/certification/fgis'}
               >
                 Проверить во ФГИС

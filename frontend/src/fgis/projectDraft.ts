@@ -1,11 +1,11 @@
-import type { Declaration } from '../types';
+import type { Declaration, SaveDeclaration } from '../types';
 import { formBody, fromProject, initialValues, type Card, type Values } from './registryData';
 
-export function projectDraftValues(document: Declaration): Values {
+export function projectDraftValues(document: SaveDeclaration): Values {
   return fromProject(document, initialValues(null));
 }
 
-export function projectDraftBody(document: Declaration, values: Values): Card {
+export function projectDraftBody(document: SaveDeclaration, values: Values = {}): Card {
   // An explicit empty input clears the original value. Only fields from the SRD form
   // are serialized, so local IDs, old registration data and file references stay local.
   return formBody(null, { ...projectDraftValues(document), ...values });
