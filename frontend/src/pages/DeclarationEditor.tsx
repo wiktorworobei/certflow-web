@@ -15,7 +15,8 @@ import { ArchiveDeclarationDialog } from '../ArchiveDeclarationDialog';
 import { ArchiveSelectionDialog, type ArchiveSelection } from '../ArchiveSelectionDialog';
 import { DeclarationApplyFieldsDialog } from '../DeclarationApplyFieldsDialog';
 import { api, download } from '../store';
-import { ErrorState, Loading, StatusChip, useNotify, useWorkspace } from '../common';
+import { ErrorState, Loading, useNotify, useWorkspace } from '../common';
+import { DeclarationStage } from '../DeclarationStage';
 import { dateTime, emptyDeclaration, errorMessage, statusLabels, type Declaration, type Party, type Product, type SaveDeclaration, type Status } from '../types';
 
 const schema: yup.ObjectSchema<SaveDeclaration> = yup.object({
@@ -180,7 +181,7 @@ function DeclarationEditorForm({ id }: { id?: string }) {
     {document && <Button variant="text" sx={{ mb: 2 }} disabled={isDirty} onClick={() => navigate(`/marking?declarationId=${document.id}`)}>Товары в ЧЗ и Нашей марке</Button>}
     {document && canEdit && <Button variant="text" sx={{ mb: 2 }} disabled={isDirty} onClick={() => navigate(`/crpt?declarationId=${document.id}`)}>Карточки в ЗNAK.CRPT</Button>}
     {document && <Button variant="text" sx={{ mb: 2 }} disabled={isDirty} onClick={() => navigate(`/logistics?declarationId=${document.id}`)}>Операции логистики</Button>}
-    <div className="editor-title"><div><div className="eyebrow">{document?.reference ?? 'НОВЫЙ ДОКУМЕНТ'}{document?.isSample && <span className="sample-label">Учебный пример</span>}</div><Typography variant="h4" component="h1">{document?.title ?? 'Новая декларация'}</Typography><div className="editor-title-meta"><StatusChip status={document?.status ?? 'Draft'}/><span>{document ? `Обновлено ${dateTime(document.updatedAt)}` : 'Заполните основные сведения и сохраните документ'}</span>{isDirty && <span className="unsaved-label">Есть изменения</span>}{!readOnly && <span role="status" aria-live="polite">{autosaving ? 'Автосохранение…' : autosavedAt ? `Автосохранено ${dateTime(autosavedAt)}` : 'Автосохранение каждую минуту'}</span>}</div></div><div className="page-actions">
+    <div className="editor-title"><div><div className="eyebrow">{document?.reference ?? 'НОВЫЙ ДОКУМЕНТ'}{document?.isSample && <span className="sample-label">Учебный пример</span>}</div><Typography variant="h4" component="h1">{document?.title ?? 'Новая декларация'}</Typography><div className="editor-title-meta"><DeclarationStage status={document?.status ?? 'Draft'} sent={!!document?.workspace?.fgisDraft?.documentId}/><span>{document ? `Обновлено ${dateTime(document.updatedAt)}` : 'Заполните основные сведения и сохраните документ'}</span>{isDirty && <span className="unsaved-label">Есть изменения</span>}{!readOnly && <span role="status" aria-live="polite">{autosaving ? 'Автосохранение…' : autosavedAt ? `Автосохранено ${dateTime(autosavedAt)}` : 'Автосохранение каждую минуту'}</span>}</div></div><div className="page-actions">
       <SaveDraftJson getSource={getValues} reference={document?.reference}/>
       {document && <SendProjectDraft document={document} disabled={saving || changing || exporting || copying} onReview={setReviewingDraft} onLinked={onDraftLinked}/>}
       {['docx','pdf','zip'].map(format => <Button key={format} variant="outlined" startIcon={format === 'docx' ? <FileDownloadOutlined/> : undefined} disabled={!printReady || saving || exporting} onClick={() => void exportDocument(format)}>{format === 'docx' ? 'Word' : format === 'pdf' ? 'PDF' : 'Комплект ZIP'}</Button>)}
@@ -196,6 +197,16 @@ function DeclarationEditorForm({ id }: { id?: string }) {
     {serverError && <Alert severity="error" onClose={() => setServerError('')} sx={{ mb: 2 }}>{serverError}</Alert>}
     {readOnly && canEdit && <Alert severity="info" sx={{ mb: 2 }}>Данные этого документа защищены от изменения. Для готовой декларации можно вернуться в черновик; зарегистрированный документ можно использовать как основу для копии.</Alert>}
     {document && canEdit && transitions[document.status].length > 0 && <Button variant="outlined" endIcon={<KeyboardArrowDownRounded/>} disabled={isDirty || saving || exporting} onClick={e => setStatusMenu(e.currentTarget)}>Изменить статус</Button>}
+    {canEdit && document && ['Draft', 'InReview', 'Ready'].includes(document.status) && (
+      <Typography variant="body2" color="text.secondary" sx={{ mt: 1, mb: 2 }}>
+        {document.workspace?.fgisDraft?.documentId
+          ? `ID ФГИС ${document.workspace.fgisDraft.documentId} · Статус в проекте — ${statusLabels[document.status].toLowerCase()}. Подписание и регистрация выполняются в кабинете ФГИС.`
+          : document.status === 'Ready'
+            ? 'Проверка завершена. Отправьте черновик во ФГИС или сохраните JSON для передачи с другого компьютера.'
+            : 'Для отметки «Готова» заполните обязательные поля и выберите «Изменить статус» → ' +
+              (document.status === 'Draft' ? '«На проверке» → ' : '') + '«Готова к регистрации». Неполный черновик можно передать и до проверки.'}
+      </Typography>
+    )}
     {document && !isDirty && document.missingRequirements.length > 0 && <details className="builder-requirements"><summary>Нужно дополнить: {document.missingRequirements.length}</summary><ul>{document.missingRequirements.map(item => <li key={item}>{item}</li>)}</ul></details>}
     <DeclarationBuilder key={firmId} document={document} readOnly={readOnly} disabled={(saving && !autosaving) || exporting || copying} onPreviewState={setPrintReady} onUseRegistration={useRegistrationNumber}/>
     {document && !readOnly && applyFieldsOpen && <DeclarationApplyFieldsDialog declarationId={document.id} isDirty={isDirty}

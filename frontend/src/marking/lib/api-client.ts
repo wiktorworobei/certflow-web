@@ -1,6 +1,7 @@
 import axios from 'axios';
 import { api, store, refreshIntegrationSession } from '../../store';
 import { API_SERVER_ORIGIN } from '../../apiUrl';
+import { isDesktop } from '../../desktopRuntime';
 import { dmKodActorKey } from './dmkod-scope';
 import { useAuthStore } from '../src/store/auth';
 import { assertMarkingScope, captureMarkingScope } from './workspace-scope';
@@ -18,6 +19,14 @@ declare module 'axios' {
   }
 }
 export const apiClient = axios.create({
+  ...(isDesktop
+    ? {
+        adapter: 'fetch',
+        env: {
+          fetch: (input: RequestInfo | URL, init?: RequestInit) => globalThis.fetch(input, init),
+        },
+      }
+    : {}),
   baseURL: API_SERVER_ORIGIN,
   timeout: 60000,
   withCredentials: true,

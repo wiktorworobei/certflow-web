@@ -12,6 +12,8 @@ import { Brand, ThemeSwitch } from '../Layout';
 import { ColorThemeMenu } from '../ColorThemeMenu';
 import { API_IS_CROSS_ORIGIN, SERVER_APP_URL } from '../apiUrl';
 import { CertificateLoginForm } from '../CertificateLoginForm';
+import { LocalFgisButton } from '../LocalFgisButton';
+import { isDesktop } from '../desktopRuntime';
 import type { AuthResponse } from '../types';
 
 export function Login({ returnTo }: { returnTo: string }) {
@@ -52,7 +54,9 @@ export function Login({ returnTo }: { returnTo: string }) {
         <Button fullWidth variant="contained" type="submit" disabled={busy} aria-busy={busy} endIcon={<ArrowForwardRounded/>} sx={{ mt: 4, py: 1.7 }}>{busy ? 'Входим…' : 'Войти в ЗNAK'}</Button>
       </form>}
       {error && <Alert severity="error" sx={{ mt: 2 }}>{error}</Alert>}
-      {API_IS_CROSS_ORIGIN && <Button href={serverUrl.href} fullWidth variant="outlined" sx={{ mt: 2 }}>Открыть серверную версию</Button>}
+      {isDesktop && <div style={{ marginTop: 20 }}><LocalFgisButton/><Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>ЗNAK 3.0 · Чтобы связать отправку с общей базой, войдите и откройте декларацию проекта.</Typography></div>}
+      {isDesktop && method === 'certificate' && <Typography variant="body2" color="text.secondary" sx={{ mt: 2 }}>Если КриптоПро доступен только в браузере, откройте сайт и войдите по ЭЦП там. Для входа в приложение используйте пароль.</Typography>}
+      {(API_IS_CROSS_ORIGIN || (isDesktop && method === 'certificate')) && <Button href={isDesktop ? SERVER_APP_URL : serverUrl.href} fullWidth variant="outlined" sx={{ mt: 2 }}>{isDesktop ? 'Открыть ЗNAK в браузере' : 'Открыть серверную версию'}</Button>}
       <p className="login-help">Нет доступа? Обратитесь к администратору вашей компании.</p>
     </div><div className="login-main-footer">ЗNAK © {new Date().getFullYear()}<span>Точность имеет знак.</span></div></main>
   </div>;

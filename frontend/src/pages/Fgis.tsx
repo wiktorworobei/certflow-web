@@ -30,6 +30,8 @@ import { CertificatePicker, useSigningCertificates } from '../CertificatePicker'
 import { useSearchParams } from 'react-router-dom';
 import { useFgisSession } from '../fgis/FgisSession';
 import { checkDraftExtension } from '../fgis/extensionDraft';
+import { isDesktop } from '../desktopRuntime';
+import { LocalFgisButton } from '../LocalFgisButton';
 import { parseToken, validId } from '../fgis/declarations';
 import { FgisMethods } from '../fgis/FgisMethods';
 import { FgisRegistry } from '../fgis/FgisRegistry';
@@ -206,19 +208,29 @@ export default function Fgis() {
     <div className="fgis-page">
       <PageTitle
         title="ФГИС. Росаккредитация"
-        subtitle="Сервис регистрации деклараций о соответствии"
+        subtitle={
+          isDesktop
+            ? 'ЗNAK 3.0 · Запросы в СРД отправляются с этого компьютера'
+            : 'Сервис регистрации деклараций о соответствии'
+        }
       >
-        <ExtensionSetup />
-        <Button
-          component="a"
-          href={`${import.meta.env.BASE_URL}znak-fgis-windows-x64.zip`}
-          download="znak-fgis-windows-x64.zip"
-          variant="outlined"
-          startIcon={<FileDownloadOutlined />}
-          title="Windows x64 · ZIP, 2,5 МБ. Распакуйте архив и запустите znak-fgis.exe, чтобы открыть JSON и передать черновик во ФГИС."
-        >
-          Скачать приложение для Windows
-        </Button>
+        {isDesktop ? (
+          <LocalFgisButton />
+        ) : (
+          <>
+            <ExtensionSetup />
+            <Button
+              component="a"
+              href={`${import.meta.env.BASE_URL}znak-fgis-windows-x64.zip?v=3.0.0`}
+              download="znak-fgis-windows-x64.zip"
+              variant="outlined"
+              startIcon={<FileDownloadOutlined />}
+              title="ЗNAK 3.0.0 · Windows x64 · Распакуйте архив и запустите znak-fgis.exe для работы с проектом и ФГИС."
+            >
+              Скачать приложение для Windows
+            </Button>
+          </>
+        )}
         {input && (
           <Button
             variant="outlined"
@@ -271,9 +283,12 @@ export default function Fgis() {
               Вход по токену ФГИС
             </Typography>
             <p>
-              Вставьте токен с префиксом Bearer или без него. Сервер проекта передаст его во ФГИС в
-              заголовке Authorization. Токен удалится при выходе из разделов деклараций и ФГИС,
-              смене компании или перезагрузке страницы.
+              Вставьте токен с префиксом Bearer или без него.{' '}
+              {isDesktop
+                ? 'Приложение передаёт его только во ФГИС напрямую с этого компьютера.'
+                : 'Сервер проекта передаст его во ФГИС в заголовке Authorization.'}{' '}
+              Токен удалится при выходе из разделов деклараций и ФГИС, смене компании или
+              перезагрузке страницы.
             </p>
             <form
               className="fgis-fields"

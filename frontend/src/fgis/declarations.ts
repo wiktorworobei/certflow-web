@@ -1,7 +1,10 @@
 import { authenticatedFetch } from '../authenticatedFetch';
+import { isDesktop, invoke } from '../desktopRuntime';
+import { assertRequestScope, captureRequestScope } from '../requestScope';
+import { store } from '../store';
 import { errorMessage } from '../types';
 import draft from './draft.json';
-import { validId } from './registryData';
+import { isRecord, validId } from './registryData';
 
 export { validId };
 
@@ -35,7 +38,7 @@ export const methods = {
     path: 'draft',
     description:
       'Проверьте тип декларации, схему и регламенты. Заполните данные заявителя, изготовителя и продукции. Для нового черновика оставьте idDeclaration равным null.',
-    response: 'В поле id ФГИС вернёт идентификатор созданного черновика.',
+    response: 'Идентификатор созданного черновика может находиться в поле id или idDeclaration.',
     sample: { id: 123 },
   },
   read: {
@@ -72,7 +75,7 @@ export type Operation = keyof typeof methods;
 export const listBody = {
   size: 10,
   page: 0,
-  count: 5,
+  count: isDesktop ? 1 : 5,
   filter: {
     status: [],
     idDeclType: [],
@@ -157,7 +160,30 @@ export interface FgisResult {
   data: unknown;
 }
 
+export function createdDraftId(value: unknown) {
+  const data = isRecord(value) ? value : {};
+  const nested = isRecord(data.data) ? data.data : {};
+  for (const candidate of [data.id, data.idDeclaration, nested.id, nested.idDeclaration, value]) {
+    if (
+      (typeof candidate === 'number' || typeof candidate === 'string') &&
+      validId(String(candidate))
+    )
+      return String(candidate);
+  }
+  return '';
+}
+
+export class DesktopRequestError extends Error {
+  constructor(
+    message: string,
+    readonly uncertain = false,
+  ) {
+    super(message);
+  }
+}
+
 export function failureMessage(error: unknown) {
+  if (error instanceof DesktopRequestError) return error.message;
   const { data } = error as { data?: { title?: string; upstreamStatus?: number } };
   return data?.upstreamStatus
     ? `ФГИС · HTTP ${data.upstreamStatus}. ${data.title}`
@@ -172,6 +198,60 @@ export async function sendRequest(
   body: string,
   signal: AbortSignal,
 ): Promise<FgisResult> {
+  if (isDesktop) {
+    signal.throwIfAborted();
+    const session = store.getState().session;
+    const scope = captureRequestScope(session);
+    const firm = session.user?.firms.find((f) => f.id === firmId);
+    const write = operation === 'draft' || operation === 'edit';
+    if (!firm || scope.firmId !== firmId || (write && !['Admin', 'Manager'].includes(firm.role)))
+      throw new DesktopRequestError('Нет доступа к этой операции в выбранной компании.');
+    const issue = requestError(operation, id, body);
+    if (issue || !parseToken(token))
+      throw new DesktopRequestError(issue || 'Проверьте токен ФГИС.');
+    let response: { status: number; body: string };
+    try {
+      response = await invoke('fgis_request', {
+        operation,
+        token: parseToken(token),
+        id: methods[operation].path === '{id}' ? id : '',
+        body: operation === 'read' ? '' : body,
+      });
+    } catch (reason) {
+      const unknown =
+        write && (typeof reason !== 'string' || reason.startsWith('Ответ не получен'));
+      throw new DesktopRequestError(
+        typeof reason === 'string'
+          ? reason
+          : 'Нет ответа от ФГИС. Проверьте соединение и состояние декларации.',
+        unknown,
+      );
+    }
+    signal.throwIfAborted();
+    assertRequestScope(scope, store.getState().session);
+    const { status, body: text } = response;
+    if (status < 200 || status >= 300) {
+      const uncertain = write && (status < 400 || status >= 500 || status === 408);
+      const message = uncertain
+        ? 'Проверьте декларацию в кабинете перед повторной отправкой.'
+        : status === 401 || status === 403
+          ? 'Проверьте токен и права доступа.'
+          : status === 404
+            ? 'Декларация не найдена.'
+            : 'Запрос отклонён. Проверьте данные.';
+      throw new DesktopRequestError(`ФГИС · HTTP ${status}. ${message}`, uncertain);
+    }
+    let data: unknown = null;
+    if (text.trim()) {
+      try {
+        data = JSON.parse(text);
+      } catch {
+        if (!write) throw new DesktopRequestError('ФГИС вернула ответ не в формате JSON.');
+        data = text;
+      }
+    }
+    return { status, data };
+  }
   const { path, verb } = methods[operation];
   const suffix = path === '{id}' ? id : path;
   const response = await authenticatedFetch(`/firms/${firmId}/fgis/declarations/${suffix}`, {

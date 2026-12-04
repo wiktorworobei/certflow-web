@@ -4,10 +4,12 @@ import { useFormContext } from 'react-hook-form';
 import {
   Alert,
   Button,
+  Checkbox,
   Dialog,
   DialogActions,
   DialogContent,
   DialogTitle,
+  FormControlLabel,
   Stack,
   TextField,
   ToggleButton,
@@ -16,16 +18,26 @@ import {
 } from '@mui/material';
 import { SendOutlined, FactCheckOutlined } from '@mui/icons-material';
 import { useWorkspace } from '../common';
+import { isDesktop } from '../desktopRuntime';
 import { fgisApi } from '../fgisApi';
 import { fgisCabinetCardUrl } from '../fgisTransfer';
 import { api } from '../store';
 import { errorMessage, type Declaration, type SaveDeclaration } from '../types';
-import { failureMessage, parseToken, pretty, sendRequest, validId } from './declarations';
+import {
+  createdDraftId,
+  DesktopRequestError,
+  failureMessage,
+  parseToken,
+  pretty,
+  sendRequest,
+  validId,
+} from './declarations';
+import { importDraft, type ImportedDraft } from './importDraft';
 import { useFgisSession } from './FgisSession';
 import { checkDraftExtension, createExtensionDraft } from './extensionDraft';
 import { SaveDraftJson } from './SaveDraftJson';
 import { projectDraftBody, projectDraftOmissions, projectDraftValues } from './projectDraft';
-import { apiField, fieldError, fields, groups, isRecord, type Values } from './registryData';
+import { apiField, fieldError, fields, groups, type Values } from './registryData';
 import './send-project-draft.css';
 
 type Props = {
@@ -189,13 +201,16 @@ export function SendProjectDraft({ document, disabled, onReview, onLinked }: Pro
   const [choice, setChoice] = useState<'extension' | 'server'>();
   const [connected, setConnected] = useState<boolean>();
   const [probe, setProbe] = useState(0);
-  const extension = choice ? choice === 'extension' : !!connected;
+  const [imported, setImported] = useState<ImportedDraft>();
+  const [importError, setImportError] = useState('');
+  const [confirmedFile, setConfirmedFile] = useState(false);
+  const extension = !isDesktop && (choice ? choice === 'extension' : !!connected);
   const [waiting, setWaiting] = useState(false);
   const inFlight = useRef(false);
   const pending = useRef<AbortController | null>(null);
   const mounted = useRef(true);
   useEffect(() => {
-    if (!source || sentId || uncertain) return;
+    if (isDesktop || !source || sentId || uncertain) return;
     const controller = new AbortController();
     void checkDraftExtension(controller.signal).then((available) => {
       if (!controller.signal.aborted) setConnected(available);
@@ -225,14 +240,35 @@ export function SendProjectDraft({ document, disabled, onReview, onLinked }: Pro
     busy ||
     disabled ||
     changed ||
-    (!choice && connected === undefined) ||
+    (!isDesktop && !choice && connected === undefined) ||
+    !!importError ||
+    (imported ? !confirmedFile : invalid) ||
     (extension ? !connected : !bearer) ||
     !canEdit ||
     !statusAllowsDraft(document) ||
     !source ||
     !!sentId ||
-    !!uncertain ||
-    invalid;
+    !!uncertain;
+
+  function returnToForm() {
+    setImported(undefined);
+    setImportError('');
+    setConfirmedFile(false);
+    setError('');
+  }
+
+  async function loadJson(file: File) {
+    if (!source || busy || inFlight.current || !isDesktop) return;
+    returnToForm();
+    setBusy(true);
+    try {
+      setImported(await importDraft(file, source));
+    } catch (reason) {
+      setImportError(reason instanceof Error ? reason.message : 'Не удалось открыть JSON.');
+    } finally {
+      setBusy(false);
+    }
+  }
 
   function prepare() {
     if (inFlight.current || disabled || !canEdit) return;
@@ -296,7 +332,7 @@ export function SendProjectDraft({ document, disabled, onReview, onLinked }: Pro
         await linkDraft(fresh, sentId);
         return;
       }
-      const body = JSON.stringify(projectDraftBody(source, values));
+      const body = imported?.body ?? JSON.stringify(projectDraftBody(source, values));
       let id: string;
       if (extension) {
         sending = 'extension';
@@ -350,7 +386,7 @@ export function SendProjectDraft({ document, disabled, onReview, onLinked }: Pro
         const { data } = await sendRequest(firmId, bearer, 'draft', '', body, controller.signal);
         if (controller.signal.aborted) return;
         setToken(bearer);
-        id = isRecord(data) ? String(data.id ?? '') : '';
+        id = createdDraftId(data);
       }
       setInput('');
       if (!validId(id)) {
@@ -360,6 +396,10 @@ export function SendProjectDraft({ document, disabled, onReview, onLinked }: Pro
       setSentId(id);
       await linkDraft(source, id);
     } catch (reason) {
+      if (reason instanceof DesktopRequestError && reason.uncertain) {
+        if (mounted.current) setUncertain('unknown');
+        return;
+      }
       if (!controller.signal.aborted)
         setError(
           sending === 'server'
@@ -380,6 +420,7 @@ export function SendProjectDraft({ document, disabled, onReview, onLinked }: Pro
 
   function close() {
     if (busy) return;
+    if (!unlinked) returnToForm();
     onReview(false);
     setInput('');
     setSource(undefined);
@@ -459,33 +500,92 @@ export function SendProjectDraft({ document, disabled, onReview, onLinked }: Pro
                 </>
               ) : (
                 <>
-                  <Typography variant="body2" color="text.secondary">
-                    Проверьте данные из формы. Можно отправить неполный черновик и дополнить его во
-                    ФГИС перед подписанием.
-                  </Typography>
-                  {isDirty && (
-                    <Alert severity="info">
-                      В черновик войдут несохранённые правки. Сохраните их в проекте отдельно.
-                    </Alert>
+                  {imported || importError ? (
+                    <Stack spacing={1}>
+                      {importError && <Alert severity="error">{importError}</Alert>}
+                      {imported && (
+                        <>
+                          <Alert severity="info">
+                            Источник — файл «{imported.name}». Во ФГИС уйдёт только JSON из файла.
+                            Данные формы останутся без изменений.
+                          </Alert>
+                          <dl className="project-draft-summary">
+                            <div>
+                              <dt>Заявитель</dt>
+                              <dd>{imported.applicant || 'Не указан'}</dd>
+                            </div>
+                            <div>
+                              <dt>ИНН заявителя</dt>
+                              <dd>{imported.inn || 'Не указан'}</dd>
+                            </div>
+                            <div>
+                              <dt>Изготовитель</dt>
+                              <dd>{imported.manufacturer || 'Не указан'}</dd>
+                            </div>
+                            <div>
+                              <dt>Продукция</dt>
+                              <dd>{imported.product || 'Не указана'}</dd>
+                            </div>
+                          </dl>
+                          {imported.differences.length > 0 && (
+                            <Alert severity="warning">
+                              Сведения из файла отличаются от формы. Проверьте следующие поля —{' '}
+                              {imported.differences.join(', ')}.
+                            </Alert>
+                          )}
+                          <details className="project-draft-details">
+                            <summary>Тело запроса из файла</summary>
+                            <pre>{imported.body}</pre>
+                          </details>
+                          <FormControlLabel
+                            control={
+                              <Checkbox
+                                disabled={busy}
+                                checked={confirmedFile}
+                                onChange={(e) => setConfirmedFile(e.target.checked)}
+                              />
+                            }
+                            label={`Подтверждаю отправку файла и привязку ID ФГИС к декларации ${source.reference}`}
+                          />
+                        </>
+                      )}
+                      <Button disabled={busy} onClick={returnToForm}>
+                        Вернуться к форме
+                      </Button>
+                    </Stack>
+                  ) : (
+                    <>
+                      <Typography variant="body2" color="text.secondary">
+                        Проверьте данные из формы. Можно отправить неполный черновик и дополнить его
+                        во ФГИС перед подписанием.
+                      </Typography>
+                      {isDirty && (
+                        <Alert severity="info">
+                          В черновик войдут несохранённые правки. Сохраните их в проекте отдельно.
+                        </Alert>
+                      )}
+                      <ReviewDraft source={source} values={values} update={setValues} busy={busy} />
+                    </>
                   )}
-                  <ReviewDraft source={source} values={values} update={setValues} busy={busy} />
-                  <ToggleButtonGroup
-                    fullWidth
-                    exclusive
-                    color="primary"
-                    disabled={busy}
-                    aria-label="Способ отправки"
-                    value={extension ? 'extension' : 'server'}
-                    onChange={(_, value) => {
-                      if (value) {
-                        setChoice(value);
-                        setError('');
-                      }
-                    }}
-                  >
-                    <ToggleButton value="extension">Через расширение</ToggleButton>
-                    <ToggleButton value="server">Через сервер</ToggleButton>
-                  </ToggleButtonGroup>
+                  {!isDesktop && (
+                    <ToggleButtonGroup
+                      fullWidth
+                      exclusive
+                      color="primary"
+                      disabled={busy}
+                      aria-label="Способ отправки"
+                      value={extension ? 'extension' : 'server'}
+                      onChange={(_, value) => {
+                        if (value) {
+                          setChoice(value);
+                          setError('');
+                        }
+                      }}
+                    >
+                      <ToggleButton value="extension">Через расширение</ToggleButton>
+                      <ToggleButton value="server">Через сервер</ToggleButton>
+                    </ToggleButtonGroup>
+                  )}
                   {extension ? (
                     <Stack spacing={1}>
                       <Typography variant="body2">
@@ -547,7 +647,11 @@ export function SendProjectDraft({ document, disabled, onReview, onLinked }: Pro
                       }}
                       inputProps={{ spellCheck: false, autoCapitalize: 'none' }}
                       error={!!input.trim() && !bearer}
-                      helperText="Токен передаётся через сервер проекта в ФГИС. В браузере он хранится только в памяти вкладки."
+                      helperText={
+                        isDesktop
+                          ? 'Токен передаётся с этого компьютера напрямую во ФГИС. Проект получит только ID черновика.'
+                          : 'Токен передаётся через сервер проекта в ФГИС. В браузере он хранится только в памяти вкладки.'
+                      }
                     />
                   )}
                 </>
@@ -569,7 +673,23 @@ export function SendProjectDraft({ document, disabled, onReview, onLinked }: Pro
                 Повторить привязку
               </Button>
             )}
-            {!finished && (
+            {!finished && isDesktop && (
+              <Button component="label" variant="outlined" disabled={busy || changed}>
+                Загрузить JSON
+                <input
+                  type="file"
+                  hidden
+                  accept=".json,application/json"
+                  disabled={busy || changed}
+                  onChange={(event) => {
+                    const file = event.target.files?.[0];
+                    event.target.value = '';
+                    if (file) void loadJson(file);
+                  }}
+                />
+              </Button>
+            )}
+            {!finished && !imported && !importError && (
               <SaveDraftJson
                 getSource={() => source}
                 reference={source.reference}

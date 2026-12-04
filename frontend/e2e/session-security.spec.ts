@@ -23,7 +23,7 @@ async function fixture(page: Page) {
 test('Pages accepts a successful login without a refresh cookie and preserves the requested route', async ({ page }) => {
   const pagesOrigin = 'http://localhost:5188';
   const serverOrigin = 'http://127.0.0.1:5188';
-  const destination = '/crpt?environment=sandbox';
+  const destination = '/crpt?service=catalog&environment=sandbox';
   let refreshes = 0;
   await page.route(`${serverOrigin}/api/**`, async route => {
     const headers = {

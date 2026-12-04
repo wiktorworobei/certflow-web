@@ -13,8 +13,10 @@ import {
 } from '@mui/material';
 import { LockOutlined, PlayArrowRounded } from '@mui/icons-material';
 import { useWorkspace } from '../common';
+import { isDesktop } from '../desktopRuntime';
 import { formBody, initialValues, isRecord } from './registryData';
 import {
+  createdDraftId,
   declarationsUrl,
   failureMessage,
   methods,
@@ -132,9 +134,11 @@ export function FgisMethods({ token, busy, setBusy, onLogin }: Props) {
         </div>
         <p>{method.description}</p>
         <Typography variant="body2" color="text.secondary">
-          Запрос передаётся через сервер проекта.{' '}
+          {isDesktop
+            ? 'Запрос уходит с этого компьютера прямо во ФГИС. Сервер проекта не получает токен.'
+            : 'Запрос передаётся через сервер проекта.'}{' '}
           {operation === 'list' &&
-            'Для получения списка сервер отправляет во ФГИС POST с параметрами отбора в теле JSON.'}
+            'Для получения списка используется POST с параметрами отбора в теле JSON.'}
         </Typography>
         {needsId && (
           <TextField
@@ -213,20 +217,17 @@ export function FgisMethods({ token, busy, setBusy, onLogin }: Props) {
               ) : (
                 <p>Ответ получен без тела.</p>
               )}
-              {operation === 'draft' &&
-                isRecord(result.data) &&
-                validId(String(result.data.id)) && (
-                  <Button
-                    onClick={() => {
-                      if (!isRecord(result.data)) return;
-                      setId(String(result.data.id));
-                      setOperation('read');
-                      clearResponse();
-                    }}
-                  >
-                    Подставить ID в запрос карточки
-                  </Button>
-                )}
+              {operation === 'draft' && createdDraftId(result.data) && (
+                <Button
+                  onClick={() => {
+                    setId(createdDraftId(result.data));
+                    setOperation('read');
+                    clearResponse();
+                  }}
+                >
+                  Подставить ID в запрос карточки
+                </Button>
+              )}
               {operation === 'read' &&
                 canEdit &&
                 isRecord(result.data) &&
