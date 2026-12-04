@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Передача черновика · ЗNAK → ФГИС</title>
+  <link rel="stylesheet" href="draft.css">
+  <script src="draft.js" defer></script>
+</head>
+<body>
+  <header>
+    <img src="icon-48.png" alt="" width="26" height="26">
+    <strong>ЗNAK</strong>
+    <span>ФГИС Росаккредитация</span>
+  </header>
+  <main>
+    <h1>Передача черновика</h1>
+    <section id="review" hidden>
+      <div class="meta">
+        <strong id="reference"></strong>
+        <span id="origin"></span>
+      </div>
+      <dl>
+        <dt>Заявитель</dt><dd id="applicant"></dd>
+        <dt>Изготовитель</dt><dd id="manufacturer"></dd>
+        <dt>Продукция</dt><dd id="product"></dd>
+      </dl>
+      <details>
+        <summary>Проверить JSON и адрес отправки</summary>
+        <code id="endpoint"></code>
+        <pre id="body"></pre>
+      </details>
+    </section>
+    <section id="controls" hidden>
+      <label for="token">Токен ФГИС</label>
+      <input id="token" type="password" autocomplete="off" spellcheck="false" autocapitalize="none"
+             placeholder="Вставьте токен с Bearer или без него" aria-describedby="hint">
+      <p id="hint">Расширение отправит токен только на srd.fsa.gov.ru для одного запроса. Проект его не получит.</p>
+      <label class="check">
+        <input id="confirm" type="checkbox" autocomplete="off">
+        Подтверждаю создание черновика в рабочем кабинете ФГИС
+      </label>
+      <p>Пустые поля можно заполнить позже. Подпись и регистрация выполняются отдельно.</p>
+    </section>
+    <div id="result" role="status" aria-live="polite">Загружаем данные из проекта…</div>
+    <div class="actions">
+      <button id="cancel" type="button">Отмена</button>
+      <button id="send" type="button" class="primary" disabled>Создать черновик во ФГИС</button>
+      <button id="close" type="button" class="primary" hidden>Закрыть</button>
+    </div>
+  </main>
+</body>
+</html>

@@ -159,7 +159,43 @@ function checkRequest(request: Request, method: string, path: string) {
   }
 }
 
-test('приложение для Windows скачивается без токена ФГИС и перехода на GitHub', async ({ page }) => {
+test('во вкладке ФГИС можно скачать расширение и проверить подключение без токена', async ({
+  page,
+}) => {
+  const requests = await openFgis(page);
+  await page.getByRole('button', { name: 'Расширение для браузера' }).click();
+  const setup = page.getByRole('dialog', { name: 'Расширение «ЗNAK → ФГИС»' });
+  await expect(setup).toContainText('chrome://extensions');
+  await expect(setup.getByRole('status')).toContainText('Подключите расширение');
+  const pending = page.waitForEvent('download');
+  await setup.getByRole('link', { name: 'Скачать расширение' }).click();
+  const download = await pending;
+  expect(download.suggestedFilename()).toBe('fgis-extension.zip');
+  const files = unzipSync(await readFile(await download.path()));
+  expect(JSON.parse(new TextDecoder().decode(files['manifest.json'])).manifest_version).toBe(3);
+  for (const name of ['draft.html', 'draft.js', 'draft.css', 'draft-session.js', 'bridge.js'])
+    expect(files[name]?.length).toBeGreaterThan(0);
+  await page.evaluate(() => {
+    window.addEventListener('message', ({ data }) => {
+      if (data?.action === 'draft-status')
+        window.postMessage(
+          {
+            channel: 'znaq-fgis-response',
+            requestId: data.requestId,
+            response: { version: 1, supportsDraft: true },
+          },
+          location.origin,
+        );
+    });
+  });
+  await setup.getByRole('button', { name: 'Проверить подключение' }).click();
+  await expect(setup.getByRole('status')).toContainText('Расширение подключено');
+  expect(requests).toHaveLength(0);
+});
+
+test('приложение для Windows скачивается без токена ФГИС и перехода на GitHub', async ({
+  page,
+}) => {
   const requests = await openFgis(page, 'Viewer');
   const link = page.getByRole('link', { name: 'Скачать приложение для Windows' });
   const filename = 'znak-fgis-windows-x64.zip';

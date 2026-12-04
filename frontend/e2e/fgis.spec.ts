@@ -538,8 +538,7 @@ test('a saved SRD draft ID rejects another declaration from the same applicant',
   await expect(dialog.getByRole('button', { name: 'Учесть регистрацию', exact: true })).toHaveCount(0);
 });
 
-test('real extension connects the app to an existing tab, fills a draft and rejects an unpaired source', async () => {
-  test.setTimeout(90000);
+async function launchFgisExtension(extraArgs: string[] = []) {
   const folder = await mkdtemp(path.join(tmpdir(), 'znaq-fgis-test-')); const copy = path.join(folder, 'extension'); await cp(extension, copy, { recursive: true });
   const manifest = JSON.parse(await readFile(path.join(copy, 'manifest.json'), 'utf8'));
   // Pre-grant only the local fixture host; production asks for this via the popup user gesture.
@@ -547,13 +546,125 @@ test('real extension connects the app to an existing tab, fills a draft and reje
   // Windows uses the installed target browser; CI/Linux uses bundled Chromium.
   const channel = process.env.FGIS_TEST_BROWSER_CHANNEL || (process.platform === 'win32' ? 'msedge' : 'chromium');
   const context = await chromium.launchPersistentContext(path.join(folder, 'profile'), { channel, headless: true, viewport: { width: 1440, height: 1050 }, ignoreDefaultArgs: ['--disable-extensions'],
-    args: channel === 'chromium' ? [`--disable-extensions-except=${copy}`, `--load-extension=${copy}`] : ['--enable-unsafe-extension-debugging'] });
+    args: [...extraArgs, ...(channel === 'chromium' ? [`--disable-extensions-except=${copy}`, `--load-extension=${copy}`] : ['--enable-unsafe-extension-debugging'])] });
   try {
     if (channel !== 'chromium') {
       const cdp = await context.browser()!.newBrowserCDPSession();
       await cdp.send('Extensions.loadUnpacked', { path: copy }); await cdp.detach();
     }
     const worker = context.serviceWorkers()[0] ?? await context.waitForEvent('serviceworker');
+    return { context, worker };
+  } catch (error) {
+    await context.close();
+    throw error;
+  }
+}
+
+test('real extension creates an incomplete draft after confirmation and retries only the local link', async () => {
+  test.setTimeout(90000);
+  const appOrigin = new URL(test.info().project.use.baseURL!).origin;
+  const endpoint = 'https://srd.fsa.gov.ru/api/v1/srd/common/declarations/draft';
+  // The browser itself must not reach the registry even if the interception below stops working.
+  const { context, worker } = await launchFgisExtension([
+    '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE localhost',
+    '--proxy-server=http://127.0.0.1:1',
+    '--proxy-bypass-list=127.0.0.1;localhost',
+  ]);
+  try {
+    const direct: Request[] = [];
+    await context.route(url => /^https?:$/.test(url.protocol) && url.origin !== appOrigin, async route => {
+      const request = route.request();
+      if (request.url() !== endpoint || request.method() !== 'POST') return route.abort();
+      direct.push(request);
+      return route.fulfill({ status: 201, json: { idDeclaration: draftId, privateField: 'registry-only-value' } });
+    });
+    await worker.evaluate(async origin => {
+      const chrome = (globalThis as any).chrome;
+      await chrome.storage.local.set({ appOrigins: [origin] });
+      await chrome.scripting.registerContentScripts([{ id: 'draft-source', matches: ['http://127.0.0.1/*'], js: ['bridge.js'], runAt: 'document_idle' }]);
+    }, appOrigin);
+    const source = await context.newPage();
+    const { open, dialog, posts, links, document: declaration, gets } = await draftFixture(source, { conflict: true });
+    await source.evaluate(() => {
+      const messages: string[] = [];
+      (window as any).draftMessages = messages;
+      window.addEventListener('message', ({ data }) => {
+        if (data?.channel?.startsWith('znaq-fgis-')) messages.push(JSON.stringify(data));
+      });
+    });
+    await open.click();
+    await expect(dialog.getByRole('button', { name: 'Через расширение', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await expect(dialog.getByLabel('Bearer-токен')).toHaveCount(0);
+    const proceed = dialog.getByRole('button', { name: 'Продолжить в расширении', exact: true });
+    async function reviewDraft() {
+      const reviewOpened = context.waitForEvent('page');
+      await proceed.click();
+      const review = await reviewOpened;
+      await expect(review).toHaveURL(/^chrome-extension:\/\/[a-p]{32}\/draft\.html#[a-f0-9-]+$/);
+      await expect(review.locator('#body')).toContainText(declaration.product.name);
+      await expect(review.locator('#token')).toHaveAttribute('type', 'password');
+      return review;
+    }
+    const cancelled = await reviewDraft();
+    await cancelled.locator('#cancel').click();
+    await expect(proceed).toBeEnabled();
+    expect(direct).toHaveLength(0);
+    expect(links).toHaveLength(0);
+
+    const review = await reviewDraft();
+    const preview = JSON.parse(await review.locator('#body').textContent() ?? '');
+    expect(preview).toMatchObject({ idDeclaration: null, idDeclScheme: null, idGroups: [], product: { fullName: declaration.product.name } });
+    const readsBeforeConfirmation = gets();
+    await review.locator('#token').fill('Bearer ' + draftToken);
+    await expect(review.locator('#send')).toBeDisabled();
+    await review.locator('#confirm').check();
+    expect(direct).toHaveLength(0);
+    await review.locator('#send').click();
+    await expect(review.locator('#result')).toContainText(String(draftId));
+    await expect(dialog).toContainText(String(draftId));
+    expect(gets()).toBeGreaterThan(readsBeforeConfirmation);
+    expect(direct).toHaveLength(1);
+    expect(direct[0].headers().authorization).toBe('Bearer ' + draftToken);
+    expect(direct[0].headers()['content-type']).toMatch(/^application\/json\b/i);
+    expect(direct[0].postDataJSON()).toEqual(preview);
+    expect(direct[0].postData()).not.toContain(draftToken);
+    expect(direct[0].postData()).not.toContain('fixture-only-token');
+    const retry = dialog.getByRole('button', { name: 'Повторить привязку' });
+    await expect(retry).toBeVisible();
+    expect(links).toHaveLength(1);
+    await retry.click();
+    await expect.poll(() => declaration.workspace?.fgisDraft?.documentId).toBe(String(draftId));
+    expect(links).toHaveLength(2);
+    expect(direct).toHaveLength(1);
+    expect(posts).toHaveLength(0);
+    const traces = await source.evaluate(() => JSON.stringify([(window as any).draftMessages, localStorage, sessionStorage]));
+    expect(traces).not.toContain(draftToken);
+    expect(traces).not.toContain('registry-only-value');
+    expect(await worker.evaluate(async () => JSON.stringify(await (globalThis as any).chrome.storage.local.get(null)))).not.toContain(draftToken);
+
+    // A concurrent change between opening the extension and confirming must block the POST.
+    const second = await context.newPage();
+    const stale = await draftFixture(second);
+    await stale.open.click();
+    const nextReview = context.waitForEvent('page');
+    await stale.dialog.getByRole('button', { name: 'Продолжить в расширении' }).click();
+    const outdated = await nextReview;
+    await outdated.locator('#token').fill(draftToken);
+    await outdated.locator('#confirm').check();
+    stale.document.revision++;
+    await outdated.locator('#send').click();
+    await expect(outdated.locator('#result')).toContainText('Отправка отменена');
+    await expect(stale.dialog).toContainText('Декларация изменилась');
+    expect(direct).toHaveLength(1);
+    expect(stale.posts).toHaveLength(0);
+    expect(stale.links).toHaveLength(0);
+  } finally { await context.close(); }
+});
+
+test('real extension connects the app to an existing tab, fills a draft and rejects an unpaired source', async () => {
+  test.setTimeout(90000);
+  const { context, worker } = await launchFgisExtension();
+  try {
     // No request reaches the real registry; the target is an explicit HTML fixture.
     const html = '<!doctype html><html lang="ru"><head><meta charset="utf-8"><title>Черновик декларации — тест</title></head><body><form onsubmit="window.submitted=true;return false"><label>Наименование продукции<textarea id="product"></textarea></label><button type="submit">Подписать и зарегистрировать</button></form></body></html>';
     const number = 'ЕАЭС N RU Д-DE.PA10.B.12345/26';

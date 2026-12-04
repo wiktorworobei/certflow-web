@@ -25,6 +25,6 @@ button.addEventListener('click', async () => {
     const scripts = await chrome.scripting.getRegisteredContentScripts({ ids: [id] });
     if (!scripts.length) await chrome.scripting.registerContentScripts([{ id, matches: [pattern], js: ['bridge.js'], runAt: 'document_idle', persistAcrossSessions: true }]);
     await chrome.scripting.executeScript({ target: { tabId: currentTab.id }, files: ['bridge.js'] });
-    status.textContent = 'Подключено. Вернитесь в декларацию и нажмите «Перенести в ФГИС», затем «Проверить подключение».';
+    status.textContent = 'Подключено. В декларации нажмите «Отправить черновик во ФГИС» и выберите «Через расширение».';
   } catch (error) { status.textContent = error.message; button.disabled = false; }
 });

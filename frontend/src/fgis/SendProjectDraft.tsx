@@ -10,15 +10,19 @@ import {
   DialogTitle,
   Stack,
   TextField,
+  ToggleButton,
+  ToggleButtonGroup,
   Typography,
 } from '@mui/material';
 import { SendOutlined, FactCheckOutlined } from '@mui/icons-material';
 import { useWorkspace } from '../common';
 import { fgisApi } from '../fgisApi';
+import { fgisCabinetCardUrl } from '../fgisTransfer';
 import { api } from '../store';
 import { errorMessage, type Declaration, type SaveDeclaration } from '../types';
 import { failureMessage, parseToken, pretty, sendRequest, validId } from './declarations';
 import { useFgisSession } from './FgisSession';
+import { checkDraftExtension, createExtensionDraft } from './extensionDraft';
 import { SaveDraftJson } from './SaveDraftJson';
 import { projectDraftBody, projectDraftOmissions, projectDraftValues } from './projectDraft';
 import { apiField, fieldError, fields, groups, isRecord, type Values } from './registryData';
@@ -43,10 +47,12 @@ function ReviewDraft({
   source,
   values,
   update,
+  busy,
 }: {
   source: Declaration;
   values: Values;
   update: (values: Values) => void;
+  busy: boolean;
 }) {
   const omitted = projectDraftOmissions(source);
   const missing = codeFields.filter((field) => !values[field.name]).length;
@@ -95,6 +101,7 @@ function ReviewDraft({
             return (
               <TextField
                 key={field.name}
+                disabled={busy}
                 label={label}
                 value={values[field.name]}
                 inputProps={{ inputMode: field.kind === 'ids' ? 'text' : 'numeric' }}
@@ -178,10 +185,23 @@ export function SendProjectDraft({ document, disabled, onReview, onLinked }: Pro
   const [error, setError] = useState('');
   const [sentId, setSentId] = useState('');
   const [unlinked, setUnlinked] = useState(false);
-  const [acceptedWithoutId, setAcceptedWithoutId] = useState(false);
+  const [uncertain, setUncertain] = useState<'missing-id' | 'unknown'>();
+  const [choice, setChoice] = useState<'extension' | 'server'>();
+  const [connected, setConnected] = useState<boolean>();
+  const [probe, setProbe] = useState(0);
+  const extension = choice ? choice === 'extension' : !!connected;
+  const [waiting, setWaiting] = useState(false);
   const inFlight = useRef(false);
   const pending = useRef<AbortController | null>(null);
   const mounted = useRef(true);
+  useEffect(() => {
+    if (!source || sentId || uncertain) return;
+    const controller = new AbortController();
+    void checkDraftExtension(controller.signal).then((available) => {
+      if (!controller.signal.aborted) setConnected(available);
+    });
+    return () => controller.abort();
+  }, [source, probe, sentId, uncertain]);
   useEffect(() => {
     if (!source) return;
     const subscription = watch(() => setEdited(true));
@@ -197,24 +217,29 @@ export function SendProjectDraft({ document, disabled, onReview, onLinked }: Pro
   const linkedId = document.workspace?.fgisDraft?.documentId;
   const knownId = sentId || linkedId;
   const changed = edited || (!!source && source.revision !== document.revision);
+  const current = useRef({ changed, canEdit, disabled, document, firmId });
+  current.current = { changed, canEdit, disabled, document, firmId };
   const invalid = fields.some((field) => fieldError(field, values[field.name] ?? ''));
   const bearer = parseToken(input);
   const blocked =
     busy ||
     disabled ||
     changed ||
-    !bearer ||
+    (!choice && connected === undefined) ||
+    (extension ? !connected : !bearer) ||
     !canEdit ||
     !statusAllowsDraft(document) ||
     !source ||
     !!sentId ||
-    acceptedWithoutId ||
+    !!uncertain ||
     invalid;
 
   function prepare() {
     if (inFlight.current || disabled || !canEdit) return;
     const snapshot = { ...document, ...structuredClone(getValues()) };
     setEdited(false);
+    setConnected(undefined);
+    setChoice(undefined);
     setValues(projectDraftValues(snapshot));
     setSource(snapshot);
     onReview(true);
@@ -252,7 +277,9 @@ export function SendProjectDraft({ document, disabled, onReview, onLinked }: Pro
     setError('');
     const controller = new AbortController();
     pending.current = controller;
-    let sending = false;
+    let sending: 'extension' | 'server' | undefined;
+    const stillCurrent = (fresh: Declaration) =>
+      fresh.id === source.id && fresh.revision === source.revision && statusAllowsDraft(fresh);
     try {
       const fresh = await read({ firmId, id: source.id }, false).unwrap();
       if (controller.signal.aborted) return;
@@ -261,11 +288,7 @@ export function SendProjectDraft({ document, disabled, onReview, onLinked }: Pro
         setUnlinked(false);
         return;
       }
-      if (
-        fresh.revision !== source.revision ||
-        !statusAllowsDraft(fresh) ||
-        fresh.id !== source.id
-      ) {
+      if (!stillCurrent(fresh)) {
         setError(staleMessage);
         return;
       }
@@ -274,25 +297,84 @@ export function SendProjectDraft({ document, disabled, onReview, onLinked }: Pro
         return;
       }
       const body = JSON.stringify(projectDraftBody(source, values));
-      sending = true;
-      const { data } = await sendRequest(firmId, bearer, 'draft', '', body, controller.signal);
-      if (controller.signal.aborted) return;
-      setToken(bearer);
+      let id: string;
+      if (extension) {
+        sending = 'extension';
+        setChoice('extension');
+        if (!(await checkDraftExtension(controller.signal))) {
+          if (!controller.signal.aborted) {
+            setConnected(false);
+            setError('Расширение не ответило. Подключите эту вкладку заново.');
+          }
+          return;
+        }
+        if (controller.signal.aborted) return;
+        setWaiting(true);
+        const result = await createExtensionDraft(
+          {
+            body,
+            declarationId: source.id,
+            revision: source.revision,
+            reference: source.reference,
+          },
+          async () => {
+            const latest = await read({ firmId, id: source.id }, false).unwrap();
+            const state = current.current;
+            if (
+              state.changed ||
+              !state.canEdit ||
+              state.disabled ||
+              state.firmId !== firmId ||
+              !stillCurrent(state.document) ||
+              !stillCurrent(latest)
+            )
+              throw new Error(staleMessage);
+            if (!controller.signal.aborted) setWaiting(false);
+          },
+          controller.signal,
+        );
+        if (!mounted.current || result.outcome === 'cancelled') return;
+        if (result.outcome === 'rejected') {
+          setError(
+            `ФГИС отклонила запрос (HTTP ${result.status}). Проверьте сообщение в окне расширения.`,
+          );
+          return;
+        }
+        if (result.outcome !== 'created') {
+          setUncertain(result.outcome);
+          return;
+        }
+        id = result.id;
+      } else {
+        sending = 'server';
+        const { data } = await sendRequest(firmId, bearer, 'draft', '', body, controller.signal);
+        if (controller.signal.aborted) return;
+        setToken(bearer);
+        id = isRecord(data) ? String(data.id ?? '') : '';
+      }
       setInput('');
-      const id = isRecord(data) ? String(data.id ?? '') : '';
       if (!validId(id)) {
-        setAcceptedWithoutId(true);
+        setUncertain('missing-id');
         return;
       }
       setSentId(id);
       await linkDraft(source, id);
     } catch (reason) {
       if (!controller.signal.aborted)
-        setError(sending ? failureMessage(reason) : errorMessage(reason));
+        setError(
+          sending === 'server'
+            ? failureMessage(reason)
+            : sending === 'extension' && reason instanceof Error
+              ? reason.message
+              : errorMessage(reason),
+        );
     } finally {
       pending.current = null;
       inFlight.current = false;
-      if (mounted.current) setBusy(false);
+      if (mounted.current) {
+        setBusy(false);
+        setWaiting(false);
+      }
     }
   }
 
@@ -305,7 +387,7 @@ export function SendProjectDraft({ document, disabled, onReview, onLinked }: Pro
   }
 
   if (!canEdit && !linkedId) return null;
-  const success = !!sentId || acceptedWithoutId;
+  const finished = !!sentId || !!uncertain;
   return (
     <>
       {knownId && !unlinked ? (
@@ -328,7 +410,7 @@ export function SendProjectDraft({ document, disabled, onReview, onLinked }: Pro
           >
             {unlinked
               ? 'Связать черновик ' + sentId
-              : acceptedWithoutId
+              : uncertain
                 ? 'Проверить отправку во ФГИС'
                 : 'Отправить черновик во ФГИС'}
           </Button>
@@ -342,14 +424,16 @@ export function SendProjectDraft({ document, disabled, onReview, onLinked }: Pro
               <Typography variant="subtitle2">
                 {source.reference} · {source.title}
               </Typography>
-              {success ? (
+              {finished ? (
                 <>
                   {sentId ? (
                     <Alert severity="success">Создан черновик ФГИС · ID {sentId}</Alert>
                   ) : (
                     <Alert severity="warning">
-                      ФГИС приняла запрос без ID. Проверьте список деклараций перед повторной
-                      отправкой.
+                      {uncertain === 'unknown'
+                        ? 'Не удалось узнать результат отправки. Черновик мог быть создан.'
+                        : 'ФГИС приняла запрос без ID.'}{' '}
+                      Проверьте список деклараций перед повторной отправкой.
                     </Alert>
                   )}
                   {isDirty && (
@@ -357,10 +441,21 @@ export function SendProjectDraft({ document, disabled, onReview, onLinked }: Pro
                       Закройте окно и сохраните правки в проекте, чтобы перейти в реестр ФГИС.
                     </Alert>
                   )}
-                  <Typography>
-                    Сверьте сведения в реестре и перейдите в кабинет ФГИС для подписания. Черновик
-                    ещё не подписан и не зарегистрирован.
-                  </Typography>
+                  {sentId && (
+                    <Typography>
+                      Сверьте сведения в реестре и перейдите в кабинет ФГИС для подписания. Черновик
+                      ещё не подписан и не зарегистрирован.
+                    </Typography>
+                  )}
+                  <Button
+                    component="a"
+                    href={fgisCabinetCardUrl(sentId) ?? 'https://srd.fsa.gov.ru/srd'}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    variant="outlined"
+                  >
+                    Открыть кабинет ФГИС
+                  </Button>
                 </>
               ) : (
                 <>
@@ -373,35 +468,108 @@ export function SendProjectDraft({ document, disabled, onReview, onLinked }: Pro
                       В черновик войдут несохранённые правки. Сохраните их в проекте отдельно.
                     </Alert>
                   )}
-                  <ReviewDraft source={source} values={values} update={setValues} />
-                  <TextField
-                    label="Bearer-токен"
-                    type="password"
-                    autoComplete="off"
-                    value={input}
+                  <ReviewDraft source={source} values={values} update={setValues} busy={busy} />
+                  <ToggleButtonGroup
+                    fullWidth
+                    exclusive
+                    color="primary"
                     disabled={busy}
-                    onChange={(event) => setInput(event.target.value)}
-                    inputProps={{ spellCheck: false, autoCapitalize: 'none' }}
-                    error={!!input.trim() && !bearer}
-                    helperText="Токен передаётся через сервер проекта в ФГИС. В браузере он хранится только в памяти вкладки."
-                  />
+                    aria-label="Способ отправки"
+                    value={extension ? 'extension' : 'server'}
+                    onChange={(_, value) => {
+                      if (value) {
+                        setChoice(value);
+                        setError('');
+                      }
+                    }}
+                  >
+                    <ToggleButton value="extension">Через расширение</ToggleButton>
+                    <ToggleButton value="server">Через сервер</ToggleButton>
+                  </ToggleButtonGroup>
+                  {extension ? (
+                    <Stack spacing={1}>
+                      <Typography variant="body2">
+                        Запрос уйдёт с этого компьютера напрямую во ФГИС. Введите токен и
+                        подтвердите создание черновика в отдельном окне расширения. В проект
+                        вернётся только ID.
+                      </Typography>
+                      {connected ? (
+                        <Alert severity="info" role="status">
+                          {waiting
+                            ? 'Ожидаем подтверждения в окне расширения. Оставьте эту вкладку открытой.'
+                            : busy
+                              ? 'Ожидаем результат отправки.'
+                              : 'Расширение ЗNAK подключено.'}
+                        </Alert>
+                      ) : (
+                        <>
+                          <Typography variant="body2">
+                            Распакуйте ZIP и загрузите папку через «Загрузить распакованное
+                            расширение» в режиме разработчика браузера. На этой странице нажмите
+                            значок «ЗNAK → ФГИС» и выберите «Подключить эту вкладку ЗNAK». Если
+                            расширение уже установлено, обновите его и заново подключите вкладку.
+                          </Typography>
+                          <Stack direction="row" flexWrap="wrap" gap={1}>
+                            <Button
+                              component="a"
+                              href={`${import.meta.env.BASE_URL}fgis-extension.zip`}
+                              download
+                            >
+                              Скачать расширение
+                            </Button>
+                            <Button
+                              variant="outlined"
+                              disabled={connected === undefined}
+                              onClick={() => {
+                                setError('');
+                                setConnected(undefined);
+                                setProbe((n) => n + 1);
+                              }}
+                            >
+                              {connected === undefined
+                                ? 'Проверяем подключение…'
+                                : 'Проверить подключение'}
+                            </Button>
+                          </Stack>
+                        </>
+                      )}
+                    </Stack>
+                  ) : (
+                    <TextField
+                      label="Bearer-токен"
+                      type="password"
+                      autoComplete="off"
+                      value={input}
+                      disabled={busy}
+                      onChange={(event) => {
+                        setChoice('server');
+                        setInput(event.target.value);
+                      }}
+                      inputProps={{ spellCheck: false, autoCapitalize: 'none' }}
+                      error={!!input.trim() && !bearer}
+                      helperText="Токен передаётся через сервер проекта в ФГИС. В браузере он хранится только в памяти вкладки."
+                    />
+                  )}
                 </>
               )}
-              {(error || (!success && changed)) && (
+              {(error || (!finished && changed)) && (
                 <Alert severity="error">{error || staleMessage}</Alert>
               )}
             </Stack>
           </DialogContent>
           <DialogActions disableSpacing sx={{ flexWrap: 'wrap', gap: 1 }}>
-            <Button onClick={close} disabled={busy}>
-              {success ? 'Закрыть' : 'Отмена'}
+            <Button
+              onClick={() => (waiting ? pending.current?.abort() : close())}
+              disabled={busy && !waiting}
+            >
+              {finished ? 'Закрыть' : 'Отмена'}
             </Button>
             {unlinked && (
               <Button onClick={() => void submit(true)} disabled={busy}>
                 Повторить привязку
               </Button>
             )}
-            {!success && (
+            {!finished && (
               <SaveDraftJson
                 getSource={() => source}
                 reference={source.reference}
@@ -409,7 +577,7 @@ export function SendProjectDraft({ document, disabled, onReview, onLinked }: Pro
                 disabled={invalid || changed || busy}
               />
             )}
-            {success ? (
+            {finished ? (
               <Button
                 variant="contained"
                 component={Link}
@@ -420,7 +588,13 @@ export function SendProjectDraft({ document, disabled, onReview, onLinked }: Pro
               </Button>
             ) : (
               <Button variant="contained" disabled={blocked} onClick={() => void submit()}>
-                {busy ? 'Отправляем…' : 'Отправить черновик'}
+                {waiting
+                  ? 'Ждём подтверждения…'
+                  : busy
+                    ? 'Отправляем…'
+                    : extension
+                      ? 'Продолжить в расширении'
+                      : 'Отправить черновик'}
               </Button>
             )}
           </DialogActions>

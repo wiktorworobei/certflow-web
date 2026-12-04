@@ -1,9 +1,24 @@
-import { useState } from 'react';
-import { Button, Chip, Paper, Tab, Tabs, TextField, Typography } from '@mui/material';
+import { useEffect, useState } from 'react';
+import {
+  Alert,
+  Button,
+  Chip,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
+  Paper,
+  Stack,
+  Tab,
+  Tabs,
+  TextField,
+  Typography,
+} from '@mui/material';
 import {
   ArrowForwardRounded,
   CodeRounded,
   DescriptionOutlined,
+  ExtensionOutlined,
   FileDownloadOutlined,
   KeyOutlined,
   LoginRounded,
@@ -14,10 +29,113 @@ import { PageTitle } from '../common';
 import { CertificatePicker, useSigningCertificates } from '../CertificatePicker';
 import { useSearchParams } from 'react-router-dom';
 import { useFgisSession } from '../fgis/FgisSession';
+import { checkDraftExtension } from '../fgis/extensionDraft';
 import { parseToken, validId } from '../fgis/declarations';
 import { FgisMethods } from '../fgis/FgisMethods';
 import { FgisRegistry } from '../fgis/FgisRegistry';
 import '../fgis/fgis.css';
+
+function ExtensionSetup() {
+  const [open, setOpen] = useState(false);
+  const [probe, setProbe] = useState(0);
+  const [connected, setConnected] = useState<boolean>();
+  useEffect(() => {
+    if (!open) return;
+    const controller = new AbortController();
+    void checkDraftExtension(controller.signal).then((available) => {
+      if (!controller.signal.aborted) setConnected(available);
+    });
+    return () => controller.abort();
+  }, [open, probe]);
+  return (
+    <>
+      <Button
+        variant="contained"
+        startIcon={<ExtensionOutlined />}
+        onClick={() => {
+          setConnected(undefined);
+          setOpen(true);
+        }}
+      >
+        Расширение для браузера
+      </Button>
+      <Dialog
+        open={open}
+        onClose={() => setOpen(false)}
+        fullWidth
+        maxWidth="sm"
+        aria-labelledby="extension-setup-title"
+      >
+        <DialogTitle id="extension-setup-title">Расширение «ЗNAK → ФГИС»</DialogTitle>
+        <DialogContent dividers>
+          <Stack spacing={2}>
+            <Typography variant="body2">
+              Создавайте черновики прямо из редактора. Расширение отправляет данные с вашего
+              компьютера во ФГИС. Устанавливать приложение для Windows и сохранять JSON не нужно.
+            </Typography>
+            <Alert role="status" severity={connected ? 'success' : 'info'}>
+              {connected === undefined
+                ? 'Проверяем подключение…'
+                : connected
+                  ? 'Расширение подключено. Можно отправлять черновики.'
+                  : 'Подключите расширение на этой вкладке. Если у вас старая версия, обновите её.'}
+            </Alert>
+            <Stack direction="row" gap={1} flexWrap="wrap">
+              <Button
+                component="a"
+                variant="contained"
+                startIcon={<FileDownloadOutlined />}
+                href={`${import.meta.env.BASE_URL}fgis-extension.zip`}
+                download
+              >
+                Скачать расширение
+              </Button>
+              <Button
+                variant="outlined"
+                disabled={connected === undefined}
+                onClick={() => {
+                  setConnected(undefined);
+                  setProbe((n) => n + 1);
+                }}
+              >
+                Проверить подключение
+              </Button>
+            </Stack>
+            <Typography variant="subtitle2">Как подключить расширение</Typography>
+            <Stack
+              component="ol"
+              spacing={1}
+              sx={{ pl: 2.5, listStyle: 'decimal', typography: 'body2' }}
+            >
+              <li>Распакуйте ZIP в постоянную папку на компьютере.</li>
+              <li>
+                Откройте <code>chrome://extensions</code> в Chrome, <code>edge://extensions</code> в
+                Edge или <code>browser://extensions</code> в Яндекс Браузере.
+              </li>
+              <li>
+                Включите режим разработчика, нажмите «Загрузить распакованное расширение» и выберите
+                папку с файлом manifest.json. Для обновления замените файлы в прежней папке и
+                перезагрузите расширение.
+              </li>
+              <li>
+                Обновите страницу ЗNAK. Нажмите значок расширения, выберите «Подключить эту вкладку
+                ЗNAK» и разрешите доступ к сайту.
+              </li>
+            </Stack>
+            <Typography variant="body2">
+              В сохранённой декларации нажмите «Отправить черновик во ФГИС» → «Через расширение» →
+              «Продолжить в расширении». Проверьте данные и введите токен только в окне расширения.
+              Подписание выполняется в кабинете ФГИС.
+            </Typography>
+          </Stack>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setOpen(false)}>Закрыть</Button>
+        </DialogActions>
+      </Dialog>
+    </>
+  );
+}
 
 function SignIn() {
   const [signature, setSignature] = useState(false);
@@ -90,11 +208,12 @@ export default function Fgis() {
         title="ФГИС. Росаккредитация"
         subtitle="Сервис регистрации деклараций о соответствии"
       >
+        <ExtensionSetup />
         <Button
           component="a"
           href={`${import.meta.env.BASE_URL}znak-fgis-windows-x64.zip`}
           download="znak-fgis-windows-x64.zip"
-          variant="contained"
+          variant="outlined"
           startIcon={<FileDownloadOutlined />}
           title="Windows x64 · ZIP, 2,5 МБ. Распакуйте архив и запустите znak-fgis.exe, чтобы открыть JSON и передать черновик во ФГИС."
         >

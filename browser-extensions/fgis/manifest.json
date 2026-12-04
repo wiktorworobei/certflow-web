@@ -1,9 +1,9 @@
 {
   "manifest_version": 3,
   "name": "ЗNAK → ФГИС",
-  "version": "1.1.1",
+  "version": "1.2.0",
   "icons": { "16": "icon-16.png", "32": "icon-32.png", "48": "icon-48.png", "128": "icon-128.png" },
-  "description": "Перенос сведений декларации, проверка черновиков ФГИС и работа с открытым кабинетом «Платежи» НИА.",
+  "description": "Создание и проверка черновиков ФГИС, заполнение открытой декларации и работа с кабинетом «Платежи» НИА.",
   "permissions": ["activeTab", "scripting", "storage"],
   "host_permissions": ["https://srd.fsa.gov.ru/*", "https://pay.niakk.ru/*"],
   "optional_host_permissions": ["https://*/*", "http://localhost/*", "http://127.0.0.1/*"],
