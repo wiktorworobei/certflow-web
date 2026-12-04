@@ -87,8 +87,6 @@ img { max-width: 100%; }
 .eyebrow { color: var(--teal); font-weight: 700; margin-bottom: 12px; font-size: .875rem; }
 .section-heading h2, .final-inner h2 { font-size: clamp(2.15rem, 4.65vw, 4rem); text-wrap: balance; }
 .section-heading > p:not(.eyebrow) { margin-top: 15px; color: var(--muted); font-size: clamp(1rem, 1.5vw, 1.1875rem); max-width: 660px; }
-.scenario-note { display: flex; align-items: flex-start; gap: 12px; color: var(--muted); margin-top: 22px; max-width: 860px; }
-.scenario-note .icon { color: var(--teal); margin-top: .18em; }
 .scenario-stage noscript ol { margin: 0; display: grid; gap: .5rem; }
 .module-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 15px; align-items: start; }
 .module, .workspace-card { padding: clamp(20px, 2.7vw, 34px); border: 1px solid var(--line); border-radius: var(--radius); min-height: 100%; background: #fcfefe; }
@@ -99,15 +97,11 @@ img { max-width: 100%; }
 .module--edo .module-icon { color: #3d5f86; background: #eaf1f9; }
 .module h3, .workspace-card h3 { font-size: clamp(1.35rem, 1.9vw, 1.75rem); margin-bottom: 10px; }
 .module > p, .workspace-card > p { color: var(--muted); }
-.module > p { margin-bottom: 19px; }
-.module details { border-top: 1px solid var(--line); }
-.module details + details { margin-top: 2px; }
+
 summary { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; list-style: none; font-weight: 700; color: var(--ink); }
 summary::-webkit-details-marker { display: none; }
 summary::after { content: "+"; color: var(--teal); font-size: 1.35em; line-height: 1.1; font-weight: 400; flex: none; }
 details[open] > summary::after { content: "−"; }
-.module summary { min-height: 44px; padding: 12px 0 5px; font-size: .9375rem; }
-.module details p, .faq-list details p { padding: 4px 0 13px; color: var(--muted); }
 .workspace-card { color: #f2faf9; background: #183c40; border-color: #183c40; }
 .workspace-card .module-icon { color: var(--dark); background: var(--aqua); }
 .workspace-card > p { color: #cfdfdf; }
@@ -151,4 +145,18 @@ details[open] > summary::after { content: "−"; }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; }
+}
+
+.section--benefits { background: white; }
+.benefit-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(18px, 3vw, 36px); }
+.benefit { min-width: 0; border-top: 2px solid #85ced1; padding-block: 20px 2px; }
+.benefit .module-icon { margin-bottom: 13px; }
+.benefit h3 { font-size: clamp(1.3rem, 2.2vw, 1.75rem); margin-bottom: 9px; }
+.benefit p { color: var(--muted); max-width: 38ch; }
+.module > .module-label, .workspace-card > .module-label { font-size: .875rem; font-weight: 700; color: var(--teal); margin: 0 0 8px; }
+.workspace-card > .module-label { color: #b6e4df; }
+.module > p:last-child { margin-bottom: 0; }
+.faq-list p > a { color: var(--teal); text-underline-offset: .15em; }
+@media (max-width: 675px) {
+  .benefit-grid { grid-template-columns: minmax(0, 1fr); gap: 20px; }
 }
