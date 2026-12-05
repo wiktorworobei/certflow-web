@@ -41,6 +41,7 @@ type HttpTrace = {
   requestBytes: number;
   status: number;
   httpVersion: string;
+  peerSha256?: string | null;
   responseHeaders: [string, string][];
   contentType: string | null;
   responseBytes: number;
@@ -105,6 +106,9 @@ function details(t: HttpTrace, status: number, args: Record<string, unknown>) {
     'Тело запроса · ' + t.requestBytes + ' байт',
     request,
     '← ' + t.httpVersion + ' ' + status + ' · ' + (t.contentType || 'тип не указан'),
+    ...(t.peerSha256 && /^[0-9a-f]{64}$/i.test(t.peerSha256)
+      ? ['TLS · Сертификат проверен · SHA-256 ' + t.peerSha256]
+      : []),
     ...headerLines(t.responseHeaders),
     'Тело ответа · ' + t.responseBytes + ' байт' + (t.truncated ? ' · фрагмент' : ''),
     response,
