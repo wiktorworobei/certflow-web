@@ -9,6 +9,25 @@ const declarationId = 34567;
 const draftId = 34568;
 const otherId = 45678;
 const token = 'fixture-fgis-token';
+const postmanList = {
+  size: 10,
+  page: 0,
+  count: 1,
+  filter: {
+    status: [],
+    idDeclType: [],
+    idCertObjectType: [],
+    idProductType: [],
+    idGroupRU: [],
+    idGroupEEU: [],
+    idTechReg: [],
+    idApplicantType: [],
+    regDate: { minDate: '', maxDate: '' },
+    endDate: { minDate: '', maxDate: '' },
+    columnsSearch: [],
+  },
+  columnsSort: [{ column: 'id', sort: 'DESC' }],
+};
 const declaration = {
   idDeclaration: declarationId,
   number: 'TEST-123',
@@ -253,13 +272,7 @@ test('список и карточка ФГИС используют разны�
   await page.getByRole('button', { name: /Список деклараций/ }).click();
   const parameters = page.getByLabel('Тело запроса');
   const defaults = JSON.parse(await parameters.inputValue());
-  expect(defaults).toMatchObject({
-    page: 0,
-    size: 10,
-    count: 5,
-    filter: { status: [], columnsSearch: [] },
-    columnsSort: [{ column: 'id', sort: 'DESC' }],
-  });
+  expect(defaults).toEqual(postmanList);
   const filter = {
     ...defaults.filter,
     status: [20],
@@ -469,7 +482,7 @@ async function openDeclarations(
   await expect(table).toContainText(declaration.applicant.fullName);
   await expect(table).toContainText(declaration.product.fullName);
   checkRequest(requests[0], 'POST', 'get');
-  expect(requests[0].postDataJSON()).toMatchObject({ page: 0, size: 10, count: 5 });
+  expect(requests[0].postDataJSON()).toEqual(postmanList);
   return { requests, table, openRow };
 }
 

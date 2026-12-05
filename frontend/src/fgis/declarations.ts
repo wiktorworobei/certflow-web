@@ -77,7 +77,7 @@ export type Operation = keyof typeof methods;
 export const listBody = {
   size: 10,
   page: 0,
-  count: isDesktop ? 1 : 5,
+  count: 1,
   filter: {
     status: [],
     idDeclType: [],
