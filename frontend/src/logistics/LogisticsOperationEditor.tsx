@@ -1,3 +1,4 @@
+import { isDesktop } from '../desktopRuntime';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
@@ -49,8 +50,9 @@ const postConsequences: Record<LogisticsType, string> = {
   Shipment: 'Коды будут сняты с остатков выбранного склада.',
   Transfer:
     'Коды перейдут со склада отправления на склад назначения. Общий остаток компании сохранится.',
-  Withdrawal:
-    'Коды будут сняты с остатков выбранного склада. Документ Честного знака оформляется отдельно.',
+  Withdrawal: isDesktop
+    ? 'Коды будут сняты с остатков выбранного склада.'
+    : 'Коды будут сняты с остатков выбранного склада. Документ Честного знака оформляется отдельно.',
 };
 
 function originalDraft(record: LogisticsOperation): LogisticsDraft {
@@ -138,7 +140,7 @@ export function LogisticsOperationEditor({
         prepared.destinationWarehouseId !== prepared.warehouseId)) &&
     (!prepared.markingBatchId || !!prepared.declarationId);
   const reportingLink =
-    record && posted && record.type === 'Withdrawal'
+    !isDesktop && record && posted && record.type === 'Withdrawal'
       ? `/crpt?${new URLSearchParams({
           service: 'documents',
           documentTab: 'withdrawal',

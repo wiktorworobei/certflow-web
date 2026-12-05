@@ -25,6 +25,7 @@ import {
   OpenInNewRounded,
   VpnKeyOffOutlined,
 } from '@mui/icons-material';
+import { Registry } from './Registry';
 import { PageTitle } from '../common';
 import { CertificatePicker, useSigningCertificates } from '../CertificatePicker';
 import { useSearchParams } from 'react-router-dom';
@@ -190,12 +191,25 @@ function SignIn() {
 }
 
 export default function Fgis() {
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
   const draftId = params.get('draftId') ?? '';
   const { token: savedToken, setToken } = useFgisSession();
-  const [tab, setTab] = useState<'login' | 'registry' | 'methods'>(
-    savedToken ? 'registry' : 'login',
-  );
+  const [initialTab] = useState(savedToken ? 'registry' : 'login');
+  const requested = params.get('tab');
+  const tab =
+    requested && ['login', 'registry', 'project', 'methods'].includes(requested)
+      ? requested
+      : initialTab;
+  function setTab(value: string) {
+    setParams(
+      (p) => {
+        p.set('tab', value);
+        if (value === 'project') p.delete('draftId');
+        return p;
+      },
+      { replace: true },
+    );
+  }
   const [input, setInput] = useState(savedToken);
   function updateToken(value: string) {
     setInput(value);
@@ -221,7 +235,7 @@ export default function Fgis() {
             <ExtensionSetup />
             <Button
               component="a"
-              href={`${import.meta.env.BASE_URL}znak-fgis-windows-x64.zip?v=3.1.3`}
+              href={`${import.meta.env.BASE_URL}znak-fgis-windows-x64.zip?v=3.1.4`}
               download="znak-fgis-windows-x64.zip"
               variant="outlined"
               startIcon={<FileDownloadOutlined />}
@@ -246,6 +260,9 @@ export default function Fgis() {
         value={tab}
         aria-label="Разделы ФГИС"
         className="fgis-tabs"
+        variant="scrollable"
+        scrollButtons="auto"
+        allowScrollButtonsMobile
         onChange={(_, value) => setTab(value)}
       >
         <Tab
@@ -259,9 +276,10 @@ export default function Fgis() {
           value="registry"
           icon={<DescriptionOutlined fontSize="small" />}
           iconPosition="start"
-          label="Декларации"
+          label="Декларации ФГИС"
           disabled={busy}
         />
+        <Tab value="project" label="Декларации проекта" disabled={busy} />
         <Tab
           value="methods"
           icon={<CodeRounded fontSize="small" />}
@@ -330,6 +348,9 @@ export default function Fgis() {
             </p>
           </section>
         </Paper>
+      )}
+      {tab === 'project' && (
+        <Registry project onLogin={() => setTab('login')} authenticated={!!token} />
       )}
       {tab === 'registry' && (
         <FgisRegistry

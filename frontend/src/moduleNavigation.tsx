@@ -6,7 +6,7 @@ import {
   DescriptionOutlined,
   FactCheckOutlined,
   GroupOutlined,
-  HistoryOutlined,
+  LinkOutlined,
   InboxOutlined,
   Inventory2Outlined,
   LocalShippingOutlined,
@@ -17,6 +17,8 @@ import {
   WarehouseOutlined,
 } from '@mui/icons-material';
 
+import { isDesktop } from './desktopRuntime';
+
 export const moduleLabels = {
   '/certification': 'Сертификация',
   '/crpt': 'Маркировка',
@@ -24,6 +26,7 @@ export const moduleLabels = {
   '/crm': 'CRM',
   '/tax': 'ФНС и ЭДО',
 } as const;
+export const markingHome = isDesktop ? '/marking' : '/crpt';
 export type ModuleRoute = keyof typeof moduleLabels;
 export type ModuleLink = {
   to: string;
@@ -52,7 +55,13 @@ export function logisticsSection(params: URLSearchParams) {
 }
 export function taxSection(params: URLSearchParams) {
   const tab = params.get('tab');
-  if (tab === 'upd' || tab === 'diadoc' || tab === 'report' || tab === 'settings' || tab === 'summary')
+  if (
+    tab === 'upd' ||
+    tab === 'diadoc' ||
+    tab === 'report' ||
+    tab === 'settings' ||
+    tab === 'summary'
+  )
     return tab;
   return params.size ? 'check' : 'summary';
 }
@@ -67,7 +76,6 @@ export function isCrptSummary(params: URLSearchParams) {
 const sectionContext: Partial<Record<ModuleRoute, string[]>> = {
   '/logistics': ['warehouseId', 'type', 'status', 'declarationId', 'batchId', 'itemCode'],
   '/tax': ['accountId', 'inn', 'kpp', 'dealId'],
-  '/crpt': ['environment', 'declarationId', 'service', 'documentTab', 'logisticsOperationId'],
 };
 export function routeModule(path: string): ModuleRoute | undefined {
   if (['/', '/overview', '/settings', '/team', '/development-plan'].includes(path))
@@ -92,12 +100,7 @@ export function moduleLinks(
   ): ModuleLink {
     const query = new URLSearchParams({ [param]: value });
     if (internal) {
-      const keep =
-        value === 'summary'
-          ? module === '/crpt'
-            ? ['environment']
-            : []
-          : (sectionContext[module] ?? []);
+      const keep = value === 'summary' ? [] : (sectionContext[module] ?? []);
       for (const key of keep) {
         const current = search.get(key);
         if (current !== null && key !== param) query.set(key, current);
@@ -135,31 +138,30 @@ export function moduleLinks(
     ];
   }
   if (module === '/crpt') {
-    const view = search.get('view');
-    const service =
-      search.get('service') ??
-      (search.has('documentTab') || search.has('logisticsOperationId') ? 'documents' : null);
-    const current =
-      pathname === '/marking'
-        ? ''
-        : pathname === '/crpt' && isCrptSummary(search)
-          ? 'summary'
-          : view === 'connection' || view === 'journal'
-            ? view
-            : service === 'suz' || service === 'documents'
-              ? service
-              : 'catalog';
+    const tab = search.get('tab');
+    const local = pathname === '/marking' && tab !== 'chz';
+    const current = local ? (tab === 'dmkod' || tab === 'documents' ? tab : 'links') : 'chz';
+    const declaration = search.get('declarationId');
+    const link = (id: string, label: string, icon: React.ReactNode): ModuleLink => {
+      const query = new URLSearchParams();
+      if (id !== 'chz') query.set('tab', id);
+      if (declaration) query.set('declarationId', declaration);
+      const to = id === 'chz' ? '/crpt' : '/marking';
+      return {
+        to:
+          current === id
+            ? pathname + (search.size ? '?' + search : '')
+            : to + (query.size ? '?' + query : ''),
+        label,
+        icon,
+        active: current === id,
+      };
+    };
     return [
-      section('view', 'summary', current, 'Сводка', <SpaceDashboardOutlined />),
-      section('service', 'catalog', current, 'Национальный каталог', <Inventory2Outlined />),
-      section('service', 'suz', current, 'Заказы кодов', <QrCode2Rounded />),
-      section('service', 'documents', current, 'Документы маркировки', <DescriptionOutlined />),
-      ...(canEdit
-        ? [
-            section('view', 'journal', current, 'История событий', <HistoryOutlined />),
-            section('view', 'connection', current, 'Подключение', <SettingsOutlined />),
-          ]
-        : []),
+      ...(!isDesktop ? [link('chz', 'Честный знак', <QrCode2Rounded />)] : []),
+      link('links', 'Связи с декларациями', <LinkOutlined />),
+      ...(canEdit ? [link('dmkod', 'Наша марка', <Inventory2Outlined />)] : []),
+      link('documents', 'Партии и коды', <DescriptionOutlined />),
     ];
   }
   return [

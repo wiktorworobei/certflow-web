@@ -1,16 +1,17 @@
 import { DeclarationBuilder } from '../DeclarationBuilder';
 import { SendProjectDraft } from '../fgis/SendProjectDraft';
 import { SaveDraftJson } from '../fgis/SaveDraftJson';
+import { isDesktop } from '../desktopRuntime';
 import { declarationTabs, emptyWorkspace, type DeclarationWorkspace } from '../workspaceTypes';
 import '../declarationWorkspace.css';
 import type { EvidenceWorkflow } from '../evidenceTypes';
 import { useEffect, useRef, useState } from 'react';
-import { Link as RouterLink, useNavigate, useParams } from 'react-router-dom';
+import { Link as RouterLink, useBlocker, useNavigate, useParams } from 'react-router-dom';
 import { FormProvider, useForm } from 'react-hook-form';
 import { yupResolver } from '@hookform/resolvers/yup';
 import * as yup from 'yup';
 import { Alert, Button, Dialog, DialogActions, DialogContent, DialogTitle, Link, Menu, MenuItem, TextField, Tooltip, Typography } from '@mui/material';
-import { ArrowBackRounded, SaveOutlined, FileDownloadOutlined, KeyboardArrowDownRounded, ArchiveOutlined, ContentCopyOutlined, UnarchiveOutlined } from '@mui/icons-material';
+import { ArrowBackRounded, CheckCircleOutlineRounded, SaveOutlined, FileDownloadOutlined, KeyboardArrowDownRounded, ArchiveOutlined, ContentCopyOutlined, UnarchiveOutlined } from '@mui/icons-material';
 import { ArchiveDeclarationDialog } from '../ArchiveDeclarationDialog';
 import { ArchiveSelectionDialog, type ArchiveSelection } from '../ArchiveSelectionDialog';
 import { DeclarationApplyFieldsDialog } from '../DeclarationApplyFieldsDialog';
@@ -19,7 +20,10 @@ import { ErrorState, Loading, useNotify, useWorkspace } from '../common';
 import { DeclarationStage } from '../DeclarationStage';
 import { dateTime, emptyDeclaration, errorMessage, statusLabels, type Declaration, type Party, type Product, type SaveDeclaration, type Status } from '../types';
 
+type SaveStage = 'Draft' | 'Ready';
+
 const schema: yup.ObjectSchema<SaveDeclaration> = yup.object({
+  fgisStage: yup.mixed<import('../types').FgisStage>().optional(),
   evidence: yup.mixed<EvidenceWorkflow>().optional(),
   workspace: yup.mixed<DeclarationWorkspace>().optional(),
   title: yup.string().trim().required('Укажите название документа').max(250), kind: yup.string().required(), scheme: yup.string().required(),
@@ -78,51 +82,65 @@ function DeclarationEditorForm({ id }: { id?: string }) {
   const [restoreTarget, setRestoreTarget] = useState<ArchiveSelection | null>(null);
   useEffect(() => { setRestoreTarget(null); }, [firmId, id]);
   const [reason, setReason] = useState(''); const [registrationNumber, setRegistrationNumber] = useState(''); const [registryUrl, setRegistryUrl] = useState(''); const [statusError, setStatusError] = useState('');
-  const readOnly = !canEdit || !!document && document.status !== 'Draft' && document.status !== 'InReview';
-  const canLeave = () => !dirty.current || window.confirm('Изменения не сохранены. Покинуть карточку?');
-  const close = () => { if (canLeave()) navigate('/declarations'); };
-  const copyDisabled = isDirty || saving || changing || exporting || copying;
+  const [receipt, setReceipt] = useState<Declaration>();
+  const sent = !!receipt || document?.fgisStage === 'Sent' || !!document?.workspace?.fgisDraft?.documentId;
+  const stage = document?.fgisStage ?? (document?.status === 'Ready' ? 'Ready' : 'Draft');
+  const readOnly = sent || !canEdit || !!document && document.status !== 'Draft' && document.status !== 'InReview';
+  const leaving = useBlocker(({ currentLocation, nextLocation }) =>
+    !!id && !readOnly && dirty.current && currentLocation.pathname !== nextLocation.pathname);
+  const busy = saving || changing || exporting || copying || form.formState.isSubmitting;
+  const copyDisabled = (!sent && isDirty) || busy || reviewingDraft;
   const copySource = document?.workspace?.copySource;
 
   async function copyDocument() {
-    if (!document || !canEdit || copyDisabled || dirty.current || saveInFlight.current || copyInFlight.current) return;
+    if (!document || !canEdit || copyDisabled || (!sent && dirty.current) || saveInFlight.current || copyInFlight.current) return;
     copyInFlight.current = true;
     try {
       const result = await copy({ firmId, id: document.id }).unwrap();
       if (!mounted.current) return;
       notify('Создана новая копия документа');
-      if (canLeave()) navigate(`/declarations/${result.id}`);
+      navigate(`/declarations/${result.id}`);
     } catch (error) { if (mounted.current) notify(errorMessage(error), 'error'); }
     finally { copyInFlight.current = false; }
   }
-  async function submit(data: SaveDeclaration, submitted: SaveDeclaration, automatic = false) {
+  async function submit(data: SaveDeclaration, submitted: SaveDeclaration, automatic = false, fgisStage?: SaveStage) {
     if (saveInFlight.current || readOnly) return;
     saveInFlight.current = true;
     setServerError('');
     if (automatic) setAutosaving(true);
     try {
-      const result = await save({ firmId, id, data }).unwrap();
+      // Never replay a response-only stage (Sent/Error) as a user-selected status.
+      const payload = { ...data, fgisStage };
+      const result = await save({ firmId, id, data: payload }).unwrap();
       if (!mounted.current) return;
       const savedValues = formValues(result);
       const current = keepNewerChanges(savedValues, submitted, getValues()) as SaveDeclaration;
       reset(savedValues);
       if (JSON.stringify(current) !== JSON.stringify(savedValues)) reset(current, { keepDefaultValues: true });
       loadedId.current = result.id;
-      if (automatic) setAutosavedAt(result.updatedAt); else notify('Декларация сохранена');
+      if (automatic) setAutosavedAt(result.updatedAt);
+      else {
+        setAutosavedAt(undefined);
+        notify(fgisStage === 'Ready' ? 'Декларация готова к отправке во ФГИС' : fgisStage === 'Draft' ? 'Декларация сохранена как черновик' : 'Декларация сохранена');
+      }
       if (!id) navigate(`/declarations/${result.id}`, { replace: true });
       return result;
     }
     catch (e) { if (mounted.current) setServerError(automatic ? `Не удалось автоматически сохранить декларацию. ${errorMessage(e)} Изменения остались в форме.` : errorMessage(e)); }
     finally { saveInFlight.current = false; if (mounted.current) setAutosaving(false); }
   }
-  async function saveForm(automatic = false) {
+  async function saveForm(automatic = false, fgisStage?: SaveStage) {
     const submitted = structuredClone(getValues());
     let saved: Declaration | undefined;
-    await handleSubmit(async data => { saved = await submit(data, submitted, automatic); }, () => {
-      if (automatic) setServerError('Автосохранение не выполнено. Проверьте название, вид документа и схему декларирования. Изменения остались в форме.');
-      else notify('Проверьте обязательные поля в деле декларации', 'error');
+    await handleSubmit(async data => { saved = await submit(data, submitted, automatic, fgisStage); }, () => {
+      setServerError((automatic ? 'Автосохранение не выполнено. ' : '') + 'Проверьте название, вид документа и схему декларирования. Изменения остались в форме.');
     })();
     return saved;
+  }
+  async function saveAndLeave(fgisStage: SaveStage) {
+    if (leaving.state !== 'blocked' || busy || readOnly) return;
+    const saved = await saveForm(false, fgisStage);
+    if (saved && mounted.current) leaving.proceed();
   }
   async function prepareFieldSource() {
     if (!document || readOnly || saveInFlight.current) return;
@@ -131,6 +149,7 @@ function DeclarationEditorForm({ id }: { id?: string }) {
     if (mounted.current) return saved?.revision;
   }
   function onDraftLinked(linked: Declaration) {
+    if (linked.id === id && (linked.fgisStage === 'Sent' || linked.workspace?.fgisDraft?.documentId)) setReceipt(linked);
     if (!document || linked.id !== document.id || getValues('revision') !== document.revision) return;
     // Linking changes the server revision. Rebase unsaved fields on that response.
     const saved = formValues(linked);
@@ -140,7 +159,7 @@ function DeclarationEditorForm({ id }: { id?: string }) {
   }
   const autosave = useRef(() => {});
   autosave.current = () => {
-    if (!id || !document || readOnly || !dirty.current || saveInFlight.current || saving || changing || exporting || statusTarget || restoreTarget || applyFieldsOpen || reviewingDraft || form.formState.isSubmitting) return;
+    if (!id || !document || readOnly || !dirty.current || saveInFlight.current || busy || leaving.state !== 'unblocked' || statusTarget || restoreTarget || applyFieldsOpen || reviewingDraft) return;
     void saveForm(true);
   };
   useEffect(() => { const timer = window.setInterval(() => autosave.current(), 60_000); return () => window.clearInterval(timer); }, []);
@@ -175,37 +194,61 @@ function DeclarationEditorForm({ id }: { id?: string }) {
   if (isLoading && loadedId.current !== id) return <Loading/>;
   if (error && !document) return <ErrorState error={error} retry={refetch}/>;
   if (!id && !canEdit) return <Alert severity="warning">У вас нет прав на создание документов.</Alert>;
+  const back = <button className="back-link" onClick={() => navigate('/declarations')}><ArrowBackRounded sx={{ fontSize: 17 }}/>К реестру деклараций</button>;
+  const copyButton = document && canEdit && <Tooltip title={!sent && isDirty ? 'Сначала сохраните изменения' : ''}><span><Button variant={sent ? 'contained' : 'outlined'} startIcon={<ContentCopyOutlined/>} disabled={copyDisabled} onClick={() => void copyDocument()}>{copying ? 'Копируем…' : 'Создать копию'}</Button></span></Tooltip>;
+  // Let the transfer dialog show the receipt before switching to the locked view.
+  if (document && sent && !reviewingDraft) {
+    const remoteId = (receipt ?? document).workspace?.fgisDraft?.documentId;
+    return <>
+      {back}
+      <div className="editor-title">
+        <div>
+          <div className="eyebrow">{document.reference}</div>
+          <Typography variant="h4" component="h1">{document.title}</Typography>
+          <div className="editor-title-meta">
+            <DeclarationStage status={document.status} sent fgisStage="Sent"/>
+            {remoteId && <span>ID ФГИС {remoteId}</span>}
+          </div>
+        </div>
+        <div className="page-actions">{copyButton}</div>
+      </div>
+      <Alert severity="success">Декларация отправлена во ФГИС. {canEdit && 'Чтобы внести изменения, создайте копию. Она сохранится как новый черновик.'}</Alert>
+    </>;
+  }
   return <FormProvider {...form}>
-    <button className="back-link" onClick={close}><ArrowBackRounded sx={{ fontSize: 17 }}/>К реестру деклараций</button>
+    {back}
     {document?.status === 'Archived' && <Alert severity="info" sx={{ mb: 2 }} action={<Button color="inherit" onClick={() => navigate('/declarations?status=Archived')}>Открыть архив</Button>}>Декларация находится в архиве. Данные, файлы и история сохранены.</Alert>}
-    {document && <Button variant="text" sx={{ mb: 2 }} disabled={isDirty} onClick={() => navigate(`/marking?declarationId=${document.id}`)}>Товары в ЧЗ и Нашей марке</Button>}
-    {document && canEdit && <Button variant="text" sx={{ mb: 2 }} disabled={isDirty} onClick={() => navigate(`/crpt?declarationId=${document.id}`)}>Карточки в ЗNAK.CRPT</Button>}
+    {document && <Button variant="text" sx={{ mb: 2 }} onClick={() => navigate(`/marking?declarationId=${document.id}`)}>Связанные товары</Button>}
+    {!isDesktop && document && canEdit && <Button variant="text" sx={{ mb: 2 }} onClick={() => navigate(`/crpt?declarationId=${document.id}`)}>Честный знак</Button>}
     {document && <Button variant="text" sx={{ mb: 2 }} disabled={isDirty} onClick={() => navigate(`/logistics?declarationId=${document.id}`)}>Операции логистики</Button>}
-    <div className="editor-title"><div><div className="eyebrow">{document?.reference ?? 'НОВЫЙ ДОКУМЕНТ'}{document?.isSample && <span className="sample-label">Учебный пример</span>}</div><Typography variant="h4" component="h1">{document?.title ?? 'Новая декларация'}</Typography><div className="editor-title-meta"><DeclarationStage status={document?.status ?? 'Draft'} sent={!!document?.workspace?.fgisDraft?.documentId}/><span>{document ? `Обновлено ${dateTime(document.updatedAt)}` : 'Заполните основные сведения и сохраните документ'}</span>{isDirty && <span className="unsaved-label">Есть изменения</span>}{!readOnly && <span role="status" aria-live="polite">{autosaving ? 'Автосохранение…' : autosavedAt ? `Автосохранено ${dateTime(autosavedAt)}` : 'Автосохранение каждую минуту'}</span>}</div></div><div className="page-actions">
+    <div className="editor-title"><div><div className="eyebrow">{document?.reference ?? 'НОВЫЙ ДОКУМЕНТ'}{document?.isSample && <span className="sample-label">Учебный пример</span>}</div><Typography variant="h4" component="h1">{document?.title ?? 'Новая декларация'}</Typography><div className="editor-title-meta"><DeclarationStage status={document?.status ?? 'Draft'} sent={sent} fgisStage={stage}/><span>{document ? `Обновлено ${dateTime(document.updatedAt)}` : 'Заполните основные сведения и сохраните документ'}</span>{isDirty && <span className="unsaved-label">Есть изменения</span>}{!readOnly && <span role="status" aria-live="polite">{autosaving ? 'Автосохранение…' : autosavedAt ? `Автосохранено ${dateTime(autosavedAt)}` : 'Автосохранение каждую минуту'}</span>}</div></div><div className="page-actions">
       <SaveDraftJson getSource={getValues} reference={document?.reference}/>
-      {document && <SendProjectDraft document={document} disabled={saving || changing || exporting || copying} onReview={setReviewingDraft} onLinked={onDraftLinked}/>}
+      {document && canEdit && <SendProjectDraft document={document} disabled={isDirty || busy} onReview={setReviewingDraft} onLinked={onDraftLinked}/>}
       {['docx','pdf','zip'].map(format => <Button key={format} variant="outlined" startIcon={format === 'docx' ? <FileDownloadOutlined/> : undefined} disabled={!printReady || saving || exporting} onClick={() => void exportDocument(format)}>{format === 'docx' ? 'Word' : format === 'pdf' ? 'PDF' : 'Комплект ZIP'}</Button>)}
-      {document && canEdit && <Tooltip title={isDirty ? 'Сначала сохраните изменения' : ''}><span><Button variant="outlined" startIcon={<ContentCopyOutlined/>} disabled={copyDisabled} onClick={() => void copyDocument()}>{copying ? 'Копируем…' : 'Создать копию'}</Button></span></Tooltip>}
+      {copyButton}
       {document && !readOnly && <Button variant="outlined" disabled={saving || changing || exporting || copying} onClick={() => setApplyFieldsOpen(true)}>Обновить поля в других макетах</Button>}
       {document && canEdit && document.status !== 'Archived' && <Tooltip title={isDirty ? 'Сначала сохраните изменения' : 'Убрать из рабочего списка, сохранив документ'}><span><Button variant="outlined" startIcon={<ArchiveOutlined/>} disabled={isDirty || saving || changing} onClick={() => setStatusTarget('Archived')}>В архив</Button></span></Tooltip>}
       {document && canEdit && document.status === 'Archived' && <Button variant="contained" startIcon={<UnarchiveOutlined/>} disabled={saving || changing} onClick={() => setRestoreTarget({ id: document.id, revision: document.revision, title: document.title })}>Восстановить из архива</Button>}
-      {!readOnly && <Button variant="contained" startIcon={<SaveOutlined/>} disabled={saving || exporting} onClick={() => void saveForm()}>{saving ? 'Сохраняем…' : 'Сохранить'}</Button>}
+      {!readOnly && <>
+        <Button variant="outlined" disabled={busy} onClick={() => void saveForm(false, stage === 'Ready' ? 'Draft' : 'Ready')}
+          startIcon={stage !== 'Ready' ? <CheckCircleOutlineRounded/> : undefined}>
+          {stage === 'Ready' ? 'Вернуть в черновики' : 'Готова к отправке во ФГИС'}
+        </Button>
+        <Button variant="contained" startIcon={<SaveOutlined/>} disabled={busy} onClick={() => void saveForm()}>{saving ? 'Сохраняем…' : 'Сохранить'}</Button>
+      </>}
     </div></div>
-    {copySource && <Typography variant="body2" sx={{ mb: 2 }}><Link component={RouterLink} to={`/declarations/${copySource.id}`} onClick={event => {
-      if (event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey && !canLeave()) event.preventDefault();
-    }}>Исходная декларация {copySource.reference}</Link></Typography>}
+    {copySource && <Typography variant="body2" sx={{ mb: 2 }}><Link component={RouterLink} to={`/declarations/${copySource.id}`}>Исходная декларация {copySource.reference}</Link></Typography>}
     {serverError && <Alert severity="error" onClose={() => setServerError('')} sx={{ mb: 2 }}>{serverError}</Alert>}
     {readOnly && canEdit && <Alert severity="info" sx={{ mb: 2 }}>Данные этого документа защищены от изменения. Для готовой декларации можно вернуться в черновик; зарегистрированный документ можно использовать как основу для копии.</Alert>}
     {document && canEdit && transitions[document.status].length > 0 && <Button variant="outlined" endIcon={<KeyboardArrowDownRounded/>} disabled={isDirty || saving || exporting} onClick={e => setStatusMenu(e.currentTarget)}>Изменить статус</Button>}
     {canEdit && document && ['Draft', 'InReview', 'Ready'].includes(document.status) && (
-      <Typography variant="body2" color="text.secondary" sx={{ mt: 1, mb: 2 }}>
-        {document.workspace?.fgisDraft?.documentId
-          ? `ID ФГИС ${document.workspace.fgisDraft.documentId} · Статус в проекте — ${statusLabels[document.status].toLowerCase()}. Подписание и регистрация выполняются в кабинете ФГИС.`
-          : document.status === 'Ready'
-            ? 'Проверка завершена. Отправьте черновик во ФГИС или сохраните JSON для передачи с другого компьютера.'
-            : 'Для отметки «Готова» заполните обязательные поля и выберите «Изменить статус» → ' +
-              (document.status === 'Draft' ? '«На проверке» → ' : '') + '«Готова к регистрации». Неполный черновик можно передать и до проверки.'}
-      </Typography>
+      stage === 'Error'
+        ? <Alert severity="error" sx={{ my: 2 }}>Ошибка отправки во ФГИС. Перед повторной отправкой проверьте, появился ли черновик в списке ФГИС.</Alert>
+        : <Typography variant="body2" color="text.secondary" sx={{ mt: 1, mb: 2 }}>
+            {isDirty ? 'Сохраните изменения перед отправкой во ФГИС.' : isDesktop
+              ? 'После входа во ФГИС можно отправить даже неполный черновик.'
+              : 'Можно отправить даже неполный черновик через расширение или открыть эту декларацию в приложении для Windows и войти во ФГИС.'}
+          </Typography>
     )}
     {document && !isDirty && document.missingRequirements.length > 0 && <details className="builder-requirements"><summary>Нужно дополнить: {document.missingRequirements.length}</summary><ul>{document.missingRequirements.map(item => <li key={item}>{item}</li>)}</ul></details>}
     <DeclarationBuilder key={firmId} document={document} readOnly={readOnly} disabled={(saving && !autosaving) || exporting || copying} onPreviewState={setPrintReady} onUseRegistration={useRegistrationNumber}/>
@@ -214,6 +257,25 @@ function DeclarationEditorForm({ id }: { id?: string }) {
     <Menu anchorEl={statusMenu} open={!!statusMenu} onClose={() => setStatusMenu(null)}>{document && transitions[document.status].map(status => <MenuItem key={status} onClick={() => openStatus(status)}>{status === 'Registered' && document.status === 'Ready' ? 'Учесть регистрацию' : status === 'Archived' ? 'В архив' : statusLabels[status]}</MenuItem>)}</Menu>
     {document && statusTarget === 'Archived' && <ArchiveDeclarationDialog declaration={document} onClose={() => setStatusTarget(null)} onArchived={result => reset(formValues(result))}/>}
     {restoreTarget && <ArchiveSelectionDialog key={`${firmId}:${id}`} entity="declarations" items={[restoreTarget]} action="restore" onClose={() => setRestoreTarget(null)} onComplete={() => void refetch()}/>}
+    {leaving.state === 'blocked' && <Dialog
+      open maxWidth="xs" fullWidth aria-labelledby="leave-declaration-title"
+      onClose={() => { if (!busy) leaving.reset(); }}>
+      <DialogTitle id="leave-declaration-title">Сохранить изменения?</DialogTitle>
+      <DialogContent>
+        <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+          Выберите статус декларации перед выходом. Отправка во ФГИС выполняется отдельно.
+        </Typography>
+        {serverError && <Alert severity="error" sx={{ mb: 2 }}>{serverError}</Alert>}
+        <Button fullWidth disabled={busy || readOnly} variant="contained" startIcon={<SaveOutlined/>}
+          onClick={() => void saveAndLeave('Draft')}>Сохранить как черновик</Button>
+        <Button fullWidth disabled={busy || readOnly} variant="outlined" sx={{ mt: 1.25 }} startIcon={<CheckCircleOutlineRounded/>}
+          onClick={() => void saveAndLeave('Ready')}>Готова к отправке во ФГИС</Button>
+      </DialogContent>
+      <DialogActions sx={{ px: 2.5, pb: 2, flexWrap: 'wrap' }}>
+        <Button color="error" disabled={busy} onClick={() => leaving.proceed()}>Выйти без сохранения</Button>
+        <Button disabled={busy} onClick={() => leaving.reset()}>Отмена</Button>
+      </DialogActions>
+    </Dialog>}
     <Dialog open={!!statusTarget && statusTarget !== 'Archived'} onClose={() => !changing && setStatusTarget(null)} maxWidth="sm" fullWidth><DialogTitle>{statusTarget === 'Registered' && document?.status === 'Ready' ? 'Учесть регистрацию документа' : statusTarget ? statusLabels[statusTarget] : ''}</DialogTitle><DialogContent><Typography color="text.secondary" sx={{ mb: 2 }}>Изменение будет записано в историю декларации.</Typography>
       {statusTarget === 'Registered' && document?.status === 'Ready' && <><Alert severity="info" sx={{ mb: 2 }}>Укажите сведения уже зарегистрированного документа. Это действие не отправляет декларацию в ФГИС и не подтверждает регистрацию автоматически.</Alert><TextField label="Регистрационный номер" value={registrationNumber} onChange={e => setRegistrationNumber(e.target.value)} sx={{ mb: 2 }} required/><TextField label="HTTPS-ссылка на запись в реестре" value={registryUrl} onChange={e => setRegistryUrl(e.target.value)} sx={{ mb: 2 }}/></>}
       <TextField multiline minRows={3} label={statusTarget === 'Revoked' || statusTarget === 'Suspended' ? 'Причина (обязательно)' : 'Комментарий'} value={reason} onChange={e => setReason(e.target.value)} inputProps={{ maxLength: 2000 }}/>{statusError && <Alert severity="error" sx={{ mt: 2 }}>{statusError}</Alert>}

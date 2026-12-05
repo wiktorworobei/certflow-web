@@ -35,7 +35,7 @@ export function NewDeclaration() {
     <Dialog open onClose={close} maxWidth="sm" fullWidth aria-labelledby="new-declaration-title" aria-describedby="new-declaration-description" PaperProps={{ component: 'form', onSubmit: create, noValidate: true }}>
       <DialogTitle id="new-declaration-title">Новая декларация</DialogTitle>
       <DialogContent>
-        <DialogContentText id="new-declaration-description" sx={{ mb: 2 }}>Укажите название декларации. После нажатия «Продолжить» она сохранится в черновик, и вы сможете заполнить данные. Изменения сохраняются автоматически каждую минуту.</DialogContentText>
+        <DialogContentText id="new-declaration-description" sx={{ mb: 2 }}>Укажите название, чтобы создать черновик. Поля можно заполнить позже. В карточке вы сможете отметить декларацию как готовую к отправке во ФГИС.</DialogContentText>
         <TextField autoFocus required fullWidth label="Название декларации" value={title} disabled={saving} onChange={event => { setTitle(event.target.value); setTitleError(''); }} error={!!titleError} helperText={titleError || 'До 250 символов. Название можно изменить позже.'} inputProps={{ maxLength: 250 }}/>
         {serverError && <Alert severity="error" sx={{ mt: 2 }}>{serverError}</Alert>}
       </DialogContent>

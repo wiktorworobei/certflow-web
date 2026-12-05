@@ -232,6 +232,17 @@ export const api = createApi({
       }),
       invalidatesTags: ['Declarations'],
     }),
+    setFgisStage: b.mutation<
+      Declaration,
+      { firmId: string; id: string; revision: number; fgisStage: 'Draft' | 'Ready' | 'Error' }
+    >({
+      query: ({ firmId, id, ...body }) => ({
+        url: firmUrl(firmId, `/declarations/${id}/fgis/stage`),
+        method: 'PUT',
+        body,
+      }),
+      invalidatesTags: ['Declarations'],
+    }),
     copyDeclaration: b.mutation<Declaration, { firmId: string; id: string }>({
       query: ({ firmId, id }) => ({
         url: firmUrl(firmId, `/declarations/${id}/copy`),

@@ -32,7 +32,7 @@ export function MarkingBatches({ selectedId, onSelect, requestedBatchId = '', on
   const query = api.useMarkingBatchesQuery({ firmId, search: term, declarationId: onlySelected && selectedId ? selectedId : undefined, page });
   return <>
     {canEdit && <BatchImport selectedId={selectedId} onSelect={onSelect} onSaved={id => { setPage(1); setOpened(id); }}/>} 
-    <Section title="Журнал партий" subtitle="Сохранённые составы кодов и связанные декларации. Локальное подтверждение состава не означает принятие отчёта в ЧЗ.">
+    <Section title="Журнал партий" subtitle="Сохранённые составы кодов и связанные декларации.">
       <form className="marking-batch-search" onSubmit={event => { event.preventDefault(); setTerm(search.trim()); setPage(1); }}><TextField label="Поиск партии, GTIN или документа" value={search} onChange={e => setSearch(e.target.value)} inputProps={{ maxLength: 200 }}/><Button type="submit" variant="outlined">Найти</Button><Button aria-label="Обновить журнал партий" onClick={() => void query.refetch()} disabled={query.isFetching}><RefreshRounded/></Button></form>
       {selectedId && <FormControlLabel control={<Checkbox checked={onlySelected} onChange={e => { setOnlySelected(e.target.checked); setPage(1); }}/>} label="Только выбранная декларация"/>}
       {query.isLoading ? <Loading/> : query.error ? <ErrorState error={query.error} retry={query.refetch}/> : <>
@@ -84,7 +84,7 @@ function BatchImport({ selectedId, onSelect, onSaved }: { selectedId: string; on
     catch (e) { setError(isAxiosError(e) && e.response?.status === 404 ? 'Партия пока не найдена. Повторите проверку позже или очистите попытку перед новым импортом.' : requestError(e)); }
     finally { setBusy(false); }
   };
-  return <Section title="Состав партии для отчёта" subtitle="Импорт для ЧЗ. Кодовая строка сохраняется полностью; отправка отчёта выполняется отдельно с подписью.">
+  return <Section title="Состав партии для отчёта" subtitle="Кодовая строка сохраняется полностью. Сохранение партии не отправляет отчёт.">
     {!!recovery && !pending && <Alert severity="info" sx={{ mb: 2 }}>Осталась незавершённая попытка сохранения. <Button disabled={busy} onClick={() => void checkRecovery()}>Проверить сохранение</Button><Button disabled={busy} onClick={() => { remember(''); setError(''); }}>Очистить попытку</Button></Alert>}
     <form onSubmit={event => { event.preventDefault(); void save(); }}>
       <fieldset className="marking-link-form marking-batch-fields" disabled={locked}>
@@ -123,7 +123,7 @@ function BatchDialog({ id, onClose }: { id: string; onClose: () => void }) {
     {metadata.isLoading ? <Loading/> : metadata.error ? <ErrorState error={metadata.error} retry={metadata.refetch}/> : metadata.data && <>
       <Stack direction="row" gap={1} flexWrap="wrap" sx={{ mb: 2 }}><Chip label={`${metadata.data.codes} кодов`} size="small"/><Chip label={`${metadata.data.boxes} коробов · ${metadata.data.pallets} палет`} size="small" variant="outlined"/><Chip label={metadata.data.compositionConfirmed ? 'Состав подтверждён оператором' : 'Состав не подтверждён'} size="small" variant="outlined"/></Stack>
       {metadata.data.declarations.map(link => <div key={link.id} className="marking-batch-declaration"><Button component={RouterLink} to={`/declarations/${link.declarationId}`} onClick={onClose}>{link.declarationReference}</Button><Typography variant="body2">GTIN {link.gtin}{link.batchNumber && ` · Партия ${link.batchNumber}`}{link.externalOrderId && ` · Заказ ${link.externalOrderId}`} · {link.provider} / {link.environment}</Typography></div>)}
-      <Alert severity="info" sx={{ my: 2 }}>Здесь показан сохранённый состав. Статус нанесения и результат обработки отчёта проверяются отдельно в ЧЗ.</Alert>
+      <Alert severity="info" sx={{ my: 2 }}>Здесь показан сохранённый состав. Сохранение партии не подтверждает приём отчёта.</Alert>
       {!canEdit ? <Typography color="text.secondary">Просмотр полных кодов и скачивание доступны специалисту или администратору компании.</Typography> : loading ? <Loading/> : error ? <Alert severity="error" action={<Button onClick={() => setReload(n => n + 1)}>Повторить</Button>}>{error}</Alert> : result && <>
         <TableContainer><Table size="small" aria-label="Состав кодов партии"><TableHead><TableRow><TableCell>№</TableCell><TableCell>Полный код</TableCell><TableCell>Короб / палета</TableCell></TableRow></TableHead><TableBody>{result.items.map(row => <TableRow key={row.sequenceNumber}><TableCell>{row.sequenceNumber}</TableCell><TableCell><code className="marking-full-code">{formatDataMatrixCodeForDisplay(row.code)}</code></TableCell><TableCell>{row.boxSscc || '—'}{row.palletSscc && <><br/>{row.palletSscc}</>}</TableCell></TableRow>)}</TableBody></Table></TableContainer>
         <Pagination aria-label="Страницы кодов партии" sx={{ mt: 2 }} page={page} count={Math.max(1, Math.ceil(result.total / 50))} onChange={(_, n) => setPage(n)}/>

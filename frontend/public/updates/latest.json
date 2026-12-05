@@ -1,11 +1,11 @@
 {
-  "version": "3.1.3",
-  "notes": "В основном окне и редакторе ФГИС доступны DevTools. Нажмите F12, Ctrl+Shift+I или кнопку рядом с версией. Для журнала запросов в Console введите в фильтр [ЗNAK].",
-  "pub_date": "2026-12-05T09:15:49Z",
+  "version": "3.1.4",
+  "notes": "Декларации проекта и ФГИС разделены. Сохраните черновик или отметьте готовность, отправьте из Windows и проверьте результат по фильтру. Отправленные доступны только для копирования. Честный знак доступен в веб-версии.",
+  "pub_date": "2026-12-05T11:04:50Z",
   "platforms": {
     "windows-x86_64": {
-      "url": "https://wiktorworobei.github.io/certflow-web/updates/znak-3.1.3-x64-setup.exe",
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUNVV5UVhsZUNzVFN0czdlTUhhbzJuaEs3azBVcUpNNkZNZGxZQUJsaGF1RkVnMUFzUFY2QWxMbFRZTXc5enhoTE80NDA5VGtJN0xRTHVnZFVXY1RGaXc3ZGFxd3V3WHc0PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NDYyMTQ5CWZpbGU6em5hay0zLjEuMy14NjQtc2V0dXAuZXhlCXZlcnNpb246My4xLjMKUmU5Z0UxN0VPMDJRc0lLZURPaWxTRlV3VEVSeW9ZVTkwRVd3N09FVWU4ZWVOV3pmZWNqWWo0WUFIVGZ6VkUzYkkvYUM5d0JvUjlXWExyUWVNZVVFQ2c9PQo="
+      "url": "https://wiktorworobei.github.io/certflow-web/updates/znak-3.1.4-x64-setup.exe",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUNVV5UVhsZUNzVFMvWDZxSjhkNmlBN21sMDFld2Z1Qk8xcGJGMWVaV2owZDc3WEZ4cThyMi9BdFhKQmYxbWY3dTR4QmVsVGhmN3ZONEdRRWJWb0M2d2V0eEhrWUVPVEFnPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NDY4NjkwCWZpbGU6em5hay0zLjEuNC14NjQtc2V0dXAuZXhlCXZlcnNpb246My4xLjQKWW9wSXpJSEwwdFROdzVaa3dPWEFVeUk4VzRDZ2c1bFljdGpmSmdwazFiZXUyOWJCSDFXWVJYR2tUeXpHekR6NTdRMHNQN0lsNGdhR2FkVXVTT1pZQlE9PQo="
     }
   }
 }

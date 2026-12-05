@@ -41,10 +41,9 @@ const DevelopmentPlan = lazy(() =>
 const Marking = lazy(() =>
   import('./pages/Marking').then((module) => ({ default: module.Marking })),
 );
-const Catalog = lazy(() =>
-  import('./pages/Catalog').then((module) => ({ default: module.Catalog })),
-);
-const Crpt = lazy(() => import('./pages/Crpt').then((module) => ({ default: module.Crpt })));
+const Crpt = isDesktop
+  ? null
+  : lazy(() => import('./pages/Crpt').then((module) => ({ default: module.Crpt })));
 const Logistics = lazy(() =>
   import('./pages/Logistics').then((module) => ({ default: module.Logistics })),
 );
@@ -128,19 +127,11 @@ export default function App() {
             />
             <Route
               path="catalog"
-              element={
-                <Suspense fallback={<Loading />}>
-                  <Catalog />
-                </Suspense>
-              }
+              element={<Navigate replace to={isDesktop ? '/marking' : '/marking?tab=chz'} />}
             />
             <Route
               path="crpt"
-              element={
-                <Suspense fallback={<Loading />}>
-                  <Crpt />
-                </Suspense>
-              }
+              element={Crpt ? <Crpt /> : <Navigate replace to="/marking" />}
             />
             <Route
               path="registries"

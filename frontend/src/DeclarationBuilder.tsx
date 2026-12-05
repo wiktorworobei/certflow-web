@@ -4,7 +4,7 @@ import { Alert, Button, CircularProgress, LinearProgress, MenuItem, TextField, T
 import { ArrowForwardRounded, CheckCircleOutlineRounded, EditOutlined, RestartAltRounded } from '@mui/icons-material';
 import { api } from './store';
 import { apiUrl } from './apiUrl';
-import { styleNonce } from './desktopRuntime';
+import { isDesktop, styleNonce } from './desktopRuntime';
 import { useWorkspace } from './common';
 import { errorMessage, type Declaration, type DeclarationPrintLayout, type SaveDeclaration } from './types';
 import { applicantAddressPrintKey, DeclarationField as Field, DeclarationParty } from './DeclarationFields';
@@ -145,7 +145,7 @@ export function DeclarationBuilder({ document: saved, readOnly, disabled, onPrev
             <DeclarationParty side={selected} readOnly={readOnly || disabled}/>
           </Fragment>}
           {selected === 'product' && <div className="builder-field-stack">
-            <DeclarationProductCatalog key={`${firmId}:${saved?.id ?? 'new'}`} readOnly={readOnly}/>
+            {!isDesktop && <DeclarationProductCatalog key={`${firmId}:${saved?.id ?? 'new'}`} readOnly={readOnly}/>}
             <Field name="product.name" label="Наименование продукции" multiline disabled={readOnly}/>
             <Field name="product.identification" label="Модель, марка, артикул и другие признаки" multiline disabled={readOnly}/>
             <DeclarationTnVedField readOnly={readOnly}/><DeclarationOkpd2Field readOnly={readOnly}/>

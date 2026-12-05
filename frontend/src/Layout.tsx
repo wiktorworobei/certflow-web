@@ -36,7 +36,13 @@ import { ColorThemeMenu } from './ColorThemeMenu';
 import { DesktopUpdateButton } from './DesktopUpdates';
 import { Brand, BrandMark } from './Brand';
 import { RegistryNotificationBell } from './RegistryMonitoring';
-import { moduleLabels, moduleLinks, routeModule, type ModuleRoute } from './moduleNavigation';
+import {
+  markingHome,
+  moduleLabels,
+  moduleLinks,
+  routeModule,
+  type ModuleRoute,
+} from './moduleNavigation';
 import { ModuleSectionNav } from './ModuleSectionNav';
 export { Brand } from './Brand';
 
@@ -45,8 +51,6 @@ const pageTitles: Record<string, string> = {
   '/team': 'Команда',
   '/development-plan': 'План разработки',
   '/settings': 'Настройки',
-  '/catalog': 'Карточки ЧЗ',
-  '/marking': 'ЧЗ и Наша марка',
 };
 
 export function ThemeSwitch() {
@@ -125,7 +129,7 @@ export function Layout() {
         dispatch(selectFirm(event.target.value));
         dispatch(api.util.resetApiState());
         setMobileOpen(false);
-        navigate(currentModule ?? '/overview');
+        navigate(currentModule === '/crpt' ? markingHome : (currentModule ?? '/overview'));
       }}
     >
       {user.firms.map((f) => (
@@ -178,7 +182,7 @@ export function Layout() {
           )}
           MenuProps={{ PaperProps: { className: 'module-picker-menu' } }}
           onChange={(event) => {
-            navigate(event.target.value);
+            navigate(event.target.value === '/crpt' ? markingHome : event.target.value);
             setMobileOpen(false);
           }}
         >

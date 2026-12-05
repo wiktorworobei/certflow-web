@@ -5,7 +5,6 @@ import { Alert, Button, Chip, Typography } from '@mui/material';
 import { InputRounded, OutputRounded, QrCode2Rounded } from '@mui/icons-material';
 import { ModuleSummary, SummaryPanel, SummaryRow } from '../ModuleSummary';
 import { useAuthStore } from '../marking/src/store/auth';
-import { moduleLabels } from '../moduleNavigation';
 import type { CrptEnvironment } from './environment';
 import { turnoverApi } from './turnoverApi';
 import { fetchUtilisationHistory } from './CrptUtilisationHistory';
@@ -66,7 +65,7 @@ export function CrptSummary({ firmId, environment, controls, canEdit }: Props) {
   });
   return (
     <ModuleSummary
-      title={moduleLabels['/crpt']}
+      title="Честный знак"
       description="Ваши документы и обращения к Честному знаку в выбранном контуре."
       actions={controls}
       metrics={

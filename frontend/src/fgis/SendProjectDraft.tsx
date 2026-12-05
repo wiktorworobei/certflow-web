@@ -41,6 +41,7 @@ import { apiField, fieldError, fields, groups, type Values } from './registryDat
 import './send-project-draft.css';
 
 type Props = {
+  autoOpen?: boolean;
   document: Declaration;
   disabled: boolean;
   onReview: (open: boolean) => void;
@@ -53,6 +54,7 @@ const codeFields = fields.filter((field) => ['id', 'ids', 'country'].includes(fi
 const checkLink = (id: string) => '/certification/fgis?draftId=' + id;
 const statusAllowsDraft = (document: Declaration) =>
   ['Draft', 'InReview', 'Ready'].includes(document.status) &&
+  document.fgisStage !== 'Sent' &&
   !document.workspace?.fgisDraft?.documentId;
 
 function ReviewDraft({
@@ -179,14 +181,30 @@ function ReviewDraft({
   );
 }
 
-export function SendProjectDraft({ document, disabled, onReview, onLinked }: Props) {
+export function SendProjectDraft({
+  autoOpen = false,
+  document,
+  disabled,
+  onReview,
+  onLinked,
+}: Props) {
   const { canEdit, firmId } = useWorkspace();
   const { token, setToken } = useFgisSession();
-  const {
-    getValues,
-    watch,
-    formState: { isDirty },
-  } = useFormContext<SaveDeclaration>();
+  const form = useFormContext<SaveDeclaration>() as ReturnType<
+    typeof useFormContext<SaveDeclaration>
+  > | null;
+  const watch = form?.watch;
+  const isDirty = !!form?.formState.isDirty;
+  const [markStage] = api.useSetFgisStageMutation();
+  const receiptKey = 'znak.pendingFgis.' + firmId + '.' + document.id;
+  function pendingReceipt() {
+    try {
+      const id = localStorage.getItem(receiptKey) ?? '';
+      return validId(id) && !document.workspace?.fgisDraft?.documentId ? id : '';
+    } catch {
+      return '';
+    }
+  }
   const [read] = api.useLazyDeclarationQuery();
   const [record] = fgisApi.useRecordFgisDraftMutation();
   const [source, setSource] = useState<Declaration>();
@@ -195,8 +213,8 @@ export function SendProjectDraft({ document, disabled, onReview, onLinked }: Pro
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [sentId, setSentId] = useState('');
-  const [unlinked, setUnlinked] = useState(false);
+  const [sentId, setSentId] = useState(pendingReceipt);
+  const [unlinked, setUnlinked] = useState(!!sentId);
   const [uncertain, setUncertain] = useState<'missing-id' | 'unknown'>();
   const [choice, setChoice] = useState<'extension' | 'server'>();
   const [connected, setConnected] = useState<boolean>();
@@ -218,7 +236,7 @@ export function SendProjectDraft({ document, disabled, onReview, onLinked }: Pro
     return () => controller.abort();
   }, [source, probe, sentId, uncertain]);
   useEffect(() => {
-    if (!source) return;
+    if (!source || !watch) return;
     const subscription = watch(() => setEdited(true));
     return () => subscription.unsubscribe();
   }, [source, watch]);
@@ -272,7 +290,7 @@ export function SendProjectDraft({ document, disabled, onReview, onLinked }: Pro
 
   function prepare() {
     if (inFlight.current || disabled || !canEdit) return;
-    const snapshot = { ...document, ...structuredClone(getValues()) };
+    const snapshot = form ? { ...document, ...structuredClone(form.getValues()) } : document;
     setEdited(false);
     setConnected(undefined);
     setChoice(undefined);
@@ -281,6 +299,37 @@ export function SendProjectDraft({ document, disabled, onReview, onLinked }: Pro
     onReview(true);
     setInput(token);
     if (!unlinked) setError('');
+  }
+
+  const opened = useRef(false);
+  useEffect(() => {
+    if (autoOpen && !opened.current) {
+      opened.current = true;
+      prepare();
+    }
+  }, [autoOpen]);
+
+  async function recordError(snapshot: Declaration) {
+    try {
+      const updated = await markStage({
+        firmId,
+        id: snapshot.id,
+        revision: snapshot.revision,
+        fgisStage: 'Error',
+      }).unwrap();
+      if (mounted.current) {
+        onLinked(updated);
+        setSource(updated);
+        setEdited(false);
+      }
+    } catch {
+      if (mounted.current)
+        setError(
+          (message) =>
+            message +
+            ' Не удалось записать статус ошибки в проекте. Обновите список и проверьте ФГИС.',
+        );
+    }
   }
 
   async function linkDraft(snapshot: Declaration, id: string) {
@@ -292,6 +341,11 @@ export function SendProjectDraft({ document, disabled, onReview, onLinked }: Pro
         documentId: id,
         assignedNumber: '',
       }).unwrap();
+      try {
+        localStorage.removeItem(receiptKey);
+      } catch {
+        /* The server holds the receipt. */
+      }
       if (mounted.current) {
         onLinked(linked);
         setUnlinked(false);
@@ -319,7 +373,16 @@ export function SendProjectDraft({ document, disabled, onReview, onLinked }: Pro
     try {
       const fresh = await read({ firmId, id: source.id }, false).unwrap();
       if (controller.signal.aborted) return;
+      if (!retryLink && pendingReceipt()) {
+        setError('Созданный черновик ожидает привязки. Откройте окно заново.');
+        return;
+      }
       if (retryLink && fresh.workspace?.fgisDraft?.documentId === sentId) {
+        try {
+          localStorage.removeItem(receiptKey);
+        } catch {
+          /* Already linked. */
+        }
         onLinked(fresh);
         setUnlinked(false);
         return;
@@ -374,10 +437,12 @@ export function SendProjectDraft({ document, disabled, onReview, onLinked }: Pro
           setError(
             `ФГИС отклонила запрос (HTTP ${result.status}). Проверьте сообщение в окне расширения.`,
           );
+          await recordError(fresh);
           return;
         }
         if (result.outcome !== 'created') {
           setUncertain(result.outcome);
+          await recordError(fresh);
           return;
         }
         id = result.id;
@@ -391,13 +456,21 @@ export function SendProjectDraft({ document, disabled, onReview, onLinked }: Pro
       setInput('');
       if (!validId(id)) {
         setUncertain('missing-id');
+        await recordError(fresh);
         return;
+      }
+      // Store only the assigned ID while the project server is unreachable.
+      try {
+        localStorage.setItem(receiptKey, id);
+      } catch {
+        /* The dialog still allows retry. */
       }
       setSentId(id);
       await linkDraft(source, id);
     } catch (reason) {
       if (reason instanceof DesktopRequestError && reason.uncertain) {
         if (mounted.current) setUncertain('unknown');
+        await recordError(source);
         return;
       }
       if (!controller.signal.aborted)
@@ -408,6 +481,7 @@ export function SendProjectDraft({ document, disabled, onReview, onLinked }: Pro
               ? reason.message
               : errorMessage(reason),
         );
+      if (sending === 'server' && !controller.signal.aborted) await recordError(source);
     } finally {
       pending.current = null;
       inFlight.current = false;
@@ -431,32 +505,33 @@ export function SendProjectDraft({ document, disabled, onReview, onLinked }: Pro
   const finished = !!sentId || !!uncertain;
   return (
     <>
-      {knownId && !unlinked ? (
-        <Button
-          component={Link}
-          to={checkLink(knownId)}
-          disabled={isDirty || disabled}
-          variant="outlined"
-          startIcon={<FactCheckOutlined />}
-        >
-          Проверить во ФГИС
-        </Button>
-      ) : (
-        (statusAllowsDraft(document) || unlinked) && (
+      {!autoOpen &&
+        (knownId && !unlinked ? (
           <Button
-            disabled={disabled || busy}
-            onClick={prepare}
-            variant="contained"
-            startIcon={<SendOutlined />}
+            component={Link}
+            to={checkLink(knownId)}
+            disabled={isDirty || disabled}
+            variant="outlined"
+            startIcon={<FactCheckOutlined />}
           >
-            {unlinked
-              ? 'Связать черновик ' + sentId
-              : uncertain
-                ? 'Проверить отправку во ФГИС'
-                : 'Отправить черновик во ФГИС'}
+            Проверить во ФГИС
           </Button>
-        )
-      )}
+        ) : (
+          (statusAllowsDraft(document) || unlinked) && (
+            <Button
+              disabled={disabled || busy}
+              onClick={prepare}
+              variant="contained"
+              startIcon={<SendOutlined />}
+            >
+              {unlinked
+                ? 'Связать черновик ' + sentId
+                : uncertain
+                  ? 'Проверить отправку во ФГИС'
+                  : 'Отправить черновик во ФГИС'}
+            </Button>
+          )
+        ))}
       {source && (
         <Dialog open onClose={close} maxWidth="md" fullWidth aria-labelledby="project-draft-title">
           <DialogTitle id="project-draft-title">Отправка черновика во ФГИС</DialogTitle>
@@ -465,6 +540,11 @@ export function SendProjectDraft({ document, disabled, onReview, onLinked }: Pro
               <Typography variant="subtitle2">
                 {source.reference} · {source.title}
               </Typography>
+              {!finished && source.fgisStage === 'Error' && (
+                <Alert severity="warning">
+                  После прошлой ошибки проверьте список ФГИС, чтобы не отправить декларацию дважды.
+                </Alert>
+              )}
               {finished ? (
                 <>
                   {sentId ? (
@@ -484,8 +564,9 @@ export function SendProjectDraft({ document, disabled, onReview, onLinked }: Pro
                   )}
                   {sentId && (
                     <Typography>
-                      Сверьте сведения в реестре и перейдите в кабинет ФГИС для подписания. Черновик
-                      ещё не подписан и не зарегистрирован.
+                      {unlinked && <>Повторите только привязку ID к проекту. </>}Сверьте сведения в
+                      реестре и перейдите в кабинет ФГИС для подписания. Черновик ещё не подписан и
+                      не зарегистрирован.
                     </Typography>
                   )}
                   <Button

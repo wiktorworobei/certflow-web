@@ -3,7 +3,7 @@ import ReactDOM from 'react-dom/client';
 import createCache from '@emotion/cache';
 import { CacheProvider } from '@emotion/react';
 import { Provider } from 'react-redux';
-import { HashRouter } from 'react-router-dom';
+import { createHashRouter, RouterProvider } from 'react-router-dom';
 import '@fontsource/inter/400.css';
 import '@fontsource/inter/500.css';
 import '@fontsource/inter/600.css';
@@ -29,19 +29,16 @@ if (isDesktop) {
   installDesktopLinks();
 }
 void bootstrapSession();
+// The editor uses the data router's navigation blocker for links and browser Back.
+const router = createHashRouter([{
+  path: '*',
+  element: isDesktop ? <DesktopUpdates><App /></DesktopUpdates> : <App />,
+}]);
 const workspace = (
   <React.StrictMode>
     <Provider store={store}>
       <AppearanceProvider>
-        <HashRouter>
-          {isDesktop ? (
-            <DesktopUpdates>
-              <App />
-            </DesktopUpdates>
-          ) : (
-            <App />
-          )}
-        </HashRouter>
+        <RouterProvider router={router} />
       </AppearanceProvider>
     </Provider>
   </React.StrictMode>

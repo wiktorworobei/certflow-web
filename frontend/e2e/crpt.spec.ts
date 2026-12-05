@@ -66,7 +66,7 @@ test('marking summary reads the selected local journal and opens the correspondi
   });
   await page.goto('/#/crpt');
   const main = page.getByRole('main');
-  await expect(main.getByRole('heading', { name: 'Электронная маркировка', exact: true })).toBeVisible();
+  await expect(main.getByRole('heading', { name: 'Честный знак', exact: true })).toBeVisible();
   await expect(main.getByRole('link', { name: /Создание заказа.*Запрос отклонён/ })).toHaveAttribute('href', /environment=sandbox&service=suz/);
   await expect(main.getByRole('link', { name: /Отчёты о нанесении.*0/ })).toBeVisible();
   unavailable = false;
@@ -277,9 +277,29 @@ test('CRPT opens company connection settings from sign-in and saves them only in
   expect(writes).toHaveLength(1);
 });
 
+test('CRPT shares one login across the catalog, code orders and documents', async ({ page }) => {
+  const fixture = await crptFixtures(page);
+  await page.goto('/#/crpt?service=catalog');
+  const moduleNav = page.getByRole('navigation', { name: 'Разделы модуля' });
+  await expect(moduleNav.getByRole('link', { name: 'Честный знак' })).toHaveAttribute('aria-current', 'page');
+  await expect(moduleNav.getByRole('link', { name: 'Заказы кодов' })).toHaveCount(0);
+  const sections = page.getByRole('navigation', { name: 'Разделы Честного знака' });
+  await expect(page.getByText(draft.name, { exact: true })).toBeVisible();
+  const checks = () => fixture.requests.filter(path => path.endsWith('/honest-sign/session')).length;
+  const initial = checks();
+  expect(initial).toBeGreaterThan(0);
+  await sections.getByRole('link', { name: 'Заказы кодов' }).click();
+  await expect(page.getByRole('tab', { name: 'Проверка кодов' })).toBeVisible();
+  await sections.getByRole('link', { name: 'Документы маркировки' }).click();
+  await expect(page.getByRole('tab', { name: 'Ввод в оборот', exact: true })).toBeVisible();
+  await sections.getByRole('link', { name: 'Национальный каталог' }).click();
+  await expect(page.getByText(draft.name, { exact: true })).toBeVisible();
+  expect(checks()).toBe(initial);
+});
+
 test('CRPT keeps sandbox and production requests separate and renders desktop, mobile and dark theme', async ({ page }) => {
   const fixture = await crptFixtures(page); await page.goto('/#/crpt?service=catalog');
-  await expect(page.getByRole('heading', { name: 'ЗNAK.CRPT', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Честный знак', exact: true })).toBeVisible();
   await expect(page.getByText(draft.name, { exact: true })).toBeVisible();
   expect(fixture.requests.some(x => x.includes('/crpt/sandbox/honest-sign/catalog/products'))).toBe(true);
   await page.evaluate(() => window.scrollTo(0, 0)); await page.screenshot({ path: '../artifacts/screenshots/crpt-desktop.png', fullPage: true });

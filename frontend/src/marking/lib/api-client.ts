@@ -56,6 +56,12 @@ apiClient.interceptors.request.use(
     config.certflowActor = session.user.id;
     config.certflowFirm = session.firmId;
     config.url = markingRequestUrl(config.url ?? '', session.firmId, config.crptScope.environment);
+    if (
+      isDesktop &&
+      /^\/api\/firms\/[^/]+\/(?:crpt|marking\/honest-sign)(?:[/?]|$)/i.test(config.url)
+    ) {
+      throw new Error('Этот раздел маркировки доступен в браузере.');
+    }
     config.headers.set('Authorization', `Bearer ${session.token}`);
     config.headers.set('X-Requested-With', 'CertFlow');
     config.headers.set('locale', 'ru');

@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useDispatch } from 'react-redux';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   QueryClient,
   QueryClientProvider,
@@ -25,7 +25,7 @@ import {
   Tabs,
   TextField,
 } from '@mui/material';
-import { ArrowBackRounded, OpenInNewRounded, VerifiedOutlined } from '@mui/icons-material';
+import { ArrowBackRounded } from '@mui/icons-material';
 import { PageTitle, Loading, useWorkspace } from '../common';
 import { useAppearance } from '../theme';
 import { HonestSignApp } from '../marking/components/honest-sign/honest-sign-app';
@@ -45,10 +45,11 @@ import '../marking/marking.css';
 import '../crpt/crpt.css';
 
 type CrptService = 'catalog' | 'suz' | 'documents';
-type CrptNavigationTarget = CrptEnvironment | 'connection' | { sidebarQuery: string };
+type CrptNavigationTarget = CrptEnvironment | 'connection' | { to: string };
 
 export function Crpt() {
   const [params, setParams] = useSearchParams();
+  const navigateTo = useNavigate();
   const environment: CrptEnvironment =
     params.get('environment') === 'production' ? 'production' : 'sandbox';
   const summary = isCrptSummary(params);
@@ -81,7 +82,13 @@ export function Crpt() {
   const [unsaved, setUnsaved] = useState(false);
   const [pending, setPending] = useState<CrptNavigationTarget | null>(null);
   const navigate = (target: CrptNavigationTarget) => {
-    const next = new URLSearchParams(typeof target === 'object' ? target.sidebarQuery : params);
+    if (typeof target === 'object') {
+      navigateTo(target.to);
+      setPending(null);
+      setUnsaved(false);
+      return;
+    }
+    const next = new URLSearchParams(params);
     if (target === 'connection') {
       if (connection) next.delete('view');
       else next.set('view', 'connection');
@@ -99,25 +106,64 @@ export function Crpt() {
   };
   useEffect(() => {
     const openSidebarSection = (event: Event) => {
-      const url = new URL((event as CustomEvent<string>).detail, window.location.origin);
-      if (url.pathname !== '/crpt') return;
+      const to = (event as CustomEvent<string>).detail;
       event.preventDefault();
-      const currentSection = summary
-        ? 'summary'
-        : connection
-          ? 'connection'
-          : journal
-            ? 'journal'
-            : service;
-      const nextSection = isCrptSummary(url.searchParams)
-        ? 'summary'
-        : (url.searchParams.get('view') ?? url.searchParams.get('service'));
-      if (nextSection === currentSection) return;
-      requestNavigation({ sidebarQuery: url.search });
+      if (to.startsWith('/marking?')) requestNavigation({ to });
     };
     window.addEventListener('znaq:crpt-section', openSidebarSection);
     return () => window.removeEventListener('znaq:crpt-section', openSidebarSection);
   });
+  const activeSection = summary
+    ? 'summary'
+    : connection
+      ? 'connection'
+      : journal
+        ? 'journal'
+        : service;
+  const sections = [
+    ['summary', 'Сводка'],
+    ['catalog', 'Национальный каталог'],
+    ['suz', 'Заказы кодов'],
+    ['documents', 'Документы маркировки'],
+    ['journal', 'История событий'],
+    ['connection', 'Подключение'],
+  ] as const;
+  const sectionLinks = canEdit && (
+    <nav aria-label="Разделы Честного знака" className="crpt-sections">
+      {sections.map(([id, label]) => {
+        const query = new URLSearchParams(params);
+        if (id === 'summary' || id === 'connection' || id === 'journal') {
+          query.set('view', id);
+        } else {
+          query.delete('view');
+          query.set('service', id);
+        }
+        const to = '/crpt?' + query;
+        return (
+          <Link
+            key={id}
+            to={to}
+            aria-current={id === activeSection ? 'page' : undefined}
+            aria-disabled={busy || undefined}
+            onClick={(event) => {
+              if (
+                event.ctrlKey ||
+                event.metaKey ||
+                event.shiftKey ||
+                event.altKey ||
+                event.button !== 0
+              )
+                return;
+              event.preventDefault();
+              if (id !== activeSection) requestNavigation({ to });
+            }}
+          >
+            {label}
+          </Link>
+        );
+      })}
+    </nav>
+  );
   const environmentControls = (
     <Paper className="crpt-environments">
       <Tabs
@@ -139,73 +185,33 @@ export function Crpt() {
   );
   if (summary) {
     return (
-      <CrptScope
-        key={firmId + ':' + environment + ':summary'}
-        environment={environment}
-        declaration={null}
-        onActivityChange={setMutating}
-        summary
-      >
-        <CrptSummary
-          firmId={firmId}
+      <>
+        {sectionLinks}
+        <CrptScope
+          key={firmId + ':' + environment + ':summary'}
           environment={environment}
-          controls={environmentControls}
-          canEdit={canEdit}
-        />
-      </CrptScope>
+          declaration={null}
+          onActivityChange={setMutating}
+          summary
+        >
+          <CrptSummary
+            firmId={firmId}
+            environment={environment}
+            controls={environmentControls}
+            canEdit={canEdit}
+          />
+        </CrptScope>
+      </>
     );
   }
   return (
     <div className="crpt-page">
+      {sectionLinks}
       <PageTitle
-        eyebrow="ЭКОСИСТЕМА ЗNAK / МАРКИРОВКА"
-        title="ЗNAK.CRPT"
-        subtitle={
-          journal
-            ? 'История обращений к Честному знаку в выбранном контуре.'
-            : service === 'suz'
-              ? 'Станция управления заказами. От заказа КМ до сохранённых кодов.'
-              : service === 'documents'
-                ? 'Отчёты о нанесении, документы оборота и квитанции Честного знака.'
-                : 'Национальный каталог. От первой карточки до публикации в Честном знаке.'
-        }
-      >
-        <Button
-          component="a"
-          href={
-            service !== 'catalog'
-              ? 'https://docs.crpt.ru/gismt/files/pdf/API_%D0%A1%D0%A3%D0%97_3.0.pdf'
-              : 'https://docs.crpt.ru/gismt/API_%D0%9D%D0%9A/'
-          }
-          target="_blank"
-          rel="noopener noreferrer"
-          endIcon={<OpenInNewRounded />}
-        >
-          Документация
-        </Button>
-      </PageTitle>
-      {service !== 'documents' && (
-        <div className="crpt-banner">
-          <span className="crpt-banner-symbol">
-            <VerifiedOutlined />
-          </span>
-          <div>
-            <strong>
-              {service === 'suz'
-                ? 'От товара — к коду маркировки.'
-                : 'Один каталог. Весь путь товара.'}
-            </strong>
-            <p>
-              {service === 'suz'
-                ? 'Заказы, блоки кодов и документы — под контролем в каждом контуре.'
-                : 'Единицы, комплекты, наборы и технические карточки — в одном рабочем пространстве.'}
-            </p>
-          </div>
-          <span className="crpt-version">
-            {service === 'suz' ? 'API СУЗ · 3.0.40' : 'API НК · v5.69'}
-          </span>
-        </div>
-      )}
+        eyebrow="МАРКИРОВКА"
+        title="Честный знак"
+        subtitle="Каталог, заказы кодов и документы используют один вход в выбранном контуре."
+      />
       {environmentControls}
       <p className="crpt-environment-note">
         {environment === 'sandbox'
@@ -218,7 +224,7 @@ export function Crpt() {
         </Alert>
       ) : (
         <CrptScope
-          key={`${firmId}:${environment}:${service}`}
+          key={`${firmId}:${environment}`}
           environment={environment}
           declaration={declaration.currentData ?? null}
           onActivityChange={setMutating}
@@ -231,8 +237,6 @@ export function Crpt() {
             />
           ) : journal ? (
             <CrptCatalogJournal companyId={firmId} onUnsavedChange={setUnsaved} />
-          ) : declaration.isLoading ? (
-            <Loading />
           ) : (
             <>
               {service === 'catalog' && declaration.isError && (
@@ -267,7 +271,9 @@ export function Crpt() {
                       : undefined
                 }
                 catalogWorkspace={(thumbprint) =>
-                  service === 'suz' ? (
+                  service === 'catalog' && declaration.isLoading ? (
+                    <Loading />
+                  ) : service === 'suz' ? (
                     <CrptSuzWorkspace
                       companyId={firmId}
                       environment={environment}

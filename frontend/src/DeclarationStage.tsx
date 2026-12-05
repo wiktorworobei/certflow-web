@@ -2,27 +2,49 @@ import { useEffect, useRef, useState } from 'react';
 import { Chip, Tooltip } from '@mui/material';
 import { authenticatedFetch } from './authenticatedFetch';
 import { StatusChip } from './common';
-import { statusLabels, type Declaration, type DeclarationRow, type Status } from './types';
+import {
+  statusLabels,
+  type Declaration,
+  type DeclarationRow,
+  type FgisStage,
+  type Status,
+} from './types';
 
 function active(status: Status) {
   return status === 'Draft' || status === 'InReview' || status === 'Ready';
 }
 
-// Readiness and registration remain separate from the receipt for a draft in the SRD.
-export function DeclarationStage({ status, sent }: { status: Status; sent?: boolean }) {
-  if (!active(status) || (!sent && status !== 'Ready')) return <StatusChip status={status} />;
-  const hint = sent
-    ? 'К декларации привязан ID ФГИС. Подписание и регистрация выполняются отдельно. Статус в проекте — ' +
-      statusLabels[status].toLowerCase() +
-      '.'
-    : 'Проверка в проекте завершена. ID черновика ФГИС ещё не привязан.';
+export const stageLabels: Record<FgisStage, string> = {
+  Draft: 'Черновик',
+  Ready: 'Готова к отправке во ФГИС',
+  Error: 'Ошибка отправки во ФГИС',
+  Sent: 'Отправлена во ФГИС',
+};
+
+export function DeclarationStage({
+  status,
+  sent,
+  fgisStage,
+}: {
+  status: Status;
+  sent?: boolean;
+  fgisStage?: FgisStage;
+}) {
+  const stage = sent ? 'Sent' : (fgisStage ?? (status === 'Ready' ? 'Ready' : 'Draft'));
+  if (!active(status) && !fgisStage) return <StatusChip status={status} />;
+  if (stage === 'Draft') return <StatusChip status={status} />;
+  const hint = {
+    Ready: 'Отправьте сохранённую декларацию из приложения для Windows.',
+    Error: 'Проверьте реестр ФГИС перед повторной отправкой.',
+    Sent: 'ID черновика сохранён. Подписание и регистрация выполняются отдельно.',
+  }[stage];
   return (
-    <Tooltip title={hint}>
+    <Tooltip title={hint + ' Статус документа — ' + statusLabels[status].toLowerCase() + '.'}>
       <Chip
         size="small"
         variant="outlined"
-        color={sent ? 'primary' : 'success'}
-        label={sent ? 'Отправлена во ФГИС' : 'Готова'}
+        color={stage === 'Sent' ? 'primary' : stage === 'Error' ? 'error' : 'success'}
+        label={stageLabels[stage]}
         sx={{ fontSize: 12, fontWeight: 600, height: 28, borderRadius: '6px' }}
       />
     </Tooltip>
@@ -36,7 +58,10 @@ export function useLegacyReceipts(firmId: string, rows: DeclarationRow[]) {
   const [found, setFound] = useState<Record<string, boolean>>({});
   const key = (row: DeclarationRow) => firmId + ':' + row.id + ':' + row.revision;
   useEffect(() => {
-    if (!table.current || !rows.some((row) => active(row.status) && row.hasFgisDraft == null))
+    if (
+      !table.current ||
+      !rows.some((row) => active(row.status) && !row.fgisStage && row.hasFgisDraft == null)
+    )
       return;
     const controller = new AbortController();
     const { signal } = controller;
@@ -68,6 +93,7 @@ export function useLegacyReceipts(firmId: string, rows: DeclarationRow[]) {
         const row = lookup.get(entry.target.getAttribute('data-receipt') ?? '');
         if (
           row &&
+          !row.fgisStage &&
           row.hasFgisDraft == null &&
           active(row.status) &&
           found[key(row)] === undefined
@@ -85,5 +111,9 @@ export function useLegacyReceipts(firmId: string, rows: DeclarationRow[]) {
       controller.abort();
     };
   }, [firmId, rows]);
-  return { table, sent: (row: DeclarationRow) => row.hasFgisDraft ?? found[key(row)] };
+  return {
+    table,
+    sent: (row: DeclarationRow) =>
+      row.fgisStage === 'Sent' || (row.hasFgisDraft ?? found[key(row)]),
+  };
 }

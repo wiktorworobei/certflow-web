@@ -3,7 +3,11 @@ import { Link as RouterLink, useSearchParams } from 'react-router-dom';
 import { Accordion, AccordionDetails, AccordionSummary, Button, Chip, Grid, Link, Paper, Typography } from '@mui/material';
 import { ArrowForwardRounded, CheckCircleOutlineRounded, ExpandMoreRounded, OpenInNewRounded, RouteOutlined, SettingsOutlined } from '@mui/icons-material';
 import { PageTitle, Section } from '../common';
-import { integrationGuides } from './integrationGuide';
+import { integrationGuides as allGuides } from './integrationGuide';
+import { isDesktop } from '../desktopRuntime';
+
+const markingStage = isDesktop ? 'Наша марка' : 'ЧЗ и Наша марка';
+const integrationGuides = isDesktop ? allGuides.filter(guide => guide.id !== 'marking') : allGuides;
 import './integrations.css';
 
 const currentCapabilities = [
@@ -18,14 +22,14 @@ const currentCapabilities = [
 const stages = [
   ['01', 'Подготовка деклараций', 'Компании, лаборатории, направления, образцы, протоколы, основания и полный комплект файлов.'],
   ['02', 'ФГИС и внешние реестры', 'Подтвердить интерфейс передачи черновиков, источник статусов и проверку аккредитации.'],
-  ['03', 'ЧЗ и Наша марка', 'Проверить существующие подключения с аккаунтами компании и сертификатом.'],
+  ['03', markingStage, 'Проверить существующие подключения с аккаунтами компании и сертификатом.'],
 ];
 
 export function DevelopmentPlan() {
   const [params] = useSearchParams(); const moduleId = params.get('module');
   const [expanded, setExpanded] = useState<string[]>(moduleId ? [moduleId] : []);
   const [filter, setFilter] = useState('Все модули');
-  const guides = integrationGuides.filter(guide => filter === 'Все модули' || guide.stage === filter);
+  const guides = integrationGuides.filter(guide => filter === 'Все модули' || (guide.stage === 'Декларации' ? guide.stage : markingStage) === filter);
   const allExpanded = guides.every(guide => expanded.includes(guide.id));
   useEffect(() => {
     if (!moduleId || !integrationGuides.some(guide => guide.id === moduleId)) return;
@@ -36,7 +40,7 @@ export function DevelopmentPlan() {
 
   return <>
     <PageTitle eyebrow="РАЗВИТИЕ ЗNAK" title="План разработки" subtitle="Что уже работает, зачем нужны следующие модули и как мы придём к полному процессу."><Button component={RouterLink} to="/settings" variant="outlined" startIcon={<SettingsOutlined/>}>Настроить подключения</Button></PageTitle>
-    <div className="plan-hero"><div><span className="hero-kicker"><RouteOutlined/> СЕРТИФИКАЦИЯ И ВНЕШНИЕ СЕРВИСЫ</span><Typography component="h2">Каждый модуль —<br/>следующий шаг в процессе.</Typography><p>Текущий продукт: подготовка деклараций, лабораторные документы, интеграции с Росаккредитацией, ЧЗ и Нашей маркой. Здесь видно, что реализовано и какие внешние доступы ещё нужны.</p></div><div className="plan-hero-aside"><span className="plan-status-pill"><CheckCircleOutlineRounded/> Базовый реестр работает</span><strong>{integrationGuides.length}</strong><span>направлений интеграции</span><small>Готовность модуля и доступ к сервису проверяются отдельно.</small></div></div>
+    <div className="plan-hero"><div><span className="hero-kicker"><RouteOutlined/> СЕРТИФИКАЦИЯ И ВНЕШНИЕ СЕРВИСЫ</span><Typography component="h2">Каждый модуль —<br/>следующий шаг в процессе.</Typography><p>Текущий продукт: подготовка деклараций, лабораторные документы, интеграции с Росаккредитацией{!isDesktop && ', ЧЗ'} и Нашей маркой. Здесь видно, что реализовано и какие внешние доступы ещё нужны.</p></div><div className="plan-hero-aside"><span className="plan-status-pill"><CheckCircleOutlineRounded/> Базовый реестр работает</span><strong>{integrationGuides.length}</strong><span>направлений интеграции</span><small>Готовность модуля и доступ к сервису проверяются отдельно.</small></div></div>
 
     <Section title="Уже в приложении" subtitle="Основа ежедневной работы с документами.">
       <Grid container spacing={3}>{currentCapabilities.map(([title, text]) => <Grid item xs={12} md={4} key={title}>
@@ -52,7 +56,7 @@ export function DevelopmentPlan() {
         <div><Typography component="h3" sx={{ fontWeight: 600, mb: 1 }}>{title}</Typography><Typography color="text.secondary">{text}</Typography></div>
       </div>)}</div>
       <div className="integration-chain" aria-label="Связь документов и учёта">
-        {['Лаборатория', 'Образцы и протоколы', 'Декларация', 'ЧЗ / Наша марка'].map((label, i) => <span key={label}>{i > 0 && <ArrowForwardRounded aria-hidden="true"/>}{label}</span>)}
+        {['Лаборатория', 'Образцы и протоколы', 'Декларация', markingStage].map((label, i) => <span key={label}>{i > 0 && <ArrowForwardRounded aria-hidden="true"/>}{label}</span>)}
       </div>
       <Typography variant="body2" color="text.secondary" sx={{ mt: 1.5 }}>Направления, образцы, выданные документы и их файлы связываются с декларацией; товар определяется по GTIN.</Typography>
     </Section>
@@ -61,7 +65,7 @@ export function DevelopmentPlan() {
       <div><Typography variant="h5" component="h2">Подробно о каждом подключении</Typography><Typography color="text.secondary" sx={{ mt: 1 }}>Назначение, обмен данными, пример работы и подготовка к подключению.</Typography></div>
       <Button variant="outlined" onClick={() => setExpanded(allExpanded ? [] : guides.map(guide => guide.id))}>{allExpanded ? 'Свернуть все' : 'Развернуть все'}</Button>
     </div>
-    <div className="plan-filters" role="group" aria-label="Направления разработки">{['Все модули', 'Декларации', 'ЧЗ и Наша марка'].map(label => <Button key={label} aria-pressed={filter === label} className={filter === label ? 'plan-filter selected' : 'plan-filter'} onClick={() => setFilter(label)}>{label}</Button>)}</div>
+    <div className="plan-filters" role="group" aria-label="Направления разработки">{['Все модули', 'Декларации', markingStage].map(label => <Button key={label} aria-pressed={filter === label} className={filter === label ? 'plan-filter selected' : 'plan-filter'} onClick={() => setFilter(label)}>{label}</Button>)}</div>
     <div className="integration-guides">{guides.map(guide => <Accordion
       className="integration-guide" id={`integration-${guide.id}`} key={guide.id}
       expanded={expanded.includes(guide.id)} disableGutters
@@ -70,7 +74,7 @@ export function DevelopmentPlan() {
       <AccordionSummary expandIcon={<ExpandMoreRounded/>} id={`guide-${guide.id}-title`} aria-controls={`guide-${guide.id}-content`}>
         <span className="integration-guide-number">{String(integrationGuides.indexOf(guide) + 1).padStart(2, '0')}</span>
         <div className="integration-guide-label"><Typography component="h3">{guide.title}</Typography><span>{guide.shortTitle}</span></div>
-        <Chip className="integration-stage-chip" label={guide.stage} size="small" variant="outlined"/>
+        <Chip className="integration-stage-chip" label={guide.stage === 'Декларации' ? guide.stage : markingStage} size="small" variant="outlined"/>
       </AccordionSummary>
       <AccordionDetails>
         <div className="integration-purpose"><Typography component="h4">Зачем вам это нужно</Typography><Typography>{guide.purpose}</Typography></div>

@@ -573,7 +573,7 @@ async function fixtures(page: Page, lookupConfigured = false, declarationOverrid
       if (request.method() === 'POST') markingLinks.push({ ...request.postDataJSON(), id: '55555555-5555-4555-8555-555555555555', declarationReference: rows[0].reference, declarationTitle: rows[0].title, registrationNumber: '', productName: 'Моторное масло', createdAtUtc: '2026-10-20T10:00:00Z' });
       return json(request.method() === 'POST' ? markingLinks.at(-1) : markingLinks);
     }
-    if (p.endsWith('/marking/honest-sign/session')) return json({ isAuthenticated: true, hasHonestSignSession: false, certificateThumbprint: null, honestSignSessionExpiresAtUtc: null });
+    if (p.endsWith('/honest-sign/session')) return json({ isAuthenticated: true, hasHonestSignSession: false, certificateThumbprint: null, honestSignSessionExpiresAtUtc: null });
     if (p.endsWith('/marking/dmkod/session')) return json({ isAuthenticated: true, hasDmKodSession: false, environment: request.headers()['x-dmkod-environment'] ?? 'TEST' });
     if (p.endsWith('/marking/documents') && request.method() === 'POST') return json({ id: request.postDataJSON().id, replayed: false });
     if (p.endsWith('/marking/batches')) {
@@ -1108,6 +1108,36 @@ test('declaration archive can be read by a viewer who cannot archive documents',
   expect(fixture.getStatusRequests()).toHaveLength(0);
 });
 
+for (const stage of ['Draft', 'Ready'] as const) {
+  test(`leaving an incomplete declaration saves data and ${stage} together`, async ({ page }) => {
+    const fixture = await fixtures(page);
+    await login(page);
+    const id = fixture.getDeclarations()[0].id;
+    await page.goto(`/#/declarations/${id}`);
+    const title = page.getByRole('textbox', { name: 'Название декларации', exact: true });
+    await title.fill('Неполная декларация');
+    await page.getByRole('button', { name: 'К реестру деклараций', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'Сохранить изменения?' });
+    const save = dialog.getByRole('button', { name: stage === 'Ready' ? 'Готова к отправке во ФГИС' : 'Сохранить как черновик' });
+    await page.route(`**/declarations/${id}`, route => route.fulfill({ status: 409, json: { detail: 'Повторите сохранение' } }), { times: 1 });
+    await save.click();
+    await expect(dialog.getByRole('alert')).toContainText('Повторите сохранение');
+    await expect(page).toHaveURL(new RegExp(id));
+    await save.click();
+    await expect(page).toHaveURL(/#\/declarations$/);
+    expect(fixture.getSaved()).toMatchObject({ title: 'Неполная декларация', fgisStage: stage });
+  });
+}
+
+test('a sent declaration only offers a copy in the editor', async ({ page }) => {
+  const fixture = await fixtures(page, false, { fgisStage: 'Sent' });
+  await login(page);
+  await page.goto(`/#/declarations/${fixture.getDeclarations()[0].id}`);
+  await expect(page.getByRole('button', { name: 'Создать копию', exact: true })).toBeEnabled();
+  await expect(page.getByRole('button', { name: /Сохранить|Отправить черновик|В архив|Изменить статус/ })).toHaveCount(0);
+  await expect(page.getByRole('textbox', { name: 'Название декларации' })).toHaveCount(0);
+});
+
 test('declaration copy from the editor opens a new draft with a persistent source link', async ({ page }) => {
   const fixture = await fixtures(page, false, {}, 'Manager');
   const [source] = fixture.getDeclarations();
@@ -1134,11 +1164,12 @@ test('declaration copy from the editor opens a new draft with a persistent sourc
   await expect(sourceLink).toBeVisible();
   await page.getByRole('textbox', { name: 'Название декларации', exact: true }).fill('Несохранённое название');
   await expect(page.getByRole('button', { name: 'Создать копию', exact: true })).toBeDisabled();
-  page.once('dialog', dialog => dialog.dismiss());
   await sourceLink.click();
+  const leave = page.getByRole('dialog', { name: 'Сохранить изменения?' });
+  await leave.getByRole('button', { name: 'Отмена' }).click();
   await expect(page).toHaveURL(new RegExp(copy.id));
-  page.once('dialog', dialog => dialog.accept());
   await sourceLink.click();
+  await leave.getByRole('button', { name: 'Выйти без сохранения' }).click();
   await expect(page.getByRole('heading', { name: source.title, exact: true })).toBeVisible();
 });
 
@@ -1285,7 +1316,7 @@ test('standalone NK card creation needs no declaration and does not save or link
   let externalCard: Record<string, unknown> | null = null;
   let orderRequests = 0; let linkWrites = 0; let externalWrites = 0;
   page.on('request', request => { if (request.url().includes('/orders/')) orderRequests++; if (request.url().includes('/marking/links') && request.method() === 'POST') linkWrites++; if (/\/(cards|send)(\?|$)/.test(request.url()) && request.method() === 'POST') externalWrites++; });
-  await page.route('**/marking/honest-sign/**', route => {
+  await page.route('**/honest-sign/**', route => {
     const p = new URL(route.request().url()).pathname;
     if (p.endsWith('/session')) return route.fulfill({ json: { isAuthenticated: true, hasHonestSignSession: true, certificateThumbprint: 'A'.repeat(40), honestSignSessionExpiresAtUtc: '2099-01-01T00:00:00Z' } });
     if (p.endsWith('/connectivity')) return route.fulfill({ json: { isAvailable: true } });
@@ -1300,7 +1331,7 @@ test('standalone NK card creation needs no declaration and does not save or link
     return route.fulfill({ status: 404, json: { message: 'Unconfigured catalog test route' } });
   });
   await login(page); await page.goto('/#/catalog');
-  await expect(page.getByRole('heading', { name: 'Карточки ЧЗ', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Честный знак', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Включить тёмную тему' }).click();
   await page.getByRole('button', { name: 'Добавить новый товар', exact: true }).first().click();
   await expect(page.locator('#catalog-name')).toHaveValue('');
@@ -1387,7 +1418,7 @@ test('code batch import preserves GS and requires physical confirmation', async 
   await fixtures(page); let imported: Record<string, unknown> | undefined;
   await page.route('**/marking/batches', route => { if (route.request().method() === 'POST') imported = route.request().postDataJSON(); return route.fallback(); });
   await login(page); await page.goto('/#/marking');
-  await page.getByRole('tab', { name: 'Партии и коды' }).click();
+  await page.getByRole('link', { name: 'Партии и коды' }).click();
   await page.getByRole('combobox', { name: 'Декларация партии' }).click(); await page.getByRole('option', { name: /CF-26-100/ }).click();
   await expect(page).toHaveURL(/declarationId=44444444-4444-4444-8444-000000000000/);
   await expect(page.getByLabel('Название партии')).not.toHaveValue('');
@@ -1402,7 +1433,7 @@ test('code batch import preserves GS and requires physical confirmation', async 
 });
 
 async function fillBatch(page: Page) {
-  await login(page); await page.goto('/#/marking'); await page.getByRole('tab', { name: 'Партии и коды' }).click();
+  await login(page); await page.goto('/#/marking'); await page.getByRole('link', { name: 'Партии и коды' }).click();
   await page.getByRole('combobox', { name: 'Декларация партии' }).click(); await page.getByRole('option', { name: /CF-26-100/ }).click();
   await expect(page).toHaveURL(/declarationId=44444444-4444-4444-8444-000000000000/);
   await expect(page.getByRole('combobox', { name: 'Декларация партии' })).toContainText('CF-26-100');
@@ -1453,7 +1484,7 @@ test('viewer sees batch journal but cannot import or request raw codes', async (
   const row = { id: '77777777-7777-4777-8777-777777777777', title: 'Партия для наблюдателя', uploadedAtUtc: '2026-10-20T10:00:00Z', compositionConfirmed: true, codes: 10, boxes: 0, pallets: 0, declarations: [] };
   await page.route('**/marking/batches*', route => route.fulfill({ json: { items: [row], total: 1, page: 1, pageSize: 10 } }));
   await page.route('**/marking/batches/**', route => { if (route.request().url().endsWith('/codes')) rawRequests++; return route.fulfill({ json: row }); });
-  await login(page); await page.goto('/#/marking'); await page.getByRole('tab', { name: 'Партии и коды' }).click();
+  await login(page); await page.goto('/#/marking'); await page.getByRole('link', { name: 'Партии и коды' }).click();
   await expect(page.getByLabel('Полные коды Data Matrix')).toHaveCount(0); await page.getByRole('button', { name: 'Открыть партию' }).click();
   await expect(page.getByText('Просмотр полных кодов и скачивание доступны специалисту или администратору компании.')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Скачать полные коды TXT' })).toHaveCount(0); expect(rawRequests).toBe(0);
@@ -1462,7 +1493,7 @@ test('viewer sees batch journal but cannot import or request raw codes', async (
 test('DMkod login uses the company API and TEST context without retaining password', async ({ page }) => {
   await fixtures(page); let sent: { body: unknown; headers: Record<string, string>; url: string } | undefined;
   await page.route('**/marking/dmkod/auth/sign-in', route => { const r = route.request(); sent = { body: r.postDataJSON(), headers: r.headers(), url: r.url() }; return route.fulfill({ status: 400, json: { message: 'Тестовый ответ: неверный пароль DMkod.' } }); });
-  await login(page); await page.goto('/#/marking'); await page.getByRole('tab', { name: 'Наша марка', exact: true }).click();
+  await login(page); await page.goto('/#/marking'); await page.getByRole('link', { name: 'Наша марка', exact: true }).click();
   await page.getByLabel('Имя пользователя', { exact: true }).fill('synthetic-operator'); await page.getByLabel('Пароль', { exact: true }).fill('synthetic-secret');
   await page.getByRole('button', { name: 'Войти в DMkod', exact: true }).click();
   await expect(page.getByText('Тестовый ответ: неверный пароль DMkod.')).toBeVisible();
@@ -1490,9 +1521,10 @@ test('company switch during certificate signing prevents authentication submissi
       return { propset_ContentEncoding: async () => {}, propset_Content: async () => {}, SignCades: () => new Promise(resolve => { w.testSigningStarted = true; w.testReleaseSigning = () => { w.testSigningFinished = true; resolve('synthetic-signature'); }; }) };
     } };
   });
-  await page.route('**/marking/honest-sign/auth/challenge', route => route.fulfill({ json: { uuid: 'test-challenge', data: 'test-data' } }));
-  await page.route('**/marking/honest-sign/auth/sign-in', route => { submissions++; return route.fulfill({ json: {} }); });
-  await login(page); await page.goto('/#/marking'); await page.getByRole('tab', { name: 'Честный знак', exact: true }).click();
+  await page.route('**/honest-sign/auth/challenge', route => route.fulfill({ json: { uuid: 'test-challenge', data: 'test-data' } }));
+  await page.route('**/honest-sign/auth/sign-in', route => { submissions++; return route.fulfill({ json: {} }); });
+  await login(page); await page.goto('/#/marking'); await page.getByRole('link', { name: 'Честный знак', exact: true }).click();
+  await page.getByRole('link', { name: 'Национальный каталог', exact: true }).click();
   await page.getByRole('combobox', { name: 'Сертификат', exact: true }).selectOption('A'.repeat(40));
   await page.getByRole('button', { name: 'Войти по сертификату', exact: true }).click();
   await expect.poll(() => page.evaluate(() => (window as unknown as Record<string, unknown>).testSigningStarted)).toBe(true);
@@ -1508,7 +1540,7 @@ test('company switch during certificate signing prevents authentication submissi
 test('NK permit lookup preserves pending registry status and supports owner GTIN lookup', async ({ page }) => {
   const state = await fixtures(page); const searches: { path: string; body: unknown }[] = [];
   let failLookup = false;
-  await page.route('**/marking/honest-sign/**', route => {
+  await page.route('**/honest-sign/**', route => {
     const p = new URL(route.request().url()).pathname;
     const json = (body: unknown) => route.fulfill({ json: body });
     if (p.endsWith('/session')) return json({ isAuthenticated: true, hasHonestSignSession: true, certificateThumbprint: 'A'.repeat(40), honestSignSessionExpiresAtUtc: '2099-01-01T00:00:00Z' });
@@ -1548,7 +1580,7 @@ test('NK permit lookup preserves pending registry status and supports owner GTIN
 
 test('motor oil catalog prefills product and declaration permit using loaded category attributes', async ({ page }) => {
   await fixtures(page, false, { registrationNumber: 'ЕАЭС N TEST-123', adoptedAt: '2026-10-15', product: { name: 'Масло 5W-30', gtin: '05011846021161', tnVed: '2710198200' } });
-  await page.route('**/marking/honest-sign/**', route => {
+  await page.route('**/honest-sign/**', route => {
     const p = new URL(route.request().url()).pathname;
     const json = (body: unknown) => route.fulfill({ json: body });
     if (p.endsWith('/session')) return json({ isAuthenticated: true, hasHonestSignSession: true, certificateThumbprint: 'A'.repeat(40), honestSignSessionExpiresAtUtc: '2099-01-01T00:00:00Z' });
@@ -1564,7 +1596,8 @@ test('motor oil catalog prefills product and declaration permit using loaded cat
   });
   await login(page); await page.goto('/#/marking');
   await page.getByRole('combobox', { name: 'Декларация для товара' }).click(); await page.getByRole('option', { name: /CF-26-100/ }).click();
-  await page.getByRole('tab', { name: 'Честный знак', exact: true }).click(); await page.getByRole('button', { name: 'Национальный каталог', exact: true }).click();
+  await page.getByRole('link', { name: 'Честный знак', exact: true }).click();
+  await expect(page.getByRole('link', { name: 'Национальный каталог', exact: true })).toHaveAttribute('aria-current', 'page');
   await page.getByRole('button', { name: 'Добавить новый товар', exact: true }).first().click();
   await page.locator('#catalog-productGroup').fill('43');
   await page.locator('#catalog-productGroup').press('Enter');

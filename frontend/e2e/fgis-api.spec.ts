@@ -199,7 +199,7 @@ test('приложение для Windows скачивается без токе
   const requests = await openFgis(page, 'Viewer');
   const link = page.getByRole('link', { name: 'Скачать приложение для Windows' });
   const filename = 'znak-fgis-windows-x64.zip';
-  await expect(link).toHaveAttribute('href', '/' + filename + '?v=3.1.3');
+  await expect(link).toHaveAttribute('href', '/' + filename + '?v=3.1.4');
   const pending = page.waitForEvent('download');
   await link.click();
   const download = await pending;
@@ -237,6 +237,8 @@ test('можно посмотреть методы ФГИС без входа, �
   await enterToken(page);
   await expect(page.getByRole('button', { name: 'Выполнить запрос' })).toBeEnabled();
   await page.reload();
+  await expect(page.getByRole('button', { name: 'Выполнить запрос' })).toBeDisabled();
+  await page.getByRole('tab', { name: 'Вход', exact: true }).click();
   await expect(page.getByLabel('Bearer-токен')).toHaveValue('');
   expect(requests).toHaveLength(0);
 });
@@ -439,7 +441,7 @@ async function openDeclarations(
   const requests = await openFgis(page, role, undefined, linkedDraftId);
   await page.getByLabel('Bearer-токен').fill(token);
   await page.getByRole('button', { name: 'Открыть декларации' }).click();
-  await expect(page.getByRole('tab', { name: 'Декларации', exact: true })).toHaveAttribute(
+  await expect(page.getByRole('tab', { name: 'Декларации ФГИС', exact: true })).toHaveAttribute(
     'aria-selected',
     'true',
   );
@@ -791,4 +793,58 @@ test('Viewer может открыть декларацию по ID вне сп�
     dialog.getByRole('button', { name: 'Сохранить изменения', disabled: false }),
   ).toHaveCount(0);
   expect(requests.filter(isWrite)).toHaveLength(0);
+});
+
+test('декларации проекта фильтруются отдельно от ФГИС и скрывают действия после отправки', async ({
+  page,
+}) => {
+  const external = await openFgis(page);
+  const queries: URLSearchParams[] = [];
+  await page.route(
+    (url) => url.pathname.replace(/\/$/, '') === `/api/firms/${firmId}/declarations`,
+    (route) => {
+      const request = route.request();
+      checkAppRequest(request);
+      const params = new URL(request.url()).searchParams;
+      queries.push(params);
+      const fgisStage = params.get('fgisStage') ?? 'Draft';
+      const item = {
+        id: firmId,
+        status: 'Draft',
+        revision: 1,
+        reference: 'Д-123',
+        title: 'Общая база',
+        applicant: 'Тест',
+        product: 'Товар',
+        updatedAt: '2026-11-20T00:00:00Z',
+        fgisStage,
+        hasFgisDraft: fgisStage === 'Sent',
+      };
+      return route.fulfill({ json: { items: [item], page: 1, total: 1, pageSize: 10 } });
+    },
+  );
+  await page.getByLabel('Bearer-токен').fill(token);
+  await page.getByRole('tab', { name: 'Декларации проекта' }).click();
+  const table = page.getByRole('table', { name: 'Реестр деклараций' });
+  await expect(table).toContainText('Черновик');
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  await button('Готовы к отправке').click();
+  await expect(table).toContainText('Готова к отправке во ФГИС');
+  await button('Ошибки отправки').click();
+  await expect(table).toContainText('Ошибка отправки во ФГИС');
+  await page.getByLabel('Поиск деклараций').fill('Общая');
+  await expect.poll(() => queries.at(-1)?.get('search')).toBe('Общая');
+  await button('Отправлены').click();
+  await expect(table).toContainText('Отправлена во ФГИС');
+  await expect(button('Создать копию')).toBeEnabled();
+  await expect(table.getByRole('checkbox')).toHaveCount(0);
+  await expect(table.getByRole('button')).toHaveCount(1);
+  expect(queries.at(-1)?.get('fgisStage')).toBe('Sent');
+  expect(queries.at(-1)?.get('search')).toBe('Общая');
+  await button('Сбросить').click();
+  await expect(table).toContainText('Черновик');
+  await expect(page).toHaveURL(/#\/certification\/fgis\?tab=project$/);
+  await expect(page.getByLabel('Поиск деклараций')).toHaveValue('');
+  await expect(button('В работе')).toHaveAttribute('aria-pressed', 'true');
+  expect(external).toHaveLength(0);
 });

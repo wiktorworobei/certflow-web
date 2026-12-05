@@ -127,7 +127,7 @@ test('manual declaration product persists independently of the standalone NK cat
   await expect(page.getByLabel('Модель, марка, артикул и другие признаки')).toHaveValue('Oil Brand, канистра 4 л');
   await expect(page.getByLabel('GTIN', { exact: true })).toHaveValue('05011846021161');
   await page.goto('/#/catalog');
-  await expect(page.getByRole('heading', { name: 'Карточки ЧЗ', exact: true })).toBeVisible({ timeout: 15000 });
+  await expect(page.getByRole('heading', { name: 'Честный знак', exact: true })).toBeVisible({ timeout: 15000 });
   await expect(page.locator('#honest-sign-certificate')).toBeVisible();
 });
 
@@ -395,11 +395,11 @@ test('declaration GTIN and confirmed code batch persist through the real marking
   await page.getByLabel('Наименование продукции', { exact: true }).fill('Моторное масло 5W-30');
   await page.getByLabel('GTIN', { exact: true }).fill('05011846021161');
   await page.getByRole('button', { name: 'Сохранить', exact: true }).click(); await expect(page.getByText('Декларация сохранена')).toBeVisible();
-  await page.getByRole('button', { name: 'Товары в ЧЗ и Нашей марке' }).click();
+  await page.getByRole('button', { name: 'Связанные товары' }).click();
   await expect(page.getByLabel('GTIN товара')).toHaveValue('05011846021161');
   await page.getByLabel('Номер партии (необязательно)').fill('E2E-OIL');
   await page.getByRole('button', { name: 'Связать с декларацией' }).click(); await expect(page.getByText('Связь с декларацией сохранена.')).toBeVisible();
-  await page.getByRole('tab', { name: 'Партии и коды' }).click();
+  await page.getByRole('link', { name: 'Партии и коды' }).click();
   await page.getByLabel('GTIN партии').fill('05011846021161');
   await page.getByLabel('Полные коды Data Matrix').fill(`010501184602116121E2E${Date.now()}<GS>93TEST`);
   await page.getByLabel('Коды нанесены, физический результат и состав партии проверены').check();
@@ -413,7 +413,7 @@ test('declaration GTIN and confirmed code batch persist through the real marking
   await batchDialog.getByRole('button', { name: 'Закрыть', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Журнал партий', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Открыть партию' })).toBeVisible();
-  await page.getByRole('tab', { name: 'Связи с декларациями' }).click();
+  await page.getByRole('link', { name: 'Связи с декларациями' }).click();
   await expect(page.getByText('Привязан состав кодов', { exact: true })).toBeVisible();
   await page.reload(); await expect(page.getByText('Привязан состав кодов', { exact: true })).toBeVisible();
   await companyPicker.selectOption({ label: 'Моя компания' });

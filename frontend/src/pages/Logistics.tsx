@@ -1,3 +1,4 @@
+import { isDesktop } from '../desktopRuntime';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
@@ -208,14 +209,16 @@ function LogisticsWorkspace({ view }: { view: View }) {
                 Начать инвентаризацию
               </Button>
             )}
-            <Button
-              component={Link}
-              to="/crpt?service=documents"
-              variant="outlined"
-              endIcon={<ArrowOutwardRounded />}
-            >
-              Документы маркировки
-            </Button>
+            {!isDesktop && (
+              <Button
+                component={Link}
+                to="/crpt?service=documents"
+                variant="outlined"
+                endIcon={<ArrowOutwardRounded />}
+              >
+                Документы маркировки
+              </Button>
+            )}
           </PageTitle>
           {canEdit && view === 'operations' && (
             <div className="logistics-entry-actions">
@@ -482,7 +485,7 @@ function OperationsList(props: ListProps & { filters: OperationFilters }) {
                     label={row.status === 'Posted' ? 'Проведено' : 'Черновик'}
                     size="small"
                   />
-                  {row.turnoverReceiptId && <small>Связано с Честным знаком</small>}
+                  {!isDesktop && row.turnoverReceiptId && <small>Связано с Честным знаком</small>}
                 </td>
                 <td data-label={filters.status === 'Posted' ? 'Проведено' : 'Создано'}>
                   {dateTime(
