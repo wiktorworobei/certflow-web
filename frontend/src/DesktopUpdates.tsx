@@ -48,6 +48,7 @@ export function DesktopUpdates({ children }: { children: ReactNode }) {
     notes: null,
   }));
   const [phase, setPhase] = useState<Phase>('checking');
+  const [lastChecked, setLastChecked] = useState('');
   const [started, setStarted] = useState(false);
   const locked = useRef(false);
   const forced = useRef(false);
@@ -66,6 +67,9 @@ export function DesktopUpdates({ children }: { children: ReactNode }) {
       setPhase('checking');
       try {
         const next = await invoke<Release>('check_update');
+        setLastChecked(
+          new Date().toLocaleString('ru-RU', { dateStyle: 'short', timeStyle: 'short' }),
+        );
         setRelease(next);
         forced.current = Boolean(next.version);
         if (!next.version) {
@@ -134,7 +138,20 @@ export function DesktopUpdates({ children }: { children: ReactNode }) {
   const label =
     (checking ? 'Проверяем обновления' : 'Проверить обновления') + ' · ЗNAK ' + release.current;
   const button = (
-    <Tooltip title={label}>
+    <Tooltip
+      describeChild
+      title={
+        lastChecked ? (
+          <>
+            {label}
+            <br />
+            Последняя успешная проверка · {lastChecked}
+          </>
+        ) : (
+          label
+        )
+      }
+    >
       <button
         type="button"
         className="desktop-update-button"
@@ -183,7 +200,7 @@ export function DesktopUpdates({ children }: { children: ReactNode }) {
             >
               {phase === 'offline'
                 ? 'Не удалось проверить обновления. Проверьте подключение и повторите попытку.'
-                : 'Установлена актуальная версия ЗNAK ' + release.current + '.'}
+                : `Установлена актуальная версия ЗNAK ${release.current}. Проверено ${lastChecked}.`}
             </Alert>
           )}
         </Snackbar>
