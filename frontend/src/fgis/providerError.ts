@@ -19,6 +19,8 @@ export function providerError(status: number, body: string, token: string, write
       .filter(Boolean)
       .join(' ');
   if (message) return message;
-  if (status === 401 || status === 403) return 'Проверьте токен и права доступа.';
+  if (status === 403)
+    return 'Доступ запрещён. Для диагностики откройте F12 → Console и повторите запрос списка.';
+  if (status === 401) return 'Проверьте токен и права доступа.';
   return status === 404 ? 'Декларация не найдена.' : 'Запрос отклонён. Проверьте данные.';
 }

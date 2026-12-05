@@ -1,11 +1,11 @@
 {
-  "version": "3.1.6",
-  "notes": "В обоих окнах ФГИС можно указать session-cookie вместе с токеном. Приложение автоматически принимает и обновляет cookie ФГИС в памяти до конца сеанса.",
-  "pub_date": "2026-12-05T15:08:12Z",
+  "version": "3.1.7",
+  "notes": "Диагностика ФГИС в обоих окнах. Нажмите F12 перед запросом и откройте Console. В течение 15 минут будут видны параметры списка, заголовки и текст ошибок, включая HTTP 403. Значения токенов и cookie скрыты.",
+  "pub_date": "2026-12-05T16:06:15Z",
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUNVV5UVhsZUNzVFdUeFZoNXE0ZEdxMzEveDlCRnBOODV1dFljQkEvUHVWbi9pRUJOaWFYV0QrMU5hWWx3L1NQVW5lSVlCcjJROW1IQlNJUU55dVZIUmUyeTg2aC9vY2dZPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NDgzMjkyCWZpbGU6em5hay0zLjEuNi14NjQtc2V0dXAuZXhlCXZlcnNpb246My4xLjYKekxzNEc2Z25vMnVNRTJ0bGlsdDB6M1RBZlp3S2ZFazhvRXpOQWNtVmJlZzNRZFphQnFuVTRlTERkKzRGcVl6S0hxRHFxOU9PdDZCbTVIWWM0QXpsRHc9PQo=",
-      "url": "https://wiktorworobei.github.io/certflow-web/updates/znak-3.1.6-x64-setup.exe"
+      "url": "https://wiktorworobei.github.io/certflow-web/updates/znak-3.1.7-x64-setup.exe",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUNVV5UVhsZUNzVFFsamVDRitXTlpvNEEySXlpbmNJV0xkQnlHcmdtUEFURGppVWFuOUw1TDNkMkh5Q3VPckFxQ3dEdnYzUStJU0RUdGt5WU92SmVzNWVoYlhoRlQ0OGcwPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NDg2Nzc1CWZpbGU6em5hay0zLjEuNy14NjQtc2V0dXAuZXhlCXZlcnNpb246My4xLjcKaXd5NFgzdGpTQjZuSlEzT2NqekpLcWVjNm1zejFSTURLNzEvNVQxZHU0YWpzcFQwMFA0K1Q3c2tna0Q3MU5PSU5aU2pFVmgvVXViMDY4UGJ6WUNZQUE9PQo="
     }
   }
 }
