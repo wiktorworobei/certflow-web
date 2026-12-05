@@ -1,3 +1,4 @@
+import { useFgisSession } from './FgisSession';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
@@ -193,6 +194,7 @@ function CardSummary({
 }
 
 export function FgisCard({ card, row, token, onClose, onSaved }: Props) {
+  const { sessionCookie } = useFgisSession();
   const { firmId, canEdit } = useWorkspace();
   const mobile = useMediaQuery('(max-width: 620px)');
   const initial = useMemo(() => initialValues(card), [card]);
@@ -238,7 +240,7 @@ export function FgisCard({ card, row, token, onClose, onSaved }: Props) {
     pending.current = request;
     try {
       if (card.lastUpdate) {
-        const { data } = await sendRequest(firmId, token, 'read', id, '', signal);
+        const { data } = await sendRequest(firmId, token, 'read', id, '', signal, sessionCookie);
         if (signal.aborted) return;
         if (
           !isRecord(data) ||
@@ -253,7 +255,7 @@ export function FgisCard({ card, row, token, onClose, onSaved }: Props) {
         }
       }
       const body = JSON.stringify(formBody(card, values));
-      await sendRequest(firmId, token, 'edit', id, body, signal);
+      await sendRequest(firmId, token, 'edit', id, body, signal, sessionCookie);
       if (signal.aborted) return;
       onSaved();
     } catch (reason) {

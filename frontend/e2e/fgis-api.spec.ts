@@ -133,6 +133,7 @@ async function openFgis(
 }
 
 async function enterToken(page: Page) {
+  await expect(page.getByLabel(/session-cookie/)).toHaveCount(0);
   const input = page.getByLabel('Bearer-токен');
   await expect(input).toHaveAttribute('type', 'password');
   await input.fill(token);
@@ -199,7 +200,7 @@ test('приложение для Windows скачивается без токе
   const requests = await openFgis(page, 'Viewer');
   const link = page.getByRole('link', { name: 'Скачать приложение для Windows' });
   const filename = 'znak-fgis-windows-x64.zip';
-  await expect(link).toHaveAttribute('href', '/' + filename + '?v=3.1.5');
+  await expect(link).toHaveAttribute('href', '/' + filename + '?v=3.1.6');
   const pending = page.waitForEvent('download');
   await link.click();
   const download = await pending;
@@ -328,6 +329,7 @@ test('Viewer в методах API получает список по POST бе�
 test('вход по токену принимает заголовок целиком и не повторяет Bearer', async ({ page }) => {
   const requests = await openFgis(page);
   await expect(page.getByRole('heading', { name: 'Вход по токену ФГИС' })).toBeVisible();
+  await expect(page.getByLabel(/session-cookie/)).toHaveCount(0);
   const input = page.getByLabel('Bearer-токен');
   await input.fill('Bearer invalid token');
   await expect(page.getByRole('button', { name: 'Открыть декларации' })).toBeDisabled();

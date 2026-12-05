@@ -4,7 +4,7 @@ import { fieldError, fields, initialValues, isRecord } from './registryData';
 
 const limit = 10 * 1024 * 1024;
 const privateKey =
-  /^(?:__proto__|constructor|prototype|cookie|authorization|password|bearer|secret|apikey|privatekey|(?:access|refresh|fgis|id)?token)$/i;
+  /^(?:__proto__|constructor|prototype|(?:session|set)?cookie|authorization|password|bearer|secret|apikey|privatekey|(?:access|refresh|fgis|id)?token)$/i;
 
 // JSON.parse accepts repeated keys. Detect those in the original text so the
 // reviewed object and the request body cannot be interpreted differently.

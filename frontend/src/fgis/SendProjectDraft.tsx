@@ -34,7 +34,8 @@ import {
   validId,
 } from './declarations';
 import { importDraft, type ImportedDraft } from './importDraft';
-import { useFgisSession } from './FgisSession';
+import { SessionCookieField, useFgisSession } from './FgisSession';
+import { validSessionCookie } from './sessionCookie';
 import { checkDraftExtension, createExtensionDraft } from './extensionDraft';
 import { SaveDraftJson } from './SaveDraftJson';
 import { projectDraftBody, projectDraftOmissions, projectDraftValues } from './projectDraft';
@@ -191,7 +192,7 @@ export function SendProjectDraft({
   onLinked,
 }: Props) {
   const { canEdit, firmId } = useWorkspace();
-  const { token, setToken } = useFgisSession();
+  const { token, sessionCookie, setCredentials } = useFgisSession();
   const form = useFormContext<SaveDeclaration>() as ReturnType<
     typeof useFormContext<SaveDeclaration>
   > | null;
@@ -210,6 +211,7 @@ export function SendProjectDraft({
   const [edited, setEdited] = useState(false);
   const [values, setValues] = useState<Values>({});
   const [input, setInput] = useState('');
+  const [cookie, setCookie] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [sentId, setSentId] = useState(pendingReceipt);
@@ -260,7 +262,7 @@ export function SendProjectDraft({
     (!isDesktop && !choice && connected === undefined) ||
     !!importError ||
     (imported ? !confirmedFile : invalid) ||
-    (extension ? !connected : !bearer) ||
+    (extension ? !connected : !bearer || !validSessionCookie(cookie)) ||
     !canEdit ||
     !statusAllowsDraft(document) ||
     !source ||
@@ -297,6 +299,7 @@ export function SendProjectDraft({
     setSource(snapshot);
     onReview(true);
     setInput(token);
+    setCookie(sessionCookie);
     if (!unlinked) setError('');
   }
 
@@ -492,12 +495,22 @@ export function SendProjectDraft({
       } else {
         await reserve();
         sending = 'server';
-        const { data } = await sendRequest(firmId, bearer, 'draft', '', body, controller.signal);
+        if (isDesktop) setCredentials(bearer, cookie);
+        const { data } = await sendRequest(
+          firmId,
+          bearer,
+          'draft',
+          '',
+          body,
+          controller.signal,
+          cookie,
+        );
         if (controller.signal.aborted) return;
-        setToken(bearer);
+        if (!isDesktop) setCredentials(bearer, '');
         id = createdDraftId(data);
       }
       setInput('');
+      setCookie('');
       if (!validId(id)) {
         setUncertain('missing-id');
         refresh();
@@ -549,6 +562,7 @@ export function SendProjectDraft({
     if (uncertain || unlinked || document.fgisClaim) refresh();
     onReview(false);
     setInput('');
+    setCookie('');
     setSource(undefined);
     setValues({});
   }
@@ -774,24 +788,30 @@ export function SendProjectDraft({
                       )}
                     </Stack>
                   ) : (
-                    <TextField
-                      label="Bearer-токен"
-                      type="password"
-                      autoComplete="off"
-                      value={input}
-                      disabled={busy}
-                      onChange={(event) => {
-                        setChoice('server');
-                        setInput(event.target.value);
-                      }}
-                      inputProps={{ spellCheck: false, autoCapitalize: 'none' }}
-                      error={!!input.trim() && !bearer}
-                      helperText={
-                        isDesktop
-                          ? 'Токен передаётся с этого компьютера напрямую во ФГИС. Проект получит только ID черновика.'
-                          : 'Токен передаётся через сервер проекта в ФГИС. В браузере он хранится только в памяти вкладки.'
-                      }
-                    />
+                    <>
+                      <TextField
+                        label="Bearer-токен"
+                        type="password"
+                        autoComplete="off"
+                        value={input}
+                        disabled={busy}
+                        onChange={(event) => {
+                          setChoice('server');
+                          if (bearer && bearer !== parseToken(event.target.value)) setCookie('');
+                          setInput(event.target.value);
+                        }}
+                        inputProps={{ spellCheck: false, autoCapitalize: 'none' }}
+                        error={!!input.trim() && !bearer}
+                        helperText={
+                          isDesktop
+                            ? 'Токен передаётся с этого компьютера напрямую во ФГИС. Проект получит только ID черновика.'
+                            : 'Токен передаётся через сервер проекта в ФГИС. В браузере он хранится только в памяти вкладки.'
+                        }
+                      />
+                      {isDesktop && (
+                        <SessionCookieField value={cookie} onChange={setCookie} disabled={busy} />
+                      )}
+                    </>
                   )}
                 </>
               )}

@@ -29,7 +29,8 @@ import { Registry } from './Registry';
 import { PageTitle } from '../common';
 import { CertificatePicker, useSigningCertificates } from '../CertificatePicker';
 import { useSearchParams } from 'react-router-dom';
-import { useFgisSession } from '../fgis/FgisSession';
+import { SessionCookieField, useFgisSession } from '../fgis/FgisSession';
+import { validSessionCookie } from '../fgis/sessionCookie';
 import { checkDraftExtension } from '../fgis/extensionDraft';
 import { isDesktop } from '../desktopRuntime';
 import { LocalFgisButton } from '../LocalFgisButton';
@@ -193,7 +194,7 @@ function SignIn() {
 export default function Fgis() {
   const [params, setParams] = useSearchParams();
   const draftId = params.get('draftId') ?? '';
-  const { token: savedToken, setToken } = useFgisSession();
+  const { token: savedToken, sessionCookie, setCredentials } = useFgisSession();
   const [initialTab] = useState(savedToken ? 'registry' : 'login');
   const requested = params.get('tab');
   const tab =
@@ -213,10 +214,12 @@ export default function Fgis() {
   const [input, setInput] = useState(savedToken);
   function updateToken(value: string) {
     setInput(value);
-    setToken(parseToken(value));
+    const next = parseToken(value);
+    setCredentials(next, !value || (savedToken && savedToken !== next) ? '' : sessionCookie);
   }
-  const token = parseToken(input);
-  const invalid = !!input.trim() && !token;
+  const invalidCookie = !validSessionCookie(sessionCookie);
+  const token = invalidCookie ? '' : parseToken(input);
+  const invalid = !!input.trim() && !parseToken(input);
   const [busy, setBusy] = useState(false);
   return (
     <div className="fgis-page">
@@ -235,7 +238,7 @@ export default function Fgis() {
             <ExtensionSetup />
             <Button
               component="a"
-              href={`${import.meta.env.BASE_URL}znak-fgis-windows-x64.zip?v=3.1.5`}
+              href={`${import.meta.env.BASE_URL}znak-fgis-windows-x64.zip?v=3.1.6`}
               download="znak-fgis-windows-x64.zip"
               variant="outlined"
               startIcon={<FileDownloadOutlined />}
@@ -245,7 +248,7 @@ export default function Fgis() {
             </Button>
           </>
         )}
-        {input && (
+        {(input || sessionCookie) && (
           <Button
             variant="outlined"
             startIcon={<VpnKeyOffOutlined />}
@@ -326,6 +329,12 @@ export default function Fgis() {
                 error={invalid}
                 helperText={invalid ? 'Проверьте формат токена.' : undefined}
               />
+              {isDesktop && (
+                <SessionCookieField
+                  value={sessionCookie}
+                  onChange={(value) => setCredentials(savedToken, value)}
+                />
+              )}
               <Button
                 variant="contained"
                 endIcon={<ArrowForwardRounded />}
@@ -337,7 +346,7 @@ export default function Fgis() {
               <Button
                 type="button"
                 variant="text"
-                disabled={invalid}
+                disabled={invalid || invalidCookie}
                 onClick={() => setTab('methods')}
               >
                 Перейти к методам

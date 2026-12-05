@@ -5,6 +5,7 @@ import { store } from '../store';
 import { errorMessage } from '../types';
 import draft from './draft.json';
 import { isRecord, validId } from './registryData';
+import { validSessionCookie } from './sessionCookie';
 import { providerError } from './providerError';
 
 export { validId };
@@ -200,6 +201,7 @@ export async function sendRequest(
   id: string,
   body: string,
   signal: AbortSignal,
+  sessionCookie = '',
 ): Promise<FgisResult> {
   if (isDesktop) {
     signal.throwIfAborted();
@@ -212,11 +214,14 @@ export async function sendRequest(
     const issue = requestError(operation, id, body);
     if (issue || !parseToken(token))
       throw new DesktopRequestError(issue || 'Проверьте токен ФГИС.');
+    if (!validSessionCookie(sessionCookie))
+      throw new DesktopRequestError('Проверьте формат session-cookie.');
     let response: { status: number; body: string };
     try {
       response = await invoke('fgis_request', {
         operation,
         token: parseToken(token),
+        sessionCookie: sessionCookie.trim() || null,
         id: methods[operation].path === '{id}' ? id : '',
         body: operation === 'read' ? '' : body,
       });

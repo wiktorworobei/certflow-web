@@ -8,6 +8,7 @@ export function providerError(status: number, body: string, token: string, write
       if (token) message = message.replaceAll(token, '[скрыто]');
       message = message
         .replace(/\bBearer\s+[A-Za-z0-9._~+/=-]+/gi, 'Bearer [скрыто]')
+        .replace(/\b(?:(?:set-)?cookie|session[-_]?cookie)\s*[:=][^\r\n]*/gi, '[скрыто]')
         .slice(0, 2048);
     }
   } catch {

@@ -1,11 +1,11 @@
 {
-  "version": "3.1.5",
-  "notes": "Одну декларацию проекта может отправлять только один компьютер. Если ответ потерялся, проверьте реестр ФГИС и привяжите полученный ID в карточке проекта. При ошибках отображается текст ответа ФГИС.",
-  "pub_date": "2026-12-05T14:20:16Z",
+  "version": "3.1.6",
+  "notes": "В обоих окнах ФГИС можно указать session-cookie вместе с токеном. Приложение автоматически принимает и обновляет cookie ФГИС в памяти до конца сеанса.",
+  "pub_date": "2026-12-05T15:08:12Z",
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUNVV5UVhsZUNzVGRwOXAzMGcxb2lFUVBBRnkxdVMvMzJaV1NHTytBamtITWE2SUt4NjgvQi9QbjJOeVJHZGpvcDFDcjNIRGRTV1l0QndIVFUwUFBSMmVaVG9lSzUxR0FrPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NDgwNDE2CWZpbGU6em5hay0zLjEuNS14NjQtc2V0dXAuZXhlCXZlcnNpb246My4xLjUKM3V0aGlLWXRCK3Y3OG1TQzZhQUZCU1hiTFhaRXV2MWhHQWtSUnVFaExySTJ5dGdkdDlSLzc2U0NTUGhBKytrZzFEUzlxWjZpMlpLZzlPOWIxaTZoQnc9PQo=",
-      "url": "https://wiktorworobei.github.io/certflow-web/updates/znak-3.1.5-x64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUNVV5UVhsZUNzVFdUeFZoNXE0ZEdxMzEveDlCRnBOODV1dFljQkEvUHVWbi9pRUJOaWFYV0QrMU5hWWx3L1NQVW5lSVlCcjJROW1IQlNJUU55dVZIUmUyeTg2aC9vY2dZPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NDgzMjkyCWZpbGU6em5hay0zLjEuNi14NjQtc2V0dXAuZXhlCXZlcnNpb246My4xLjYKekxzNEc2Z25vMnVNRTJ0bGlsdDB6M1RBZlp3S2ZFazhvRXpOQWNtVmJlZzNRZFphQnFuVTRlTERkKzRGcVl6S0hxRHFxOU9PdDZCbTVIWWM0QXpsRHc9PQo=",
+      "url": "https://wiktorworobei.github.io/certflow-web/updates/znak-3.1.6-x64-setup.exe"
     }
   }
 }

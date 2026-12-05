@@ -1,3 +1,4 @@
+import { useFgisSession } from './FgisSession';
 import { useEffect, useRef, useState } from 'react';
 import { Link as RouterLink } from 'react-router-dom';
 import {
@@ -71,6 +72,7 @@ export function FgisRegistry({ token, onLogin, initialId = '' }: RegistryProps) 
 }
 
 function Registry({ token, initialId }: { token: string; initialId: string }) {
+  const { sessionCookie } = useFgisSession();
   const { firmId, canEdit } = useWorkspace();
   const [page, setPage] = useState(0);
   const [size, setSize] = useState(listBody.size);
@@ -99,7 +101,7 @@ function Registry({ token, initialId }: { token: string; initialId: string }) {
     const body = JSON.stringify({ ...listBody, page, size });
     const load = async () => {
       try {
-        const { data } = await sendRequest(firmId, token, 'list', '', body, signal);
+        const { data } = await sendRequest(firmId, token, 'list', '', body, signal, sessionCookie);
         if (signal.aborted) return;
         const response = readList(data);
         if (!response) setListError('ФГИС вернула список в неожиданном формате.');
@@ -113,7 +115,7 @@ function Registry({ token, initialId }: { token: string; initialId: string }) {
     };
     void load();
     return () => controller.abort();
-  }, [firmId, token, page, size, reload]);
+  }, [firmId, token, sessionCookie, page, size, reload]);
 
   async function openCard(target: string) {
     if (!validId(target) || pending.current) return;
@@ -123,7 +125,15 @@ function Registry({ token, initialId }: { token: string; initialId: string }) {
     const controller = new AbortController();
     pending.current = controller;
     try {
-      const { data } = await sendRequest(firmId, token, 'read', target, '', controller.signal);
+      const { data } = await sendRequest(
+        firmId,
+        token,
+        'read',
+        target,
+        '',
+        controller.signal,
+        sessionCookie,
+      );
       if (controller.signal.aborted) return;
       if (!isRecord(data) || data.idDeclaration !== Number(target)) {
         setOpenError('ФГИС не вернула карточку с запрошенным ID. Проверьте номер декларации.');

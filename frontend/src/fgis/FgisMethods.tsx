@@ -1,3 +1,4 @@
+import { useFgisSession } from './FgisSession';
 import { useEffect, useRef, useState } from 'react';
 import {
   Alert,
@@ -41,6 +42,7 @@ interface Props {
 }
 
 export function FgisMethods({ token, busy, setBusy, onLogin }: Props) {
+  const { sessionCookie } = useFgisSession();
   const { firmId, canEdit } = useWorkspace();
   const [operation, setOperation] = useState<Operation>('list');
   const [id, setId] = useState('');
@@ -84,7 +86,15 @@ export function FgisMethods({ token, busy, setBusy, onLogin }: Props) {
     const controller = new AbortController();
     pending.current = controller;
     try {
-      const data = await sendRequest(firmId, token, operation, id, body, controller.signal);
+      const data = await sendRequest(
+        firmId,
+        token,
+        operation,
+        id,
+        body,
+        controller.signal,
+        sessionCookie,
+      );
       if (!controller.signal.aborted) setResult(data);
     } catch (error) {
       if (!controller.signal.aborted) setFailure(failureMessage(error));
