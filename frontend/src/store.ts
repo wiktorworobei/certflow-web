@@ -234,7 +234,14 @@ export const api = createApi({
     }),
     setFgisStage: b.mutation<
       Declaration,
-      { firmId: string; id: string; revision: number; fgisStage: 'Draft' | 'Ready' | 'Error' }
+      {
+        firmId: string;
+        id: string;
+        revision: number;
+        fgisStage: 'Draft' | 'Ready' | 'Error';
+        attemptId?: string;
+        reviewed?: boolean;
+      }
     >({
       query: ({ firmId, id, ...body }) => ({
         url: firmUrl(firmId, `/declarations/${id}/fgis/stage`),

@@ -235,7 +235,7 @@ export default function Fgis() {
             <ExtensionSetup />
             <Button
               component="a"
-              href={`${import.meta.env.BASE_URL}znak-fgis-windows-x64.zip?v=3.1.4`}
+              href={`${import.meta.env.BASE_URL}znak-fgis-windows-x64.zip?v=3.1.5`}
               download="znak-fgis-windows-x64.zip"
               variant="outlined"
               startIcon={<FileDownloadOutlined />}

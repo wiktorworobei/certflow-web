@@ -1,4 +1,5 @@
 import { DeclarationBuilder } from '../DeclarationBuilder';
+import { ClaimReview } from '../fgis/ClaimReview';
 import { SendProjectDraft } from '../fgis/SendProjectDraft';
 import { SaveDraftJson } from '../fgis/SaveDraftJson';
 import { isDesktop } from '../desktopRuntime';
@@ -85,7 +86,7 @@ function DeclarationEditorForm({ id }: { id?: string }) {
   const [receipt, setReceipt] = useState<Declaration>();
   const sent = !!receipt || document?.fgisStage === 'Sent' || !!document?.workspace?.fgisDraft?.documentId;
   const stage = document?.fgisStage ?? (document?.status === 'Ready' ? 'Ready' : 'Draft');
-  const readOnly = sent || !canEdit || !!document && document.status !== 'Draft' && document.status !== 'InReview';
+  const readOnly = sent || !!document?.fgisClaim || !canEdit || !!document && document.status !== 'Draft' && document.status !== 'InReview';
   const leaving = useBlocker(({ currentLocation, nextLocation }) =>
     !!id && !readOnly && dirty.current && currentLocation.pathname !== nextLocation.pathname);
   const busy = saving || changing || exporting || copying || form.formState.isSubmitting;
@@ -196,6 +197,11 @@ function DeclarationEditorForm({ id }: { id?: string }) {
   if (!id && !canEdit) return <Alert severity="warning">У вас нет прав на создание документов.</Alert>;
   const back = <button className="back-link" onClick={() => navigate('/declarations')}><ArrowBackRounded sx={{ fontSize: 17 }}/>К реестру деклараций</button>;
   const copyButton = document && canEdit && <Tooltip title={!sent && isDirty ? 'Сначала сохраните изменения' : ''}><span><Button variant={sent ? 'contained' : 'outlined'} startIcon={<ContentCopyOutlined/>} disabled={copyDisabled} onClick={() => void copyDocument()}>{copying ? 'Копируем…' : 'Создать копию'}</Button></span></Tooltip>;
+  if (document?.fgisClaim && !reviewingDraft && !isDirty) return <>
+    {back}
+    <Typography variant="h4" component="h1">{document.title}</Typography>
+    <ClaimReview key={document.revision} document={document}/>
+  </>;
   // Let the transfer dialog show the receipt before switching to the locked view.
   if (document && sent && !reviewingDraft) {
     const remoteId = (receipt ?? document).workspace?.fgisDraft?.documentId;

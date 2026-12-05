@@ -21,7 +21,8 @@ import { useWorkspace } from '../common';
 import { isDesktop } from '../desktopRuntime';
 import { fgisApi } from '../fgisApi';
 import { fgisCabinetCardUrl } from '../fgisTransfer';
-import { api } from '../store';
+import { api, store } from '../store';
+import { pendingDraft, receiptKeyFor } from './ClaimReview';
 import { errorMessage, type Declaration, type SaveDeclaration } from '../types';
 import {
   createdDraftId,
@@ -54,6 +55,7 @@ const codeFields = fields.filter((field) => ['id', 'ids', 'country'].includes(fi
 const checkLink = (id: string) => '/certification/fgis?draftId=' + id;
 const statusAllowsDraft = (document: Declaration) =>
   ['Draft', 'InReview', 'Ready'].includes(document.status) &&
+  !document.fgisClaim &&
   document.fgisStage !== 'Sent' &&
   !document.workspace?.fgisDraft?.documentId;
 
@@ -196,15 +198,12 @@ export function SendProjectDraft({
   const watch = form?.watch;
   const isDirty = !!form?.formState.isDirty;
   const [markStage] = api.useSetFgisStageMutation();
-  const receiptKey = 'znak.pendingFgis.' + firmId + '.' + document.id;
-  function pendingReceipt() {
-    try {
-      const id = localStorage.getItem(receiptKey) ?? '';
-      return validId(id) && !document.workspace?.fgisDraft?.documentId ? id : '';
-    } catch {
-      return '';
-    }
-  }
+  const [claim] = fgisApi.useClaimFgisDraftMutation();
+  const receiptKey = receiptKeyFor(firmId, document.id);
+  const pendingReceipt = () =>
+    document.workspace?.fgisDraft?.documentId ? '' : (pendingDraft(receiptKey)?.id ?? '');
+  const attempt = useRef<{ attemptId: string; revision: number } | null>(null);
+  const refresh = () => store.dispatch(api.util.invalidateTags(['Declarations']));
   const [read] = api.useLazyDeclarationQuery();
   const [record] = fgisApi.useRecordFgisDraftMutation();
   const [source, setSource] = useState<Declaration>();
@@ -310,14 +309,16 @@ export function SendProjectDraft({
   }, [autoOpen]);
 
   async function recordError(snapshot: Declaration) {
+    if (!attempt.current) return;
     try {
       const updated = await markStage({
         firmId,
         id: snapshot.id,
-        revision: snapshot.revision,
+        ...attempt.current,
         fgisStage: 'Error',
       }).unwrap();
       if (mounted.current) {
+        attempt.current = null;
         onLinked(updated);
         setSource(updated);
         setEdited(false);
@@ -337,7 +338,8 @@ export function SendProjectDraft({
       const linked = await record({
         firmId,
         id: snapshot.id,
-        revision: snapshot.revision,
+        revision: attempt.current?.revision ?? snapshot.revision,
+        attemptId: attempt.current?.attemptId ?? pendingDraft(receiptKey)?.attemptId,
         documentId: id,
         assignedNumber: '',
       }).unwrap();
@@ -352,6 +354,7 @@ export function SendProjectDraft({
         setError('');
       }
     } catch (reason) {
+      refresh();
       if (mounted.current) {
         setUnlinked(true);
         setError('Черновик создан, но его ID не сохранился в проекте. ' + errorMessage(reason));
@@ -368,6 +371,33 @@ export function SendProjectDraft({
     const controller = new AbortController();
     pending.current = controller;
     let sending: 'extension' | 'server' | undefined;
+    let reserved = false;
+    async function reserve() {
+      if (!source || controller.signal.aborted) throw new Error(staleMessage);
+      const attemptId = crypto.randomUUID();
+      const result = await claim({
+        firmId,
+        id: source.id,
+        revision: source.revision,
+        attemptId,
+      }).unwrap();
+      if (!Number.isSafeInteger(result?.revision) || result.revision <= source.revision)
+        throw new Error('Сервер не подтвердил разрешение на отправку. Обновите карточку.');
+      attempt.current = { attemptId, revision: result.revision };
+      const state = current.current;
+      if (
+        controller.signal.aborted ||
+        !mounted.current ||
+        state.firmId !== firmId ||
+        !state.canEdit ||
+        state.changed ||
+        state.disabled
+      ) {
+        if (state.firmId === firmId) await recordError(source);
+        throw new Error(staleMessage);
+      }
+      reserved = true;
+    }
     const stillCurrent = (fresh: Declaration) =>
       fresh.id === source.id && fresh.revision === source.revision && statusAllowsDraft(fresh);
     try {
@@ -387,12 +417,24 @@ export function SendProjectDraft({
         setUnlinked(false);
         return;
       }
-      if (!stillCurrent(fresh)) {
-        setError(staleMessage);
+      if (retryLink) {
+        const expected =
+          attempt.current?.revision ?? pendingDraft(receiptKey)?.revision ?? source.revision;
+        if (
+          fresh.id !== source.id ||
+          fresh.revision !== expected ||
+          fresh.workspace?.fgisDraft?.documentId
+        )
+          return setError(staleMessage);
+        await linkDraft(fresh, sentId);
         return;
       }
-      if (retryLink) {
-        await linkDraft(fresh, sentId);
+      if (fresh.fgisClaim) {
+        setError('Отправка этой декларации уже начата. Проверьте результат в карточке проекта.');
+        return;
+      }
+      if (!stillCurrent(fresh)) {
+        setError(staleMessage);
         return;
       }
       const body = imported?.body ?? JSON.stringify(projectDraftBody(source, values));
@@ -428,12 +470,13 @@ export function SendProjectDraft({
               !stillCurrent(latest)
             )
               throw new Error(staleMessage);
-            if (!controller.signal.aborted) setWaiting(false);
+            setWaiting(false);
+            await reserve();
           },
           controller.signal,
         );
         if (!mounted.current || result.outcome === 'cancelled') return;
-        if (result.outcome === 'rejected') {
+        if (result.outcome === 'rejected' && result.status !== 408) {
           setError(
             `ФГИС отклонила запрос (HTTP ${result.status}). Проверьте сообщение в окне расширения.`,
           );
@@ -441,12 +484,13 @@ export function SendProjectDraft({
           return;
         }
         if (result.outcome !== 'created') {
-          setUncertain(result.outcome);
-          await recordError(fresh);
+          setUncertain(result.outcome === 'missing-id' ? 'missing-id' : 'unknown');
+          refresh();
           return;
         }
         id = result.id;
       } else {
+        await reserve();
         sending = 'server';
         const { data } = await sendRequest(firmId, bearer, 'draft', '', body, controller.signal);
         if (controller.signal.aborted) return;
@@ -456,32 +500,39 @@ export function SendProjectDraft({
       setInput('');
       if (!validId(id)) {
         setUncertain('missing-id');
-        await recordError(fresh);
+        refresh();
         return;
       }
-      // Store only the assigned ID while the project server is unreachable.
+      // Keep the receipt and attempt together so a retry cannot create another draft.
       try {
-        localStorage.setItem(receiptKey, id);
+        localStorage.setItem(receiptKey, JSON.stringify({ id, ...attempt.current }));
       } catch {
         /* The dialog still allows retry. */
       }
       setSentId(id);
       await linkDraft(source, id);
     } catch (reason) {
-      if (reason instanceof DesktopRequestError && reason.uncertain) {
-        if (mounted.current) setUncertain('unknown');
-        await recordError(source);
-        return;
+      if (!controller.signal.aborted) {
+        const message =
+          reason instanceof Error
+            ? reason.message
+            : sending === 'server'
+              ? failureMessage(reason)
+              : errorMessage(reason);
+        setError(message);
       }
-      if (!controller.signal.aborted)
-        setError(
-          sending === 'server'
-            ? failureMessage(reason)
-            : sending === 'extension' && reason instanceof Error
-              ? reason.message
-              : errorMessage(reason),
-        );
-      if (sending === 'server' && !controller.signal.aborted) await recordError(source);
+      if (reserved) {
+        const upstream = (reason as { data?: { upstreamStatus?: number } })?.data?.upstreamStatus;
+        const rejected =
+          reason instanceof DesktopRequestError
+            ? !reason.uncertain
+            : !!upstream && upstream >= 400 && upstream < 500 && upstream !== 408;
+        if (rejected) await recordError(source);
+        else {
+          if (mounted.current) setUncertain('unknown');
+          refresh();
+        }
+      }
     } finally {
       pending.current = null;
       inFlight.current = false;
@@ -495,6 +546,7 @@ export function SendProjectDraft({
   function close() {
     if (busy) return;
     if (!unlinked) returnToForm();
+    if (uncertain || unlinked || document.fgisClaim) refresh();
     onReview(false);
     setInput('');
     setSource(undefined);
@@ -540,6 +592,11 @@ export function SendProjectDraft({
               <Typography variant="subtitle2">
                 {source.reference} · {source.title}
               </Typography>
+              {!finished && document.fgisClaim && (
+                <Alert severity="warning">
+                  Отправка уже начата. Откройте карточку проекта, чтобы проверить результат.
+                </Alert>
+              )}
               {!finished && source.fgisStage === 'Error' && (
                 <Alert severity="warning">
                   После прошлой ошибки проверьте список ФГИС, чтобы не отправить декларацию дважды.
@@ -554,7 +611,8 @@ export function SendProjectDraft({
                       {uncertain === 'unknown'
                         ? 'Не удалось узнать результат отправки. Черновик мог быть создан.'
                         : 'ФГИС приняла запрос без ID.'}{' '}
-                      Проверьте список деклараций перед повторной отправкой.
+                      Повторная отправка заблокирована. Проверьте реестр ФГИС и откройте карточку в
+                      проекте для сверки.
                     </Alert>
                   )}
                   {isDirty && (

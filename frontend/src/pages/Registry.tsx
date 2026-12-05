@@ -73,7 +73,7 @@ export function DocumentTable({
     null,
   );
   const receipts = useLegacyReceipts(firmId, rows);
-  const editableRows = rows.filter((row) => !receipts.sent(row));
+  const editableRows = rows.filter((row) => !row.isFgisSending && !receipts.sent(row));
   const selectable = canEdit && !compact && !onSend && editableRows.length > 0;
   const [setStage, { isLoading: changing }] = api.useSetFgisStageMutation();
   async function changeStage(row: DeclarationRow, fgisStage: 'Draft' | 'Ready') {
@@ -207,7 +207,7 @@ export function DocumentTable({
                     onClick={(e) => e.stopPropagation()}
                   >
                     <Checkbox
-                      disabled={!!receipts.sent(row)}
+                      disabled={row.isFgisSending || !!receipts.sent(row)}
                       checked={selected.includes(row.id)}
                       inputProps={{ 'aria-label': `Выбрать ${row.reference}` }}
                       onChange={() => toggle(row.id)}
@@ -244,11 +244,20 @@ export function DocumentTable({
                   </div>
                 </TableCell>
                 <TableCell data-label="Статус" sx={{ whiteSpace: 'nowrap' }}>
-                  <DeclarationStage
-                    status={row.status}
-                    sent={receipts.sent(row)}
-                    fgisStage={row.fgisStage}
-                  />
+                  {row.isFgisSending ? (
+                    <Chip
+                      size="small"
+                      color="warning"
+                      variant="outlined"
+                      label="Отправка во ФГИС"
+                    />
+                  ) : (
+                    <DeclarationStage
+                      status={row.status}
+                      sent={receipts.sent(row)}
+                      fgisStage={row.fgisStage}
+                    />
+                  )}
                 </TableCell>
                 {!compact && (
                   <TableCell data-label="Действует до" sx={{ whiteSpace: 'nowrap' }}>
@@ -266,7 +275,11 @@ export function DocumentTable({
                   sx={{ whiteSpace: 'nowrap' }}
                   onClick={(e) => e.stopPropagation()}
                 >
-                  {receipts.sent(row) ? (
+                  {row.isFgisSending ? (
+                    <Button size="small" component={RouterLink} to={`/declarations/${row.id}`}>
+                      Проверить отправку
+                    </Button>
+                  ) : receipts.sent(row) ? (
                     canEdit && (
                       <Button
                         size="small"

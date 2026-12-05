@@ -5,6 +5,7 @@ import { store } from '../store';
 import { errorMessage } from '../types';
 import draft from './draft.json';
 import { isRecord, validId } from './registryData';
+import { providerError } from './providerError';
 
 export { validId };
 
@@ -184,9 +185,11 @@ export class DesktopRequestError extends Error {
 
 export function failureMessage(error: unknown) {
   if (error instanceof DesktopRequestError) return error.message;
-  const { data } = error as { data?: { title?: string; upstreamStatus?: number } };
+  const { data } = error as {
+    data?: { title?: string; message?: string; upstreamStatus?: number };
+  };
   return data?.upstreamStatus
-    ? `ФГИС · HTTP ${data.upstreamStatus}. ${data.title}`
+    ? `ФГИС · HTTP ${data.upstreamStatus}. ${data.message?.trim() || data.title}`
     : errorMessage(error);
 }
 
@@ -232,13 +235,7 @@ export async function sendRequest(
     const { status, body: text } = response;
     if (status < 200 || status >= 300) {
       const uncertain = write && (status < 400 || status >= 500 || status === 408);
-      const message = uncertain
-        ? 'Проверьте декларацию в кабинете перед повторной отправкой.'
-        : status === 401 || status === 403
-          ? 'Проверьте токен и права доступа.'
-          : status === 404
-            ? 'Декларация не найдена.'
-            : 'Запрос отклонён. Проверьте данные.';
+      const message = providerError(status, text, parseToken(token), write);
       throw new DesktopRequestError(`ФГИС · HTTP ${status}. ${message}`, uncertain);
     }
     let data: unknown = null;

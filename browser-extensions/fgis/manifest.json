@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "ЗNAK → ФГИС",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "icons": { "16": "icon-16.png", "32": "icon-32.png", "48": "icon-48.png", "128": "icon-128.png" },
   "description": "Создание и проверка черновиков ФГИС, заполнение открытой декларации и работа с кабинетом «Платежи» НИА.",
   "permissions": ["activeTab", "scripting", "storage"],

@@ -1,11 +1,11 @@
 {
-  "version": "3.1.4",
-  "notes": "Декларации проекта и ФГИС разделены. Сохраните черновик или отметьте готовность, отправьте из Windows и проверьте результат по фильтру. Отправленные доступны только для копирования. Честный знак доступен в веб-версии.",
-  "pub_date": "2026-12-05T11:04:50Z",
+  "version": "3.1.5",
+  "notes": "Одну декларацию проекта может отправлять только один компьютер. Если ответ потерялся, проверьте реестр ФГИС и привяжите полученный ID в карточке проекта. При ошибках отображается текст ответа ФГИС.",
+  "pub_date": "2026-12-05T14:20:16Z",
   "platforms": {
     "windows-x86_64": {
-      "url": "https://wiktorworobei.github.io/certflow-web/updates/znak-3.1.4-x64-setup.exe",
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUNVV5UVhsZUNzVFMvWDZxSjhkNmlBN21sMDFld2Z1Qk8xcGJGMWVaV2owZDc3WEZ4cThyMi9BdFhKQmYxbWY3dTR4QmVsVGhmN3ZONEdRRWJWb0M2d2V0eEhrWUVPVEFnPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NDY4NjkwCWZpbGU6em5hay0zLjEuNC14NjQtc2V0dXAuZXhlCXZlcnNpb246My4xLjQKWW9wSXpJSEwwdFROdzVaa3dPWEFVeUk4VzRDZ2c1bFljdGpmSmdwazFiZXUyOWJCSDFXWVJYR2tUeXpHekR6NTdRMHNQN0lsNGdhR2FkVXVTT1pZQlE9PQo="
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUNVV5UVhsZUNzVGRwOXAzMGcxb2lFUVBBRnkxdVMvMzJaV1NHTytBamtITWE2SUt4NjgvQi9QbjJOeVJHZGpvcDFDcjNIRGRTV1l0QndIVFUwUFBSMmVaVG9lSzUxR0FrPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NDgwNDE2CWZpbGU6em5hay0zLjEuNS14NjQtc2V0dXAuZXhlCXZlcnNpb246My4xLjUKM3V0aGlLWXRCK3Y3OG1TQzZhQUZCU1hiTFhaRXV2MWhHQWtSUnVFaExySTJ5dGdkdDlSLzc2U0NTUGhBKytrZzFEUzlxWjZpMlpLZzlPOWIxaTZoQnc9PQo=",
+      "url": "https://wiktorworobei.github.io/certflow-web/updates/znak-3.1.5-x64-setup.exe"
     }
   }
 }

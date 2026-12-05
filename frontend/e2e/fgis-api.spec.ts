@@ -199,7 +199,7 @@ test('приложение для Windows скачивается без токе
   const requests = await openFgis(page, 'Viewer');
   const link = page.getByRole('link', { name: 'Скачать приложение для Windows' });
   const filename = 'znak-fgis-windows-x64.zip';
-  await expect(link).toHaveAttribute('href', '/' + filename + '?v=3.1.4');
+  await expect(link).toHaveAttribute('href', '/' + filename + '?v=3.1.5');
   const pending = page.waitForEvent('download');
   await link.click();
   const download = await pending;
@@ -399,6 +399,21 @@ test('неверные параметры и отмена подтвержден
   await page.getByRole('button', { name: 'Очистить токен' }).click();
   await expect(run).toBeDisabled();
   expect(requests).toHaveLength(0);
+});
+
+test('реестр показывает message от ФГИС вместо общего описания ошибки', async ({ page }) => {
+  const message = 'Page size must not be less than one';
+  const requests = await openFgis(page, 'Admin', (route) =>
+    route.fulfill({ status: 400, json: { upstreamStatus: 400, title: 'Bad Request', message } }),
+  );
+  await page.getByLabel('Bearer-токен').fill(token);
+  await page.getByRole('button', { name: 'Открыть декларации' }).click();
+  await expect(page.getByRole('alert')).toContainText('ФГИС · HTTP 400. ' + message);
+  expect(requests.length).toBeGreaterThan(0);
+  for (const request of requests) {
+    checkRequest(request, 'POST', 'get');
+    expect(request.postDataJSON()).toMatchObject({ page: 0, size: 10 });
+  }
 });
 
 test('ошибка токена ФГИС оставляет открытым раздел сертификации', async ({ page }) => {

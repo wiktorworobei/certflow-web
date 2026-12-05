@@ -114,13 +114,20 @@
         } else {
           finish('ФГИС приняла запрос без ID. ' + http + '\n' + checkFirst, 'error', { outcome: 'missing-id' });
         }
-      } else if (response.status >= 400 && response.status < 500) {
-        const hint = [401, 403].includes(response.status)
-          ? 'Проверьте токен и права в кабинете ФГИС.'
-          : 'Проверьте данные декларации и доступ к кабинету.';
-        finish('ФГИС отклонила запрос. ' + http + '\n' + hint, 'error', { outcome: 'rejected', status: response.status });
       } else {
-        finish('Статус создания неизвестен. ' + http + '\n' + checkFirst, 'error', { outcome: 'unknown' });
+        // Keep provider text in this extension window. The project only receives the outcome.
+        const { message } = await response.json().catch(() => null) || {};
+        const reason = typeof message === 'string'
+          ? message.trim().replaceAll(bearer, '[скрыто]').replace(/\bBearer\s+[A-Za-z0-9._~+/=-]+/gi, 'Bearer [скрыто]').slice(0, 2048)
+          : '';
+        if (response.status >= 400 && response.status < 500 && response.status !== 408) {
+          const hint = [401, 403].includes(response.status)
+            ? 'Проверьте токен и права в кабинете ФГИС.'
+            : 'Проверьте данные декларации и доступ к кабинету.';
+          finish('ФГИС отклонила запрос. ' + http + '\n' + (reason || hint), 'error', { outcome: 'rejected', status: response.status });
+        } else {
+          finish(['Статус создания неизвестен. ' + http, reason, checkFirst].filter(Boolean).join('\n'), 'error', { outcome: 'unknown' });
+        }
       }
     } catch {
       finish('Не удалось получить ответ ФГИС.\n' + checkFirst, 'error', { outcome: 'unknown' });

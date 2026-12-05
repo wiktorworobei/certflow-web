@@ -82,6 +82,7 @@ async function draftFixture(page: Page, options: { role?: 'Viewer'; conflict?: b
   const appOrigin = new URL(test.info().project.use.baseURL!).origin;
   const posts: Request[] = [];
   const links: Request[] = [];
+  const claims: Request[] = [];
   const lists: Request[] = [];
   const document = documentFixture();
   document.applicant.address = 'Тестовый город, ул. Примерная, д. 1';
@@ -112,10 +113,16 @@ async function draftFixture(page: Page, options: { role?: 'Viewer'; conflict?: b
     expect(JSON.stringify(request.headers())).not.toContain(draftToken);
     expect(request.url()).not.toContain(draftToken);
     expect(request.postData() ?? '').not.toContain(draftToken);
+    if (url.pathname === draftBinding.replace(/draft$/, 'claim')) {
+      expect(request.method()).toBe('POST');
+      expect(request.postDataJSON()).toEqual({revision:document.revision, attemptId:expect.stringMatching(/^[0-9a-f-]{36}$/)});
+      claims.push(request);
+      return route.fulfill({json:{revision:++document.revision}});
+    }
     if (new URL(request.url()).pathname === draftBinding) {
       expect(request.method()).toBe('PUT');
       expect(request.headers().authorization).toBe('Bearer fixture-only-token');
-      expect(request.postDataJSON()).toEqual({ revision: document.revision, documentId: String(draftId), assignedNumber: '' });
+      expect(request.postDataJSON()).toEqual({ revision: document.revision, documentId: String(draftId), assignedNumber: '', attemptId:claims.at(-1)?.postDataJSON().attemptId });
       links.push(request);
       if (options.conflict && links.length === 1)
         return route.fulfill({ status: 409, json: { detail: 'Декларация изменилась.' } });
@@ -293,6 +300,98 @@ test('Viewer не может отправить черновик из локал
   await expect(open).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Сохранить JSON', exact: true })).toHaveCount(0);
   expect(posts).toHaveLength(0);
+  expect(links).toHaveLength(0);
+});
+
+test('из двух клиентов с одной ревизией только один создаёт черновик', async ({browser}) => {
+  test.setTimeout(90000);
+  const clients = await Promise.all([browser.newPage(), browser.newPage()]);
+  try {
+    const sessions = await Promise.all(clients.map(page=>draftFixture(page)));
+    let arrivals=0;
+    let ready!:()=>void;
+    const both = new Promise<void>(resolve=>{ready=resolve;});
+    for (const page of clients) {
+      await page.route('**/fgis/claim',async route=>{
+        const winner = ++arrivals === 1;
+        if (!winner) ready();
+        await both;
+        if (winner) return route.fallback();
+        return route.fulfill({status:409,json:{detail:'Другая отправка уже начата.'}});
+      });
+    }
+    await Promise.all(sessions.map(session=>session.prepare()));
+    await Promise.all(sessions.map(session=>session.send.click()));
+    await expect.poll(()=>sessions.reduce((n,s)=>n+s.links.length,0),{timeout:15000}).toBe(1);
+    const loser = sessions.find(s=>!s.links.length)!;
+    await expect(loser.dialog).toContainText('Другая отправка уже начата.');
+    expect(sessions.flatMap(s=>s.posts)).toHaveLength(1);
+    expect(arrivals).toBe(2);
+  } finally {
+    await Promise.all(clients.map(p=>p.close()));
+  }
+});
+
+test('явный отказ ФГИС показывает message и снимает только свою блокировку', async ({page}) => {
+  const {document,prepare,send,dialog} = await draftFixture(page);
+  let attemptId = '';
+  await page.route('**/fgis/claim', route => {
+    attemptId = route.request().postDataJSON().attemptId;
+    return route.fallback();
+  });
+  await page.route('**/fgis/declarations/draft', route => route.fulfill({status:400,json:{
+    upstreamStatus:400, title:'Bad Request',message:'Page size must not be less than one'}}));
+  await page.route('**/fgis/stage', route => {
+    expect(attemptId).toBeTruthy();
+    expect(route.request().postDataJSON()).toEqual({revision:document.revision,attemptId,fgisStage:'Error'});
+    Object.assign(document,{fgisStage:'Error',revision:document.revision+1});
+    return route.fulfill({json:document});
+  });
+  await prepare();
+  await send.click();
+  await expect(dialog).toContainText('Page size must not be less than one');
+  await expect(dialog).toContainText('После прошлой ошибки');
+  await expect.poll(()=>document.fgisStage).toBe('Error');
+});
+
+test('конфликт блокировки не отправляет черновик из второго клиента', async ({page}) => {
+  const {prepare, send, dialog, posts, links} = await draftFixture(page);
+  await page.route('**/fgis/claim', route => route.fulfill({status:409,json:{detail:'Другая отправка уже начата.'}}));
+  await prepare();
+  await send.click();
+  await expect(dialog).toContainText('Другая отправка уже начата.');
+  expect(posts).toHaveLength(0);
+  expect(links).toHaveLength(0);
+});
+
+test('потерянный ответ блокирует повтор до ручной сверки, message виден', async ({page}) => {
+  const {document,prepare,send,dialog,links} = await draftFixture(page);
+  let posts = 0;
+  await page.route('**/fgis/declarations/draft', route => {
+    posts++;
+    Object.assign(document, {fgisClaim:{startedBy:'Тест',startedAtUtc:'2026-01-01T00:00:00Z',reviewAfterUtc:'2026-01-01T00:05:00Z'}});
+    return route.fulfill({status:502,json:{upstreamStatus:503,message:'Ответ ФГИС потерян'}});
+  });
+  await prepare();
+  await send.click();
+  await expect(dialog).toContainText('Ответ ФГИС потерян');
+  await expect(send).toHaveCount(0);
+  await dialog.getByRole('button',{name:'Закрыть'}).click();
+  await expect(page.getByText(/Повторная отправка заблокирована/)).toBeVisible();
+  const release = page.getByRole('button',{name:'Снять блокировку и отметить ошибку'});
+  await expect(release).toBeDisabled();
+  await page.getByLabel('ID черновика ФГИС').fill('777');
+  const bind = page.getByRole('button',{name:'Привязать ID без повторной отправки'});
+  await expect(bind).toBeDisabled();
+  await page.getByLabel(/Я сверил ID/).check();
+  await page.route('**/fgis/draft', route => {
+    expect(route.request().postDataJSON()).toEqual({revision:document.revision,documentId:'777',assignedNumber:'',reviewed:true});
+    Object.assign(document,{fgisClaim:null,fgisStage:'Sent',revision:document.revision+1});
+    return route.fulfill({json:document});
+  });
+  await bind.click();
+  await expect(page.getByText('Отправлена во ФГИС',{exact:true})).toBeVisible();
+  expect(posts).toBe(1);
   expect(links).toHaveLength(0);
 });
 
