@@ -5,6 +5,8 @@ import { CircularProgress } from '@mui/material';
 import type { RootState } from './store';
 import { Loading, Notifications } from './common';
 import { Layout } from './Layout';
+import { isDesktop } from './desktopRuntime';
+import { DesktopPresence } from './DesktopPresence';
 import { FgisSession } from './fgis/FgisSession';
 const Login = lazy(() => import('./pages/Login').then((module) => ({ default: module.Login })));
 const Overview = lazy(() =>
@@ -69,6 +71,9 @@ export default function App() {
     );
   return (
     <Notifications>
+      {isDesktop && session.user && session.firmId && (
+        <DesktopPresence key={session.workspaceEpoch} firmId={session.firmId} />
+      )}
       <Suspense fallback={<Loading />}>
         <Routes>
           <Route

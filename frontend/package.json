@@ -20,6 +20,7 @@
     "format:check": "prettier --check src/crpt src/pages/Crpt.tsx src/requestScope.ts src/store.ts src/marketplaceApi.ts src/App.tsx src/marking/lib/api-client.ts src/marking/lib/request-routing.ts"
   },
   "dependencies": {
+    "@emotion/cache": "^11.14.0",
     "@emotion/react": "^11.14.0",
     "@emotion/styled": "^11.14.1",
     "@fontsource/inter": "^5.2.6",

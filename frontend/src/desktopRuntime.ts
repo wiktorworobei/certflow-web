@@ -1,5 +1,12 @@
 // Select the transport at build time. A browser cannot opt in by defining a global.
 export const isDesktop = import.meta.env?.MODE === 'desktop';
+export { desktopVersion } from './desktopRelease';
+
+// Tauri assigns the bundled <style> a per-navigation nonce. The WebView
+// enforces that nonce on runtime styles too, including Emotion's stylesheets.
+export const styleNonce = isDesktop
+  ? document.querySelector<HTMLStyleElement>('head style[nonce]')?.nonce || undefined
+  : undefined;
 
 export function invoke<T>(cmd: string, args: Record<string, unknown> = {}): Promise<T> {
   const api = (

@@ -515,8 +515,27 @@ export const api = createApi({
     }),
   }),
 });
+// Start best-effort disconnects while the old workspace is still authorized.
+// React cleanup runs after the switch, when authenticatedFetch must refuse it.
+const leavingWorkspace = new Set<() => void>();
+export function beforeWorkspaceChange(callback: () => void) {
+  leavingWorkspace.add(callback);
+  return () => leavingWorkspace.delete(callback);
+}
 const resetWorkspaceCache: Middleware<{}, { session: Session }> = (state) => (next) => (action) => {
   const previous = state.getState().session;
+  if (
+    leavingWorkspace.size &&
+    (signedOut.match(action) ||
+      (selectFirm.match(action) &&
+        previous.firmId !== action.payload &&
+        previous.user?.firms.some((firm) => firm.id === action.payload)) ||
+      (authenticated.match(action) &&
+        (previous.user?.id !== action.payload.user.id ||
+          !action.payload.user.firms.some((firm) => firm.id === previous.firmId))))
+  ) {
+    for (const disconnect of leavingWorkspace) disconnect();
+  }
   const result = next(action);
   const current = state.getState().session;
   if (

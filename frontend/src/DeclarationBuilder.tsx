@@ -4,6 +4,7 @@ import { Alert, Button, CircularProgress, LinearProgress, MenuItem, TextField, T
 import { ArrowForwardRounded, CheckCircleOutlineRounded, EditOutlined, RestartAltRounded } from '@mui/icons-material';
 import { api } from './store';
 import { apiUrl } from './apiUrl';
+import { styleNonce } from './desktopRuntime';
 import { useWorkspace } from './common';
 import { errorMessage, type Declaration, type DeclarationPrintLayout, type SaveDeclaration } from './types';
 import { applicantAddressPrintKey, DeclarationField as Field, DeclarationParty } from './DeclarationFields';
@@ -106,7 +107,7 @@ export function DeclarationBuilder({ document: saved, readOnly, disabled, onPrev
   const selectedField = preview?.fields.find(field => field.key === selectedKey);
   const hasOverride = Object.hasOwn(values.workspace?.printOverrides ?? {}, selectedKey);
   return <div className="declaration-builder" aria-label="Конструктор декларации">
-    <style>{`@font-face{font-family:'Declaration Serif';src:url('${apiUrl('/document-fonts/NotoSerif-Regular')}')}@font-face{font-family:'Declaration Serif';font-weight:700;src:url('${apiUrl('/document-fonts/NotoSerif-Bold')}')}@font-face{font-family:'Declaration Sans';src:url('${apiUrl('/document-fonts/NotoSans-Regular')}')}@font-face{font-family:'Declaration Sans';font-weight:700;src:url('${apiUrl('/document-fonts/NotoSans-Bold')}')}`}</style>
+    <style nonce={styleNonce}>{`@font-face{font-family:'Declaration Serif';src:url('${apiUrl('/document-fonts/NotoSerif-Regular')}')}@font-face{font-family:'Declaration Serif';font-weight:700;src:url('${apiUrl('/document-fonts/NotoSerif-Bold')}')}@font-face{font-family:'Declaration Sans';src:url('${apiUrl('/document-fonts/NotoSans-Regular')}')}@font-face{font-family:'Declaration Sans';font-weight:700;src:url('${apiUrl('/document-fonts/NotoSans-Bold')}')}`}</style>
     <div className="builder-heading"><div><Typography component="h2" variant="h6">Соберите декларацию</Typography><p>Нажмите на фрагмент листа. Двойное нажатие — правка текста.</p></div><Button variant="outlined" endIcon={<ArrowForwardRounded/>} onClick={next} disabled={disabled}>Следующее поле</Button></div>
     <div className="builder-progress-label"><span role="status" aria-live="polite">{pending ? 'Обновляем документ…' : failure ? 'Макет требует проверки' : 'Экран, Word и PDF используют общий макет'}</span><span>{count} из 6 частей заполнено</span></div>
     <LinearProgress variant="determinate" value={count / 6 * 100}/>

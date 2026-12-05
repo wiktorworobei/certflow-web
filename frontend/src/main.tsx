@@ -1,5 +1,7 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
+import createCache from '@emotion/cache';
+import { CacheProvider } from '@emotion/react';
 import { Provider } from 'react-redux';
 import { HashRouter } from 'react-router-dom';
 import '@fontsource/inter/400.css';
@@ -16,7 +18,7 @@ import './responsive.css';
 import './dragonfly.css';
 import './znaq.css';
 import './workspace-navigation.css';
-import { installDesktopLinks, isDesktop } from './desktopRuntime';
+import { installDesktopLinks, isDesktop, styleNonce } from './desktopRuntime';
 import { installWorkspaceTransport } from './desktopWorkspace';
 import { DesktopUpdates } from './DesktopUpdates';
 
@@ -25,15 +27,29 @@ if (isDesktop) {
   installDesktopLinks();
 }
 void bootstrapSession();
-ReactDOM.createRoot(document.getElementById('root')!).render(
+const workspace = (
   <React.StrictMode>
     <Provider store={store}>
       <AppearanceProvider>
         <HashRouter>
-          {isDesktop ? <DesktopUpdates><App /></DesktopUpdates> : <App />}
+          {isDesktop ? (
+            <DesktopUpdates>
+              <App />
+            </DesktopUpdates>
+          ) : (
+            <App />
+          )}
         </HashRouter>
       </AppearanceProvider>
     </Provider>
-  </React.StrictMode>,
+  </React.StrictMode>
 );
-
+ReactDOM.createRoot(document.getElementById('root')!).render(
+  isDesktop ? (
+    <CacheProvider value={createCache({ key: 'css', nonce: styleNonce })}>
+      {workspace}
+    </CacheProvider>
+  ) : (
+    workspace
+  ),
+);
