@@ -33,6 +33,7 @@ import { api, authRequest, selectFirm, signedOut } from './store';
 import { Loading, useWorkspace } from './common';
 import { useAppearance } from './theme';
 import { ColorThemeMenu } from './ColorThemeMenu';
+import { DesktopUpdateButton } from './DesktopUpdates';
 import { Brand, BrandMark } from './Brand';
 import { RegistryNotificationBell } from './RegistryMonitoring';
 import { moduleLabels, moduleLinks, routeModule, type ModuleRoute } from './moduleNavigation';
@@ -265,6 +266,7 @@ export function Layout() {
             <span className="breadcrumb-page">{page}</span>
           </div>
           <div className="topbar-right">
+            <DesktopUpdateButton />
             {!phone && companySelect}
             {(currentModule === '/certification' || pathname === '/overview') && firm && (
               <RegistryNotificationBell key={firmId} />

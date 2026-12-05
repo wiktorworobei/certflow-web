@@ -210,7 +210,7 @@ export default function Fgis() {
         title="ФГИС. Росаккредитация"
         subtitle={
           isDesktop
-            ? 'ЗNAK 3.0 · Запросы в СРД отправляются с этого компьютера'
+            ? 'Запросы в СРД отправляются с этого компьютера'
             : 'Сервис регистрации деклараций о соответствии'
         }
       >
@@ -221,11 +221,11 @@ export default function Fgis() {
             <ExtensionSetup />
             <Button
               component="a"
-              href={`${import.meta.env.BASE_URL}znak-fgis-windows-x64.zip?v=3.0.0`}
+              href={`${import.meta.env.BASE_URL}znak-fgis-windows-x64.zip?v=3.1.0`}
               download="znak-fgis-windows-x64.zip"
               variant="outlined"
               startIcon={<FileDownloadOutlined />}
-              title="ЗNAK 3.0.0 · Windows x64 · Распакуйте архив и запустите znak-fgis.exe для работы с проектом и ФГИС."
+              title="Windows x64 · Распакуйте архив и запустите ZNAK-Setup.exe. Установленное приложение будет сообщать об обновлениях."
             >
               Скачать приложение для Windows
             </Button>

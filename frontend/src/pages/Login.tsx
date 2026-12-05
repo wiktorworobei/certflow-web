@@ -14,6 +14,7 @@ import { API_IS_CROSS_ORIGIN, SERVER_APP_URL } from '../apiUrl';
 import { CertificateLoginForm } from '../CertificateLoginForm';
 import { LocalFgisButton } from '../LocalFgisButton';
 import { isDesktop } from '../desktopRuntime';
+import { DesktopUpdateButton } from '../DesktopUpdates';
 import type { AuthResponse } from '../types';
 
 export function Login({ returnTo }: { returnTo: string }) {
@@ -45,7 +46,7 @@ export function Login({ returnTo }: { returnTo: string }) {
         <div className="login-brand-visual" aria-hidden="true"><div className="brand-visual-grid"/><div className="brand-visual-orbit"/><BrandMark className="brand-visual-symbol"/><span className="brand-visual-coordinate">Z / 01</span><span className="brand-visual-label">BUILT FOR CLARITY</span><div className="brand-visual-node node-documents"><i/>Документы</div><div className="brand-visual-node node-marking"><i/>Маркировка</div></div>
       </div><div className="login-story-footer"><span>От данных — к допуску на рынок.</span><span>ЗNAK © {new Date().getFullYear()}</span></div>
     </aside>
-    <main className="login-main"><div className="login-toolbar"><span>ЗNAK WORKSPACE</span><div className="login-theme-controls"><ColorThemeMenu/><ThemeSwitch/></div></div>
+    <main className="login-main"><div className="login-toolbar"><span>ЗNAK WORKSPACE</span><div className="login-theme-controls"><DesktopUpdateButton/><ColorThemeMenu/><ThemeSwitch/></div></div>
       <div className="login-branding"><div className="brand"><Brand/></div><span className="login-access-label">ДОСТУП К ПЛАТФОРМЕ</span></div>
       <div className="login-form"><Typography variant="h4" component="h2" sx={{ fontSize: 32 }}>С возвращением</Typography><Typography color="text.secondary" sx={{ mt: 1.5, mb: 4 }}>Войдите, чтобы продолжить работу.</Typography>
       <Tabs value={method} onChange={(_, value) => { setMethod(value); setError(''); }} variant="fullWidth" aria-label="Способ входа" sx={{ mb: 3 }}><Tab label="По паролю" value="password" disabled={busy}/><Tab label="По ЭЦП" value="certificate" disabled={busy}/></Tabs>
@@ -54,7 +55,7 @@ export function Login({ returnTo }: { returnTo: string }) {
         <Button fullWidth variant="contained" type="submit" disabled={busy} aria-busy={busy} endIcon={<ArrowForwardRounded/>} sx={{ mt: 4, py: 1.7 }}>{busy ? 'Входим…' : 'Войти в ЗNAK'}</Button>
       </form>}
       {error && <Alert severity="error" sx={{ mt: 2 }}>{error}</Alert>}
-      {isDesktop && <div style={{ marginTop: 20 }}><LocalFgisButton/><Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>ЗNAK 3.0 · Чтобы связать отправку с общей базой, войдите и откройте декларацию проекта.</Typography></div>}
+      {isDesktop && <div style={{ marginTop: 20 }}><LocalFgisButton/><Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>Чтобы связать отправку с общей базой, войдите и откройте декларацию проекта.</Typography></div>}
       {isDesktop && method === 'certificate' && <Typography variant="body2" color="text.secondary" sx={{ mt: 2 }}>Если КриптоПро доступен только в браузере, откройте сайт и войдите по ЭЦП там. Для входа в приложение используйте пароль.</Typography>}
       {(API_IS_CROSS_ORIGIN || (isDesktop && method === 'certificate')) && <Button href={isDesktop ? SERVER_APP_URL : serverUrl.href} fullWidth variant="outlined" sx={{ mt: 2 }}>{isDesktop ? 'Открыть ЗNAK в браузере' : 'Открыть серверную версию'}</Button>}
       <p className="login-help">Нет доступа? Обратитесь к администратору вашей компании.</p>

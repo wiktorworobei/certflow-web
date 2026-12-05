@@ -199,13 +199,14 @@ test('приложение для Windows скачивается без токе
   const requests = await openFgis(page, 'Viewer');
   const link = page.getByRole('link', { name: 'Скачать приложение для Windows' });
   const filename = 'znak-fgis-windows-x64.zip';
-  await expect(link).toHaveAttribute('href', '/' + filename + '?v=3.0.0');
+  await expect(link).toHaveAttribute('href', '/' + filename + '?v=3.1.0');
   const pending = page.waitForEvent('download');
   await link.click();
   const download = await pending;
   expect(download.suggestedFilename()).toBe(filename);
   const files = unzipSync(await readFile(await download.path()));
-  expect(Array.from(files['znak-fgis.exe'].slice(0, 2))).toEqual([77, 90]);
+  expect(Array.from(files['ZNAK-Setup.exe'].slice(0, 2))).toEqual([77, 90]);
+  expect(new TextDecoder().decode(files['README.txt'])).toContain('Обновления');
   expect(files['README.txt']).toBeDefined();
   await page.setViewportSize({ width: 375, height: 812 });
   await page.getByRole('tab', { name: 'Методы API' }).click();

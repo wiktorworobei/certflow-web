@@ -1,0 +1,79 @@
+.desktop-update-button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  align-self: center;
+  justify-content: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--surface);
+  color: var(--muted);
+  font:
+    600 12px Inter,
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.desktop-update-button .MuiSvgIcon-root {
+  font-size: 17px;
+}
+.desktop-update-button:hover,
+.desktop-update-button[data-available='true'] {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+.desktop-update-button:focus-visible {
+  outline: 2px solid var(--accent-text);
+  outline-offset: 2px;
+}
+.desktop-update-button[data-available='true']::after {
+  content: '';
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  width: 8px;
+  height: 8px;
+  background: var(--accent-text);
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px var(--surface);
+}
+.desktop-update-button[aria-busy='true'] {
+  cursor: progress;
+}
+.MuiSnackbar-root.desktop-update-notice {
+  top: 85px;
+  z-index: 1250;
+}
+.desktop-update-card.MuiPaper-root {
+  width: min(355px, calc(100vw - 48px));
+  padding: 18px 20px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+}
+.desktop-update-notes {
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+  max-height: min(25vh, 170px);
+  overflow-y: auto;
+  margin: 14px 0 0;
+  font-size: 13px;
+  line-height: 1.55;
+}
+.desktop-update-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-top: 16px;
+}
+@media (max-width: 1190px) {
+  .topbar-right .desktop-update-button {
+    width: 36px;
+    padding: 0;
+  }
+  .topbar-right .desktop-update-button span {
+    display: none;
+  }
+}

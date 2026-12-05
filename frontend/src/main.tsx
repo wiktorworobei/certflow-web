@@ -18,11 +18,22 @@ import './znaq.css';
 import './workspace-navigation.css';
 import { installDesktopLinks, isDesktop } from './desktopRuntime';
 import { installWorkspaceTransport } from './desktopWorkspace';
+import { DesktopUpdates } from './DesktopUpdates';
 
 if (isDesktop) {
   installWorkspaceTransport();
   installDesktopLinks();
 }
 void bootstrapSession();
-ReactDOM.createRoot(document.getElementById('root')!).render(<React.StrictMode><Provider store={store}><AppearanceProvider><HashRouter><App/></HashRouter></AppearanceProvider></Provider></React.StrictMode>);
+ReactDOM.createRoot(document.getElementById('root')!).render(
+  <React.StrictMode>
+    <Provider store={store}>
+      <AppearanceProvider>
+        <HashRouter>
+          {isDesktop ? <DesktopUpdates><App /></DesktopUpdates> : <App />}
+        </HashRouter>
+      </AppearanceProvider>
+    </Provider>
+  </React.StrictMode>,
+);
 
