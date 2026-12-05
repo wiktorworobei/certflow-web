@@ -1,3 +1,5 @@
+import { traceDesktopRequest } from './desktopDiagnostics';
+
 // Select the transport at build time. A browser cannot opt in by defining a global.
 export const isDesktop = import.meta.env?.MODE === 'desktop';
 export { desktopVersion } from './desktopRelease';
@@ -15,7 +17,7 @@ export function invoke<T>(cmd: string, args: Record<string, unknown> = {}): Prom
     }
   ).__TAURI__;
   if (!isDesktop || !api) return Promise.reject(new Error('Откройте приложение ЗNAK для Windows.'));
-  return api.core.invoke<T>(cmd, args);
+  return traceDesktopRequest(cmd, args, api.core.invoke<T>(cmd, args));
 }
 
 export function installDesktopLinks() {

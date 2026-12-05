@@ -18,11 +18,13 @@ import './responsive.css';
 import './dragonfly.css';
 import './znaq.css';
 import './workspace-navigation.css';
-import { installDesktopLinks, isDesktop, styleNonce } from './desktopRuntime';
+import { installDesktopLinks, invoke, isDesktop, styleNonce } from './desktopRuntime';
+import { installDevToolsShortcuts } from './desktopDevTools';
 import { installWorkspaceTransport } from './desktopWorkspace';
 import { DesktopUpdates } from './DesktopUpdates';
 
 if (isDesktop) {
+  installDevToolsShortcuts(invoke);
   installWorkspaceTransport();
   installDesktopLinks();
 }

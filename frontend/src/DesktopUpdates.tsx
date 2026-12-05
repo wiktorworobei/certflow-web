@@ -14,13 +14,15 @@ import {
   DialogActions,
   DialogContent,
   DialogTitle,
+  IconButton,
   LinearProgress,
   Paper,
   Snackbar,
   Tooltip,
   Typography,
 } from '@mui/material';
-import { SystemUpdateAltRounded } from '@mui/icons-material';
+import { SystemUpdateAltRounded, TerminalRounded } from '@mui/icons-material';
+import { devToolsHint, openDevTools } from './desktopDevTools';
 import { invoke } from './desktopRuntime';
 import { desktopVersion, remember, remembered, saveWindow } from './desktopRelease';
 import './desktop-updates.css';
@@ -138,32 +140,45 @@ export function DesktopUpdates({ children }: { children: ReactNode }) {
   const label =
     (checking ? 'Проверяем обновления' : 'Проверить обновления') + ' · ЗNAK ' + release.current;
   const button = (
-    <Tooltip
-      describeChild
-      title={
-        lastChecked ? (
-          <>
-            {label}
-            <br />
-            Последняя успешная проверка · {lastChecked}
-          </>
-        ) : (
-          label
-        )
-      }
-    >
-      <button
-        type="button"
-        className="desktop-update-button"
-        aria-label={label}
-        aria-busy={checking}
-        data-available={!!release.version}
-        onClick={() => (phase === 'saving' ? block() : void check('manual'))}
+    <>
+      <Tooltip describeChild title={devToolsHint}>
+        <IconButton
+          aria-label="Открыть DevTools"
+          aria-keyshortcuts="F12 Control+Shift+I"
+          size="small"
+          sx={{ color: 'var(--muted)', width: 32, height: 32 }}
+          onClick={() => openDevTools(invoke)}
+        >
+          <TerminalRounded sx={{ fontSize: 19 }} />
+        </IconButton>
+      </Tooltip>
+      <Tooltip
+        describeChild
+        title={
+          lastChecked ? (
+            <>
+              {label}
+              <br />
+              Последняя успешная проверка · {lastChecked}
+            </>
+          ) : (
+            label
+          )
+        }
       >
-        <SystemUpdateAltRounded />
-        <span>{release.current}</span>
-      </button>
-    </Tooltip>
+        <button
+          type="button"
+          className="desktop-update-button"
+          aria-label={label}
+          aria-busy={checking}
+          data-available={!!release.version}
+          onClick={() => (phase === 'saving' ? block() : void check('manual'))}
+        >
+          <SystemUpdateAltRounded />
+          <span>{release.current}</span>
+        </button>
+      </Tooltip>
+    </>
   );
   return (
     <UpdateButton.Provider value={button}>
