@@ -135,7 +135,8 @@ function Registry({ token, initialId }: { token: string; initialId: string }) {
         sessionCookie,
       );
       if (controller.signal.aborted) return;
-      if (!isRecord(data) || data.idDeclaration !== Number(target)) {
+      const received = isRecord(data) ? (data.idDeclaration ?? data.id) : undefined;
+      if (!isRecord(data) || (received !== target && received !== Number(target))) {
         setOpenError('ФГИС не вернула карточку с запрошенным ID. Проверьте номер декларации.');
         return;
       }
@@ -150,7 +151,7 @@ function Registry({ token, initialId }: { token: string; initialId: string }) {
 
   function saved() {
     setCard(undefined);
-    if (card) setNotice(`Изменения декларации с ID ${card.idDeclaration} сохранены.`);
+    if (card) setNotice(`Изменения декларации с ID ${card.idDeclaration ?? card.id} сохранены.`);
     setReload((value) => value + 1);
   }
 
@@ -263,7 +264,9 @@ function Registry({ token, initialId }: { token: string; initialId: string }) {
         <FgisCard
           card={card}
           token={token}
-          row={list?.rows.find((row) => String(row.id) === String(card.idDeclaration))}
+          row={list?.rows.find(
+            (row) => String(row.id ?? row.idDeclaration) === String(card.idDeclaration ?? card.id),
+          )}
           onClose={() => setCard(undefined)}
           onSaved={saved}
         />

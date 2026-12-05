@@ -1,0 +1,451 @@
+.fv-card {
+  --fv-marker: #ef6557;
+  --fv-pad: clamp(16px, 1.85vw, 32px);
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  color: var(--text);
+  background: var(--surface);
+  text-align: left;
+  font:
+    400 13px/1.5 Inter,
+    'Segoe UI',
+    sans-serif;
+  letter-spacing: normal;
+  container-type: inline-size;
+}
+.fv-card *,
+.fv-card *::before,
+.fv-card *::after {
+  box-sizing: border-box;
+}
+.fv-head {
+  padding: 17px var(--fv-pad) 16px;
+  border-bottom: 1px solid var(--border);
+  overflow: auto;
+  max-height: 45%;
+  flex: none;
+}
+.fv-identity,
+.fv-title,
+.fv-meta,
+.fv-lock,
+.fv-actions,
+.fv-number,
+.fv-summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.fv-identity,
+.fv-summary {
+  justify-content: space-between;
+}
+.fv-title,
+.fv-number,
+.fv-actions {
+  flex-wrap: wrap;
+  row-gap: 4px;
+}
+.fv-title svg,
+.fv-lock svg,
+.fv-close svg,
+.fv-arrow svg,
+.fv-section summary svg {
+  width: 17px;
+  height: 17px;
+  flex: none;
+}
+.fv-title svg,
+.fv-section summary svg {
+  color: var(--accent-text);
+}
+.fv-card .fv-title h2 {
+  color: var(--muted);
+  margin: 0;
+  font:
+    600 12px/1.4 Inter,
+    'Segoe UI',
+    sans-serif;
+  letter-spacing: 0.015em;
+  overflow-wrap: anywhere;
+}
+.fv-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  padding: 3px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  border-radius: 16px;
+}
+.fv-status::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  background: currentColor;
+  border-radius: 50%;
+}
+.fv-number {
+  font-size: 13px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.fv-number strong {
+  color: var(--text);
+  font-size: clamp(18px, 1.6vw, 24px);
+  font-weight: 650;
+  letter-spacing: -0.03em;
+  line-height: 1.34;
+}
+.fv-actions {
+  flex: none;
+}
+.fv-meta {
+  gap: 22px;
+  margin-top: 10px;
+  font-size: 12px;
+}
+.fv-meta div {
+  min-width: 0;
+  max-width: 42%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.fv-meta div:last-child {
+  max-width: none;
+  flex: 1;
+}
+.fv-meta span {
+  color: var(--muted);
+  margin-right: 5px;
+}
+.fv-lock {
+  margin-top: 8px;
+  color: var(--muted);
+}
+.fv-card :where(.fv-close, .fv-arrow, [role='tab'], .fv-entries button) {
+  appearance: none;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--muted);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex: none;
+  padding: 0;
+  font: inherit;
+  line-height: 1.4;
+  text-transform: none;
+  letter-spacing: normal;
+}
+.fv-card :is(.fv-close, .fv-arrow, [role='tab'], .fv-entries button):enabled:hover,
+.fv-section summary:hover {
+  color: var(--text);
+  background: var(--surface-hover);
+}
+.fv-card .fv-close {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+}
+.fv-card .fv-arrow {
+  width: 32px;
+  border-inline: 1px solid var(--border);
+}
+.fv-card .fv-arrow:disabled {
+  cursor: default;
+  opacity: 0.35;
+}
+.fv-card :is(button, summary, .fv-panel):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.fv-strip {
+  display: flex;
+  min-width: 0;
+  flex: none;
+  background: var(--surface-soft);
+  border-bottom: 1px solid var(--border);
+}
+.fv-tabs {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  position: relative;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  scrollbar-width: none;
+}
+.fv-tabs::-webkit-scrollbar {
+  display: none;
+}
+.fv-card [role='tab'] {
+  position: relative;
+  padding: 13px 15px;
+  font-size: 12px;
+  font-weight: 550;
+  white-space: nowrap;
+}
+.fv-card [role='tab'][aria-selected='true'] {
+  background: var(--surface);
+  color: var(--text);
+}
+.fv-card [role='tab'][aria-selected='true']::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  height: 3px;
+  background: var(--fv-marker);
+}
+.fv-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+}
+.fv-panel {
+  flex: 1 0 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.fv-card .fv-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin: 0;
+  padding: 0;
+}
+.fv-fields > div {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(125px, 32%) minmax(0, 1fr);
+  gap: 18px;
+  padding: 12px var(--fv-pad);
+  border-bottom: 1px solid var(--border);
+}
+.fv-fields > div:hover {
+  background: var(--surface-soft);
+}
+.fv-fields .fv-wide,
+.fv-single > div,
+.fv-fields:not(:has(.fv-wide)) > div:last-child:nth-child(odd),
+.fv-fields:has(.fv-wide) > div:last-child:nth-child(even) {
+  grid-column: 1/-1;
+  grid-template-columns: minmax(125px, calc(16% - var(--fv-pad) * 0.32)) minmax(0, 1fr);
+}
+.fv-card .fv-fields dt,
+.fv-card .fv-fields dd {
+  margin: 0;
+  padding: 0;
+  text-align: left;
+  line-height: 1.55;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.fv-card .fv-fields dt {
+  color: var(--muted);
+  font-weight: 550;
+  font-size: 12px;
+}
+.fv-card .fv-fields dd {
+  color: var(--text);
+  font-weight: 450;
+  font-size: 13px;
+}
+.fv-card .fv-empty,
+.fv-none {
+  color: var(--muted);
+  font-weight: 400;
+}
+.fv-card .fv-section,
+.fv-card .fv-json {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  border-radius: 0;
+}
+.fv-section > summary {
+  cursor: pointer;
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: var(--surface-soft);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 650;
+  padding: 13px var(--fv-pad);
+  border-bottom: 1px solid var(--border);
+}
+.fv-section[open] > summary svg {
+  transform: rotate(180deg);
+}
+.fv-table {
+  max-width: 100%;
+  overflow: auto;
+}
+.fv-card .fv-table table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: auto;
+  background: transparent;
+  font-size: 13px;
+}
+.fv-card .fv-table :is(th, td) {
+  position: static;
+  background: transparent;
+  text-align: left;
+  vertical-align: top;
+  padding: 12px var(--fv-pad);
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  min-width: 145px;
+  max-width: 460px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.fv-card .fv-table th {
+  color: var(--muted);
+  font-weight: 600;
+  font-size: 12px;
+}
+.fv-split {
+  display: grid;
+  grid-template-columns: minmax(190px, 21%) minmax(0, 1fr);
+}
+.fv-entries {
+  border-right: 1px solid var(--border);
+}
+.fv-card .fv-entries button {
+  width: 100%;
+  white-space: normal;
+  text-align: left;
+  justify-content: flex-start;
+  font-weight: 500;
+  font-size: 12px;
+  border-bottom: 1px solid var(--border);
+  padding: 14px 18px;
+  overflow-wrap: anywhere;
+}
+.fv-card .fv-entries button[aria-pressed='true'] {
+  color: var(--text);
+  font-weight: 600;
+  background: var(--surface-soft);
+  box-shadow: inset 3px 0 var(--fv-marker);
+}
+.fv-record {
+  min-width: 0;
+}
+.fv-card .fv-json {
+  border-top: 1px solid var(--border);
+  flex: none;
+  color: var(--muted);
+  font-size: 12px;
+}
+.fv-json summary,
+.fv-none {
+  padding: 14px var(--fv-pad);
+}
+.fv-json summary {
+  cursor: pointer;
+  width: fit-content;
+}
+.fv-json pre {
+  margin: 0;
+  padding: 14px var(--fv-pad);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--text);
+  background: var(--surface-soft);
+  font:
+    12px/1.6 Consolas,
+    monospace;
+}
+@container (max-width:1100px) {
+  .fv-summary {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .fv-card .fv-fields {
+    grid-template-columns: 1fr;
+  }
+  .fv-card .fv-fields > div {
+    grid-template-columns: minmax(125px, 30%) minmax(0, 1fr);
+    padding-block: 10px;
+  }
+}
+@container (max-width:680px) {
+  .fv-head {
+    padding-block: 10px;
+  }
+  .fv-meta {
+    display: grid;
+    gap: 3px;
+  }
+  .fv-meta div {
+    max-width: 100%;
+  }
+  .fv-title {
+    gap: 5px;
+  }
+  .fv-title svg {
+    display: none;
+  }
+  .fv-actions {
+    gap: 5px;
+  }
+  .fv-actions .MuiButton-root {
+    font-size: 11px;
+    padding: 5px 8px;
+    min-width: 0;
+  }
+  .fv-card .fv-fields > div {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+  .fv-split {
+    display: block;
+  }
+  .fv-entries {
+    display: flex;
+    overflow: auto;
+    border-right: 0;
+  }
+  .fv-card .fv-entries button {
+    width: auto;
+    max-width: 75%;
+    padding: 12px 16px;
+  }
+  .fv-card [role='tab'] {
+    padding: 12px;
+    max-width: 100%;
+    white-space: normal;
+  }
+}
+@media (max-height: 530px) {
+  .fv-head {
+    padding-block: 6px;
+  }
+  .fv-meta {
+    display: none;
+  }
+  .fv-number strong {
+    font-size: 16px;
+  }
+}

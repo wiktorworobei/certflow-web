@@ -17,12 +17,11 @@ import {
 } from '@mui/material';
 import { EditOutlined, OpenInNewRounded } from '@mui/icons-material';
 import { useWorkspace } from '../common';
-import { date } from '../types';
+import { DeclarationView } from './DeclarationView';
 import { fgisCabinetCardUrl } from '../fgisTransfer';
 import { failureMessage, pretty, sendRequest } from './declarations';
 import {
   type Card,
-  type Values,
   apiField,
   fieldError,
   fields,
@@ -43,24 +42,7 @@ interface Props {
 const [main, applicant, manufacturer, product, tests, declaration] = groups;
 const documents = { title: 'Документы', fields: [] };
 const scans = { title: 'Скан-копии документов', fields: [] };
-const customs = { title: 'Сведения о таможенном декларировании', fields: [] };
-const status = { title: 'Изменение статуса', fields: [] };
-const history = { title: 'История изменений', fields: [] };
 const editSteps = [main, applicant, manufacturer, product, tests, documents, scans, declaration];
-const viewTabs = [
-  main,
-  declaration,
-  applicant,
-  manufacturer,
-  customs,
-  product,
-  tests,
-  documents,
-  status,
-  scans,
-  history,
-];
-
 type Section = (typeof groups)[number];
 const related = new Map<Section, [string, string]>([
   [applicant, ['Филиалы заявителя', 'applicantFilials']],
@@ -69,8 +51,6 @@ const related = new Map<Section, [string, string]>([
   [documents, ['Документы', 'documents']],
   [scans, ['Скан-копии документов', 'scanCopy']],
   [declaration, ['Приложения', 'annexes']],
-  [status, ['Изменение статуса', 'statusChanges']],
-  [history, ['История изменений', 'changes']],
 ]);
 
 function hasData(value: unknown): boolean {
@@ -79,15 +59,7 @@ function hasData(value: unknown): boolean {
   return value != null && value !== '';
 }
 
-function RelatedFields({
-  card,
-  section,
-  editing,
-}: {
-  card: Card;
-  section: Section;
-  editing: boolean;
-}) {
+function RelatedFields({ card, section }: { card: Card; section: Section }) {
   const entry = related.get(section);
   if (!entry) return null;
   const [title, key] = entry;
@@ -106,103 +78,93 @@ function RelatedFields({
       ) : (
         <Typography color="text.secondary">В карточке нет данных для этого раздела.</Typography>
       )}
-      {editing && (
-        <Typography variant="body2" color="text.secondary">
-          Существующие записи сохранятся без изменений. Добавить записи можно в кабинете ФГИС.
-        </Typography>
-      )}
+      <Typography variant="body2" color="text.secondary">
+        Существующие записи сохранятся без изменений. Добавить записи можно в кабинете ФГИС.
+      </Typography>
     </>
   );
 }
 
-function CardSummary({
-  card,
-  values,
-  row,
-  section,
-}: {
-  card: Card;
-  values: Values;
-  row?: Card;
-  section: Section;
-}) {
-  const details = section.fields.flatMap((field) => {
-    const label = field.listKey && row?.[field.listKey];
-    const value = values[field.name];
-    if (!label && !value) return [];
-    return [
-      [
-        label ? field.label.replace(' · ID', '') : field.label,
-        label
-          ? [String(label), value && 'ID ' + value].filter(Boolean).join(' · ')
-          : field.kind === 'date'
-            ? date(value)
-            : value,
-      ],
-    ];
-  });
-  const extra =
-    section === product
-      ? [
-          ['Происхождение продукции', 'productOrig'],
-          ['Торговая марка', 'productIdentificationTrademark'],
-          ['ТН ВЭД и ОКПД2', 'productIdentificationOkpdTnved'],
-          ['GTIN', 'productIdentificationGtin'],
-        ]
-      : section === tests
-        ? [
-            ['Лаборатория', 'testLabAccredNumber'],
-            ['Номер протокола', 'testLabProtocolNumber'],
-            ['Дата протокола', 'testLabProtocolDate'],
-          ]
-        : section === main
-          ? [['Дополнительный статус', 'recordFlags']]
-          : [];
-  for (const [label, key] of extra) {
-    if (row?.[key]) details.push([label, String(row[key])]);
-  }
-  const entry = related.get(section);
-  return (
-    <>
-      {details.length > 0 ? (
-        <dl className="fgis-card-grid fgis-view-grid">
-          {details.map(([label, value]) => (
-            <div key={label}>
-              <dt>{label}</dt>
-              <dd>{value}</dd>
-            </div>
-          ))}
-        </dl>
-      ) : section === customs ? (
-        <Typography color="text.secondary">
-          Отдельные таможенные сведения в ответе ФГИС не определены. Сверьте данные в кабинете ФГИС.
-        </Typography>
-      ) : (
-        section.fields.length > 0 &&
-        !(entry && hasData(card[entry[1]])) && (
-          <Typography color="text.secondary">В карточке нет данных для этого раздела.</Typography>
-        )
-      )}
-      {section === main && (
-        <details className="fgis-source">
-          <summary>Все данные из ФГИС</summary>
-          <pre>{pretty(card)}</pre>
-        </details>
-      )}
-    </>
-  );
-}
-
-export function FgisCard({ card, row, token, onClose, onSaved }: Props) {
-  const { sessionCookie } = useFgisSession();
-  const { firmId, canEdit } = useWorkspace();
+export function FgisCard(props: Props) {
+  const { card, row, onClose } = props;
+  const { canEdit } = useWorkspace();
   const mobile = useMediaQuery('(max-width: 620px)');
+  const [editing, setEditing] = useState(false);
+  const editable = canEdit && card.block !== true;
+  const cabinetUrl = fgisCabinetCardUrl(String(card.idDeclaration ?? card.id));
+
+  if (editing) return <FgisEditCard {...props} mobile={mobile} editable={editable} />;
+
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      maxWidth={false}
+      fullScreen={mobile}
+      aria-labelledby="fgis-card-title"
+      sx={{
+        '& .MuiDialog-paper.MuiDialog-paper': {
+          width: mobile ? '100%' : 'min(1680px, calc(100% - 48px))',
+          height: mobile ? '100dvh' : 'calc(100dvh - 48px)',
+          borderRadius: mobile ? 0 : undefined,
+          maxWidth: 'none',
+          maxHeight: 'none',
+          m: 0,
+          overflow: 'hidden',
+        },
+      }}
+    >
+      <DeclarationView
+        card={card}
+        row={row}
+        titleId="fgis-card-title"
+        onClose={onClose}
+        actions={
+          <>
+            {cabinetUrl && (
+              <Button
+                href={cabinetUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                endIcon={<OpenInNewRounded />}
+                variant="outlined"
+                size="small"
+              >
+                Открыть в ФГИС для подписи
+              </Button>
+            )}
+            {editable && (
+              <Button
+                variant="contained"
+                size="small"
+                startIcon={<EditOutlined />}
+                onClick={() => setEditing(true)}
+              >
+                Редактировать
+              </Button>
+            )}
+          </>
+        }
+      />
+    </Dialog>
+  );
+}
+
+function FgisEditCard({
+  card,
+  row,
+  token,
+  onClose,
+  onSaved,
+  mobile,
+  editable,
+}: Props & { mobile: boolean; editable: boolean }) {
+  const { sessionCookie } = useFgisSession();
+  const { firmId } = useWorkspace();
   const initial = useMemo(() => initialValues(card), [card]);
   const [values, setValues] = useState(initial);
-  const [editing, setEditing] = useState(false);
   const [step, setStep] = useState(0);
-  const sections = editing ? editSteps : viewTabs;
-  const group = sections[step];
+  const group = editSteps[step];
   const [mapping, setMapping] = useState(false);
   const [confirm, setConfirm] = useState<'write' | 'discard' | null>(null);
   const [busy, setBusy] = useState(false);
@@ -212,11 +174,9 @@ export function FgisCard({ card, row, token, onClose, onSaved }: Props) {
   useEffect(() => () => pending.current?.abort(), []);
   useEffect(() => {
     content.current?.scrollTo(0, 0);
-  }, [editing, step]);
+  }, [step]);
 
-  const id = String(card.idDeclaration);
-  const cabinetUrl = fgisCabinetCardUrl(id);
-  const editable = canEdit && card.block !== true;
+  const id = String(card.idDeclaration ?? card.id);
   const changed = fields.filter(
     (field) => values[field.name].trim() !== initial[field.name].trim(),
   );
@@ -244,7 +204,8 @@ export function FgisCard({ card, row, token, onClose, onSaved }: Props) {
         if (signal.aborted) return;
         if (
           !isRecord(data) ||
-          data.idDeclaration !== card.idDeclaration ||
+          ((data.idDeclaration ?? data.id) !== id &&
+            (data.idDeclaration ?? data.id) !== Number(id)) ||
           data.block === true ||
           data.lastUpdate !== card.lastUpdate
         ) {
@@ -277,42 +238,7 @@ export function FgisCard({ card, row, token, onClose, onSaved }: Props) {
         className="fgis-card"
         aria-labelledby="fgis-card-title"
       >
-        <DialogTitle id="fgis-card-title">
-          {editing ? 'Редактирование' : 'Декларация'} · ID {id}
-        </DialogTitle>
-        {!editing && (
-          <div className="fgis-card-meta">
-            <strong>
-              {String(card.number || row?.number || 'Без регистрационного номера')}
-              {initial.declRegDate && ' от ' + date(initial.declRegDate)}
-              {initial.declEndDate && ' действует до ' + date(initial.declEndDate)}
-            </strong>
-            {!!(card.tempNumber || row?.declTempNumber) && (
-              <span>Временный номер {String(card.tempNumber || row?.declTempNumber)}</span>
-            )}
-            {card.idStatus != null && (
-              <span>
-                Статус{' '}
-                <b>
-                  {String(
-                    row?.statusName ||
-                      (String(card.idStatus) === '20' ? 'Черновик' : card.idStatus),
-                  )}
-                </b>
-              </span>
-            )}
-            {initial['applicant.fullName'] && (
-              <span>
-                Заявитель <b>{initial['applicant.fullName']}</b>
-              </span>
-            )}
-            {initial['product.fullName'] && (
-              <span>
-                Продукция <b>{initial['product.fullName']}</b>
-              </span>
-            )}
-          </div>
-        )}
+        <DialogTitle id="fgis-card-title">Редактирование · ID {id}</DialogTitle>
         <Tabs
           className="fgis-steps"
           value={step}
@@ -322,23 +248,19 @@ export function FgisCard({ card, row, token, onClose, onSaved }: Props) {
           allowScrollButtonsMobile
           aria-label="Разделы декларации"
         >
-          {sections.map((part, index) => {
-            const hasError =
-              editing &&
-              part.fields.some(
-                (field) => changed.includes(field) && fieldError(field, values[field.name]),
-              );
+          {editSteps.map((part, index) => {
+            const hasError = part.fields.some(
+              (field) => changed.includes(field) && fieldError(field, values[field.name]),
+            );
             return (
               <Tab
                 key={part.title}
                 id={'fgis-tab-' + index}
                 aria-controls="fgis-active-section"
                 icon={
-                  editing ? (
-                    <span className="fgis-step-number" aria-hidden="true">
-                      {index + 1}
-                    </span>
-                  ) : undefined
+                  <span className="fgis-step-number" aria-hidden="true">
+                    {index + 1}
+                  </span>
                 }
                 className={hasError ? 'fgis-step-error' : undefined}
                 label={part.title}
@@ -358,112 +280,74 @@ export function FgisCard({ card, row, token, onClose, onSaved }: Props) {
               Карточка заблокирована во ФГИС и доступна только для просмотра.
             </Alert>
           )}
-          {editing ? (
-            <>
-              <div className="fgis-card-tools">
-                <FormControlLabel
-                  control={<Switch checked={mapping} onChange={(_, on) => setMapping(on)} />}
-                  label="Показать соответствие полей проекта и API"
-                />
-              </div>
-              <section
-                key={group.title}
-                className={group === main ? 'fgis-main-fields' : undefined}
-              >
-                <Typography component="h3" variant="h6">
-                  {group.title}
-                </Typography>
-                <div className="fgis-card-grid">
-                  {group.fields.map((field) => {
-                    const value = values[field.name];
-                    const message = value !== initial[field.name] && fieldError(field, value);
-                    const name =
-                      field.listKey && value === initial[field.name] && row?.[field.listKey]
-                        ? String(row[field.listKey])
-                        : '';
-                    const help = [
-                      name,
-                      field.kind === 'ids' && 'Несколько ID разделите запятыми',
-                      mapping &&
-                        (field.kind === 'phone' || field.kind === 'website') &&
-                        'Код по аналогии с контактами органа аккредитации',
-                      mapping && [field.source, apiField(field)].filter(Boolean).join(' → '),
-                    ]
-                      .filter(Boolean)
-                      .join(' · ');
-                    return (
-                      <TextField
-                        key={field.name}
-                        className={field.wide ? 'fgis-wide' : undefined}
-                        label={field.label}
-                        value={value}
-                        disabled={busy}
-                        type={field.kind === 'date' ? 'date' : 'text'}
-                        InputLabelProps={field.kind === 'date' ? { shrink: true } : undefined}
-                        inputProps={{ inputMode: field.kind === 'id' ? 'numeric' : undefined }}
-                        multiline={field.wide && !field.kind}
-                        maxRows={5}
-                        error={!!message}
-                        helperText={message || help || undefined}
-                        onChange={(event) =>
-                          setValues({ ...values, [field.name]: event.target.value })
-                        }
-                      />
-                    );
-                  })}
-                </div>
-              </section>
-            </>
-          ) : (
-            <CardSummary card={card} row={row} values={initial} section={group} />
-          )}
-          <RelatedFields key={group.title} card={card} section={group} editing={editing} />
+          <div className="fgis-card-tools">
+            <FormControlLabel
+              control={<Switch checked={mapping} onChange={(_, on) => setMapping(on)} />}
+              label="Показать соответствие полей проекта и API"
+            />
+          </div>
+          <section key={group.title} className={group === main ? 'fgis-main-fields' : undefined}>
+            <Typography component="h3" variant="h6">
+              {group.title}
+            </Typography>
+            <div className="fgis-card-grid">
+              {group.fields.map((field) => {
+                const value = values[field.name];
+                const message = value !== initial[field.name] && fieldError(field, value);
+                const name =
+                  field.listKey && value === initial[field.name] && row?.[field.listKey]
+                    ? String(row[field.listKey])
+                    : '';
+                const help = [
+                  name,
+                  field.kind === 'ids' && 'Несколько ID разделите запятыми',
+                  mapping &&
+                    (field.kind === 'phone' || field.kind === 'website') &&
+                    'Код по аналогии с контактами органа аккредитации',
+                  mapping && [field.source, apiField(field)].filter(Boolean).join(' → '),
+                ]
+                  .filter(Boolean)
+                  .join(' · ');
+                return (
+                  <TextField
+                    key={field.name}
+                    className={field.wide ? 'fgis-wide' : undefined}
+                    label={field.label}
+                    value={value}
+                    disabled={busy}
+                    type={field.kind === 'date' ? 'date' : 'text'}
+                    InputLabelProps={field.kind === 'date' ? { shrink: true } : undefined}
+                    inputProps={{ inputMode: field.kind === 'id' ? 'numeric' : undefined }}
+                    multiline={field.wide && !field.kind}
+                    maxRows={5}
+                    error={!!message}
+                    helperText={message || help || undefined}
+                    onChange={(event) => setValues({ ...values, [field.name]: event.target.value })}
+                  />
+                );
+              })}
+            </div>
+          </section>
+          <RelatedFields key={'related-' + group.title} card={card} section={group} />
         </DialogContent>
         {error && <Alert severity="error">{error}</Alert>}
         <DialogActions>
-          {!editing && cabinetUrl && (
-            <Button
-              href={cabinetUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              endIcon={<OpenInNewRounded />}
-              variant="outlined"
-              sx={{ mr: 'auto' }}
-            >
-              Открыть в ФГИС для подписи
-            </Button>
-          )}
-          {editing && step > 0 && (
+          {step > 0 && (
             <Button onClick={() => setStep(step - 1)} disabled={busy}>
               Назад
             </Button>
           )}
-          {editing && step < sections.length - 1 && (
+          {step < editSteps.length - 1 && (
             <Button variant="outlined" onClick={() => setStep(step + 1)} disabled={busy}>
               Далее
             </Button>
           )}
           <Button onClick={close} disabled={busy}>
-            {editing ? 'Отмена' : 'Закрыть'}
+            Отмена
           </Button>
-          {editing ? (
-            <Button variant="contained" disabled={disabled} onClick={() => setConfirm('write')}>
-              {busy ? 'Отправляем…' : 'Сохранить изменения'}
-            </Button>
-          ) : (
-            editable && (
-              <Button
-                variant="contained"
-                startIcon={<EditOutlined />}
-                onClick={() => {
-                  setStep(0);
-                  setEditing(true);
-                }}
-              >
-                Редактировать
-              </Button>
-            )
-          )}
+          <Button variant="contained" disabled={disabled} onClick={() => setConfirm('write')}>
+            {busy ? 'Отправляем…' : 'Сохранить изменения'}
+          </Button>
         </DialogActions>
       </Dialog>
       <Dialog open={!!confirm} onClose={() => setConfirm(null)} maxWidth="xs" fullWidth>

@@ -219,7 +219,7 @@ test('приложение для Windows скачивается без токе
   const requests = await openFgis(page, 'Viewer');
   const link = page.getByRole('link', { name: 'Скачать приложение для Windows' });
   const filename = 'znak-fgis-windows-x64.zip';
-  await expect(link).toHaveAttribute('href', '/' + filename + '?v=3.1.8');
+  await expect(link).toHaveAttribute('href', '/' + filename + '?v=3.1.9');
   const pending = page.waitForEvent('download');
   await link.click();
   const download = await pending;
@@ -736,6 +736,76 @@ function cardSections(page: Page) {
     },
   };
 }
+
+test('карточка по ID показывает разделы ФГИС, вложенные поля и исходные данные без повторных запросов', async ({
+  page,
+}) => {
+  const { requests } = await openDeclarations(page);
+  await page.getByLabel('ID декларации').filter({ visible: true }).fill(String(otherId));
+  await page.getByRole('button', { name: 'Открыть по ID' }).click();
+  const dialog = page.getByRole('dialog', { name: `Декларация ФГИС · ID ${otherId}` });
+  const sections = cardSections(page);
+  await sections.expectMode('view');
+  const names = [
+    'Основные сведения',
+    'Декларация о соответствии',
+    'Заявитель',
+    'Изготовитель',
+    'Сведения о таможенном декларировании',
+    'Сведения о продукции',
+    'Исследования, испытания, измерения',
+    'Документы',
+    'Изменение статуса',
+    'Скан-копии документов',
+    'История изменений',
+  ];
+  const tabs = dialog.getByRole('tab');
+  for (const [index, name] of names.entries()) {
+    await expect(tabs.nth(index)).toHaveAccessibleName(name);
+  }
+  await expect(dialog.getByRole('link', { name: 'Открыть в ФГИС для подписи' })).toHaveAttribute(
+    'href',
+    `https://srd.fsa.gov.ru/srd/view/${otherId}`,
+  );
+  const panel = dialog.getByRole('tabpanel');
+  await sections.select('Заявитель');
+  await expect(panel).toContainText(declaration.applicant.fullName);
+  await expect(panel).toContainText(declaration.applicant.contacts[0].value);
+  await sections.select('Изготовитель');
+  await expect(panel).toContainText(declaration.manufacturer.fullName);
+  await sections.select('Сведения о продукции');
+  await expect(panel).toContainText(declaration.product.fullName);
+  await expect(panel).toContainText(declaration.product.identifications[0].model);
+  await sections.select('Основные сведения');
+  await dialog.getByText('JSON декларации', { exact: true }).click();
+  await expect(dialog.locator('pre:visible')).toContainText('extraSection');
+  await dialog.getByRole('button', { name: 'Закрыть', exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(requests.filter(isCardRead)).toHaveLength(1);
+  expect(requests.filter(isWrite)).toHaveLength(0);
+});
+
+test('карточка ФГИС на телефоне позволяет открыть последний раздел и вернуться в реестр', async ({
+  page,
+}) => {
+  const { openRow } = await openDeclarations(page);
+  await openRow.click();
+  await cardSections(page).expectMode('view');
+  await page.setViewportSize({ width: 390, height: 844 });
+  const dialog = page.getByRole('dialog');
+  await cardSections(page).select('Сведения о таможенном декларировании');
+  const reason = dialog.getByRole('tabpanel').locator('dt').last();
+  await expect(reason).toBeVisible();
+  expect((await reason.boundingBox())!.width).toBeGreaterThan(300);
+  await cardSections(page).select('История изменений');
+  await expect(dialog.getByRole('tabpanel')).toBeVisible();
+  await expect
+    .poll(() => dialog.evaluate((node) => node.scrollWidth - node.clientWidth))
+    .toBeLessThanOrEqual(1);
+  await dialog.getByRole('button', { name: 'Закрыть', exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole('table', { name: 'Декларации ФГИС' })).toBeVisible();
+});
 
 test('правка из списка сохраняет вложенные данные и неизвестные поля исходной декларации', async ({
   page,

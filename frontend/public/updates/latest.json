@@ -1,11 +1,11 @@
 {
-  "version": "3.1.8",
-  "notes": "Диагностика TLS и заголовки запросов ФГИС для сравнения с Postman.",
-  "pub_date": "2026-12-05T17:55:41Z",
+  "version": "3.1.9",
+  "notes": "Карточка декларации ФГИС с 11 вкладками, группами документов, протоколами и историей изменений.",
+  "pub_date": "2026-12-05T19:00:36Z",
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUNVV5UVhsZUNzVFhDOXJDc2tlOXkvRjZ3QzhLdE8vMGFvaTd5L2FhQmZXMWhwQ2JJWFZ5NjBDeUJIMG5FamswdkkxcnlzK1V4MC9ZM0VMVUJkaGNCOVNRa1pDSlJqSUE4PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NDkzMzQxCWZpbGU6em5hay0zLjEuOC14NjQtc2V0dXAuZXhlCXZlcnNpb246My4xLjgKa25TbmRhN0F6c1MyNEVCTGxvYlBnOXZ3dWtVSnV3Vm11WVdsZGJHaVJXaHR3enNWbjA1VDZDUk1Ed3pWRXVscmxkdVl5ekwwZURXV1VRalh6SXRjRFE9PQo=",
-      "url": "https://wiktorworobei.github.io/certflow-web/updates/znak-3.1.8-x64-setup.exe"
+      "url": "https://wiktorworobei.github.io/certflow-web/updates/znak-3.1.9-x64-setup.exe",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUNVV5UVhsZUNzVFZOM2JTRHhUK0NRaVFHelEzYTZUaHZzbUZxTEFqWjZQeU13K21TTWVWNUhHZ1VGMnh0aElpZ1NqWWIrZmFPenJZU1pSTG5ET0NJTENoV1ZiZThhUFF3PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NDk3MjM2CWZpbGU6em5hay0zLjEuOS14NjQtc2V0dXAuZXhlCXZlcnNpb246My4xLjkKSWVJM2NPZFU3REswaUc0Y1BlcTgwZjdNVjRuN0Z6eFNmR0hXZHYzRks0bFZTdGR1WERYaTZOR0J6YnFSQk5nVEU5dmFlL1phZW9SeUlyMENHWHJhQ3c9PQo="
     }
   }
 }
