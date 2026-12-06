@@ -7,25 +7,14 @@ const operations = new Map([
   ['edit', 'edit · POST'],
 ]);
 const commands = new Map([
-  ['fgis_list', 'fgis_list · list · POST'],
-  ['fgis_get', 'fgis_get · read · GET'],
-  ['submit_draft', 'submit_draft · draft · POST'],
-  ['project_session', 'project_session · IPC'],
-  ['project_list', 'project_list · GET'],
-  ['project_get', 'project_get · GET'],
-  ['project_review', 'project_review · GET'],
-  ['project_package', 'project_package · GET'],
-  ['project_prepare', 'project_prepare · POST'],
-  ['project_record_draft', 'project_record_draft · PUT'],
   ['check_update', 'check_update · GET'],
   ['install_update', 'install_update · GET'],
 ]);
 const methods = new Set(['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD']);
-const fgisCommands = new Set(['fgis_request', 'fgis_get', 'fgis_list', 'submit_draft']);
 let diagnosticsUntil = 0;
 
 export function diagnosticArgs(cmd: string, args?: Record<string, unknown>) {
-  if (fgisCommands.has(cmd) && performance.now() < diagnosticsUntil)
+  if (cmd === 'fgis_request' && performance.now() < diagnosticsUntil)
     return { ...args, diagnostics: true };
   return args;
 }
@@ -135,8 +124,6 @@ function describe(cmd: string, args?: Record<string, unknown>) {
     const label = typeof args?.operation === 'string' && operations.get(args.operation);
     return label ? `fgis_request · ${label}` : 'fgis_request';
   }
-  if (cmd === 'project_save')
-    return args?.id == null ? 'project_save · POST' : 'project_save · PUT';
   return commands.get(cmd);
 }
 
@@ -161,11 +148,11 @@ export function traceDesktopRequest<T>(
   const label = describe(cmd, args);
   if (!label) return pending;
   const started = performance.now();
-  const fgis = fgisCommands.has(cmd);
+  const fgis = cmd === 'fgis_request';
   const http = cmd === 'workspace_request' || fgis;
   function log(ok: boolean, result?: T) {
     try {
-      // Project commands return domain objects which can have their own status.
+      // Only HTTP results expose a transport status.
       const status = http ? (result as { status?: unknown } | undefined)?.status : undefined;
       const code =
         typeof status === 'number' && Number.isInteger(status) && status >= 100 && status <= 599

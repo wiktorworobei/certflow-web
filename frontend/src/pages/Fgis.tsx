@@ -34,7 +34,6 @@ import { SessionCookieField, useFgisSession } from '../fgis/FgisSession';
 import { validSessionCookie } from '../fgis/sessionCookie';
 import { checkDraftExtension } from '../fgis/extensionDraft';
 import { isDesktop } from '../desktopRuntime';
-import { LocalFgisButton } from '../LocalFgisButton';
 import { parseToken, validId } from '../fgis/declarations';
 import { FgisMethods } from '../fgis/FgisMethods';
 import { FgisRegistry } from '../fgis/FgisRegistry';
@@ -75,8 +74,8 @@ function ExtensionSetup() {
         <DialogContent dividers>
           <Stack spacing={2}>
             <Typography variant="body2">
-              Создавайте черновики прямо из редактора. Расширение отправляет данные с вашего
-              компьютера во ФГИС. Устанавливать приложение для Windows и сохранять JSON не нужно.
+              Откройте декларацию проекта и выберите отправку через расширение. Данные уйдут с этого
+              компьютера напрямую во ФГИС.
             </Typography>
             <Alert role="status" severity={connected ? 'success' : 'info'}>
               {connected === undefined
@@ -234,14 +233,12 @@ export default function Fgis() {
             : 'Сервис регистрации деклараций о соответствии'
         }
       >
-        {isDesktop ? (
-          <LocalFgisButton />
-        ) : (
+        {!isDesktop && (
           <>
             <ExtensionSetup />
             <Button
               component="a"
-              href={`${import.meta.env.BASE_URL}znak-fgis-windows-x64.zip?v=3.1.11`}
+              href={`${import.meta.env.BASE_URL}znak-fgis-windows-x64.zip?v=3.1.12`}
               download="znak-fgis-windows-x64.zip"
               variant="outlined"
               startIcon={<FileDownloadOutlined />}

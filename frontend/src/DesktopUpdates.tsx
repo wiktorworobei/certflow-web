@@ -199,7 +199,7 @@ export function DesktopUpdates({ children }: { children: ReactNode }) {
                 Обязательное обновление ЗNAK {release.version}
               </Typography>
               <p>
-                Сохраните работу во всех окнах. Через 5 минут продолжить можно будет только после
+                Сохраните изменения. Через 5 минут продолжить можно будет только после
                 обновления.
               </p>
               <div className="desktop-update-actions">
@@ -250,8 +250,8 @@ export function DesktopUpdates({ children }: { children: ReactNode }) {
           ) : (
             <>
               <Typography variant="body2">
-                Для продолжения установите новую версию. ЗNAK закроет все окна, включая редактор
-                ФГИС. Несохранённые изменения будут потеряны.
+                Для продолжения установите новую версию. ЗNAK закроется.
+                Несохранённые изменения будут потеряны.
               </Typography>
               {release.notes && <p className="desktop-update-notes">{release.notes}</p>}
             </>
@@ -265,7 +265,7 @@ export function DesktopUpdates({ children }: { children: ReactNode }) {
               </Button>
             ) : (
               <Button variant="contained" onClick={() => void install()}>
-                Закрыть окна и обновить
+                Закрыть и обновить
               </Button>
             )}
           </DialogActions>

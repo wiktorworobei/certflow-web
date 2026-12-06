@@ -4,12 +4,10 @@ import { useFormContext } from 'react-hook-form';
 import {
   Alert,
   Button,
-  Checkbox,
   Dialog,
   DialogActions,
   DialogContent,
   DialogTitle,
-  FormControlLabel,
   Stack,
   TextField,
   ToggleButton,
@@ -33,7 +31,6 @@ import {
   sendRequest,
   validId,
 } from './declarations';
-import { importDraft, type ImportedDraft } from './importDraft';
 import { SessionCookieField, useFgisSession } from './FgisSession';
 import { validSessionCookie } from './sessionCookie';
 import { checkDraftExtension, createExtensionDraft } from './extensionDraft';
@@ -226,9 +223,6 @@ export function SendProjectDraft({
   const [choice, setChoice] = useState<'extension' | 'server'>();
   const [connected, setConnected] = useState<boolean>();
   const [probe, setProbe] = useState(0);
-  const [imported, setImported] = useState<ImportedDraft>();
-  const [importError, setImportError] = useState('');
-  const [confirmedFile, setConfirmedFile] = useState(false);
   const extension = !isDesktop && (choice ? choice === 'extension' : !!connected);
   const [waiting, setWaiting] = useState(false);
   const inFlight = useRef(false);
@@ -261,7 +255,7 @@ export function SendProjectDraft({
   current.current = { changed, canEdit, disabled, document, firmId };
   let preview = '';
   let contractError = '';
-  if (source && !imported) {
+  if (source) {
     try {
       preview = pretty(projectDraftBody(source, values));
     } catch (reason) {
@@ -275,34 +269,13 @@ export function SendProjectDraft({
     disabled ||
     changed ||
     (!isDesktop && !choice && connected === undefined) ||
-    !!importError ||
-    (imported ? !confirmedFile : invalid) ||
+    invalid ||
     (extension ? !connected : !bearer || !validSessionCookie(cookie)) ||
     !canEdit ||
     !statusAllowsDraft(document) ||
     !source ||
     !!sentId ||
     !!uncertain;
-
-  function returnToForm() {
-    setImported(undefined);
-    setImportError('');
-    setConfirmedFile(false);
-    setError('');
-  }
-
-  async function loadJson(file: File) {
-    if (!source || busy || inFlight.current || !isDesktop) return;
-    returnToForm();
-    setBusy(true);
-    try {
-      setImported(await importDraft(file, source));
-    } catch (reason) {
-      setImportError(reason instanceof Error ? reason.message : 'Не удалось открыть JSON.');
-    } finally {
-      setBusy(false);
-    }
-  }
 
   function prepare() {
     if (inFlight.current || disabled || !canEdit) return;
@@ -455,8 +428,8 @@ export function SendProjectDraft({
         setError(staleMessage);
         return;
       }
-      const body = imported?.body ?? preview;
-      if (!body) throw new Error(contractError || 'Проверьте JSON черновика ФГИС.');
+      const body = preview;
+      if (!body) throw new Error(contractError || 'Проверьте данные черновика ФГИС.');
       let id: string;
       if (extension) {
         sending = 'extension';
@@ -574,7 +547,7 @@ export function SendProjectDraft({
 
   function close() {
     if (busy) return;
-    if (!unlinked) returnToForm();
+    if (!unlinked) setError('');
     if (uncertain || unlinked || document.fgisClaim) refresh();
     onReview(false);
     setInput('');
@@ -669,80 +642,23 @@ export function SendProjectDraft({
                 </>
               ) : (
                 <>
-                  {imported || importError ? (
-                    <Stack spacing={1}>
-                      {importError && <Alert severity="error">{importError}</Alert>}
-                      {imported && (
-                        <>
-                          <Alert severity="info">
-                            Источник — файл «{imported.name}». Во ФГИС уйдёт только JSON из файла.
-                            Данные формы останутся без изменений.
-                          </Alert>
-                          <dl className="project-draft-summary">
-                            <div>
-                              <dt>Заявитель</dt>
-                              <dd>{imported.applicant || 'Не указан'}</dd>
-                            </div>
-                            <div>
-                              <dt>ИНН заявителя</dt>
-                              <dd>{imported.inn || 'Не указан'}</dd>
-                            </div>
-                            <div>
-                              <dt>Изготовитель</dt>
-                              <dd>{imported.manufacturer || 'Не указан'}</dd>
-                            </div>
-                            <div>
-                              <dt>Продукция</dt>
-                              <dd>{imported.product || 'Не указана'}</dd>
-                            </div>
-                          </dl>
-                          {imported.differences.length > 0 && (
-                            <Alert severity="warning">
-                              Сведения из файла отличаются от формы. Проверьте следующие поля —{' '}
-                              {imported.differences.join(', ')}.
-                            </Alert>
-                          )}
-                          <details className="project-draft-details">
-                            <summary>Тело запроса из файла</summary>
-                            <pre>{imported.body}</pre>
-                          </details>
-                          <FormControlLabel
-                            control={
-                              <Checkbox
-                                disabled={busy}
-                                checked={confirmedFile}
-                                onChange={(e) => setConfirmedFile(e.target.checked)}
-                              />
-                            }
-                            label={`Подтверждаю отправку файла и привязку ID ФГИС к декларации ${source.reference}`}
-                          />
-                        </>
-                      )}
-                      <Button disabled={busy} onClick={returnToForm}>
-                        Вернуться к форме
-                      </Button>
-                    </Stack>
-                  ) : (
-                    <>
-                      <Typography variant="body2" color="text.secondary">
-                        Проверьте данные из формы. Можно отправить неполный черновик и дополнить его
-                        во ФГИС перед подписанием.
-                      </Typography>
-                      {isDirty && (
-                        <Alert severity="info">
-                          В черновик войдут несохранённые правки. Сохраните их в проекте отдельно.
-                        </Alert>
-                      )}
-                      <ReviewDraft
-                        source={source}
-                        values={values}
-                        preview={preview}
-                        contractError={contractError}
-                        update={setValues}
-                        busy={busy}
-                      />
-                    </>
+                  <Typography variant="body2" color="text.secondary">
+                    Проверьте данные из формы. Можно отправить неполный черновик и дополнить его во
+                    ФГИС перед подписанием.
+                  </Typography>
+                  {isDirty && (
+                    <Alert severity="info">
+                      В черновик войдут несохранённые правки. Сохраните их в проекте отдельно.
+                    </Alert>
                   )}
+                  <ReviewDraft
+                    source={source}
+                    values={values}
+                    preview={preview}
+                    contractError={contractError}
+                    update={setValues}
+                    busy={busy}
+                  />
                   {!isDesktop && (
                     <ToggleButtonGroup
                       fullWidth
@@ -855,23 +771,7 @@ export function SendProjectDraft({
                 Повторить привязку
               </Button>
             )}
-            {!finished && isDesktop && (
-              <Button component="label" variant="outlined" disabled={busy || changed}>
-                Загрузить JSON
-                <input
-                  type="file"
-                  hidden
-                  accept=".json,application/json"
-                  disabled={busy || changed}
-                  onChange={(event) => {
-                    const file = event.target.files?.[0];
-                    event.target.value = '';
-                    if (file) void loadJson(file);
-                  }}
-                />
-              </Button>
-            )}
-            {!finished && !imported && !importError && (
+            {!finished && (
               <SaveDraftJson
                 getSource={() => source}
                 reference={source.reference}

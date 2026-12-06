@@ -284,8 +284,9 @@ test('приложение для Windows скачивается без токе
 }) => {
   const requests = await openFgis(page, 'Viewer');
   const link = page.getByRole('link', { name: 'Скачать приложение для Windows' });
+  await expect(page.getByRole('button', { name: 'Открыть редактор JSON' })).toHaveCount(0);
   const filename = 'znak-fgis-windows-x64.zip';
-  await expect(link).toHaveAttribute('href', '/' + filename + '?v=3.1.11');
+  await expect(link).toHaveAttribute('href', '/' + filename + '?v=3.1.12');
   const pending = page.waitForEvent('download');
   await link.click();
   const download = await pending;

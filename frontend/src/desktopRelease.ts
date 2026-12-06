@@ -1,9 +1,9 @@
-export const desktopVersion = '3.1.11';
+export const desktopVersion = '3.1.12';
 export const requiredKey = 'znak.requiredUpdate.' + desktopVersion;
 export const saveWindow = 5 * 60 * 1000;
 export type Required = { version: string; deadline: number };
 
-// Shared only between windows of the same installed version, never with the server.
+// Keep the mandatory update deadline across restarts of this version.
 export function remembered(): Required | undefined {
   try {
     const entry = JSON.parse(localStorage.getItem(requiredKey) ?? 'null');
