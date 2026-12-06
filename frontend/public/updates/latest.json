@@ -1,11 +1,11 @@
 {
-  "version": "3.1.10",
-  "notes": "Обязательное обновление. В декларациях добавлены поля ФГИС для заявителя, изготовителя, продукции, подписанта и статуса испытаний. Выгрузка JSON и отправка черновика используют общую проверку формата Draft.",
-  "pub_date": "2026-12-06T09:03:10Z",
+  "version": "3.1.11",
+  "notes": "Для работы с ФГИС сначала войдите в ЗNAK по паролю или ЭЦП. При выходе из ЗNAK и смене компании доступ к ФГИС закрывается.",
+  "pub_date": "2026-12-06T16:39:57Z",
   "platforms": {
     "windows-x86_64": {
-      "url": "https://wiktorworobei.github.io/certflow-web/updates/znak-3.1.10-x64-setup.exe",
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUNVV5UVhsZUNzVGRINVFiK1Jhc0ZJV0xuRDRnRVdhaFE5Q09mZGxyZHF0bVIrQUo2cTZrT3VJd3VvdEowYm83eG8zS2ZKSlBIYS9LRytMWm9QU2FqbkxhdER6SFYzSnc0PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NTQ3NzkwCWZpbGU6em5hay0zLjEuMTAteDY0LXNldHVwLmV4ZQl2ZXJzaW9uOjMuMS4xMApZY2c0YUN0clJhK2VjR2Q0WUpPdkJGcWcyamNqYy9yTWFGQlNTNEdhSmprYUhQVFUxenV4OHBiZHNPenkxMm45a2NPT0RIeVJNWnlXZ3ZwSmNmQkJBUT09Cg=="
+      "url": "https://wiktorworobei.github.io/certflow-web/updates/znak-3.1.11-x64-setup.exe",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUNVV5UVhsZUNzVFhESmNtZUVhc2xuT21ZYnVYRVdMZ3BaSGt1UDh2TFczUTR0b2lMVE96WkJMbFNlejZROUJuT1NOL09Qd2IrVzlId2lYUU4zVEQ1Zm1KZmdDaDNZVmdzPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NTc1MTk3CWZpbGU6em5hay0zLjEuMTEteDY0LXNldHVwLmV4ZQl2ZXJzaW9uOjMuMS4xMQpueFZNMnhrVFNhMGNXdC92aGdNSGg1eGpVd01Yak1GVHVIbjAzdDh3Y2xPVDRwOXNWTU9VN3dJOFVmeDdrR0swQjdHbXFaQXB5VGYwVVNwWnJIa2FDQT09Cg=="
     }
   }
 }
