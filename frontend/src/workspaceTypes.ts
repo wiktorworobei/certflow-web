@@ -15,6 +15,7 @@ export interface ManufacturerSite {
 export interface DeclarationProductGroup { regulation: string; code: string; name: string }
 export interface FgisDraftReference { documentId: string; assignedNumber: string; recordedAtUtc: string; recordedBy: string; cabinetUrl: string; registryUrl: string }
 export interface DeclarationWorkspace {
+  fgisFields?: Record<string, string>;
   sections: Partial<Record<DeclarationTab, WorkspaceSection>>;
   files: WorkspaceAttachment[];
   printOverrides?: Record<string, string>;

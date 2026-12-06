@@ -1197,7 +1197,7 @@ test('declaration selects a ChZ product with preview and preserves fields missin
   await page.getByRole('textbox', { name: 'Название декларации', exact: true }).fill('Декларация на моторное масло');
   await openDeclarationPart(page, 'Продукция');
   await page.getByLabel('ОКПД2', { exact: true }).fill('19.20.29.110');
-  await page.getByLabel('Условия хранения и эксплуатации').fill('Хранить в закрытой таре');
+  await page.getByLabel('Общие условия хранения продукции').fill('Хранить в закрытой таре');
   await page.getByLabel('Сведения о партии / изделии').fill('Партия 17');
   await page.getByRole('button', { name: 'Выбрать товар из ЧЗ', exact: true }).click();
   await page.getByLabel('GTIN для поиска в ЧЗ').fill('5011846021161');
@@ -1210,7 +1210,7 @@ test('declaration selects a ChZ product with preview and preserves fields missin
   await expect(page.getByLabel('GTIN', { exact: true })).toHaveValue('05011846021161');
   await expect(page.getByLabel('Код ТН ВЭД', { exact: true })).toHaveValue('2710198200');
   await expect(page.getByLabel('ОКПД2', { exact: true })).toHaveValue('19.20.29.110');
-  await expect(page.getByLabel('Условия хранения и эксплуатации')).toHaveValue('Хранить в закрытой таре');
+  await expect(page.getByLabel('Общие условия хранения продукции')).toHaveValue('Хранить в закрытой таре');
   await expect(page.getByLabel('Сведения о партии / изделии')).toHaveValue('Партия 17');
   await page.getByRole('button', { name: 'Сохранить', exact: true }).click();
   await expect.poll(() => state.getSaved()?.product).toMatchObject({ name: 'Масло моторное 5W-30', gtin: '05011846021161', okpd2: '19.20.29.110', batchDetails: 'Партия 17' });
@@ -2654,8 +2654,9 @@ test('builder groups case fields and opens appendices without losing additional 
   const context = page.getByRole('complementary', { name: 'Выбранный фрагмент', exact: true });
   await expect(context.getByRole('heading', { name: 'Сведения о продукции', exact: true })).toBeVisible();
   await context.getByLabel('Дополнительные сведения', { exact: true }).fill('Дополнительные характеристики товара');
-  await context.getByLabel('Условия хранения и эксплуатации', { exact: true }).fill('Хранить в сухом помещении');
   await context.getByLabel('Дополнительный текст к декларации', { exact: true }).fill('Текст для печатной формы');
+  await openDeclarationPart(page, 'Продукция');
+  await context.getByLabel('Общие условия хранения продукции', { exact: true }).fill('Хранить в сухом помещении');
   await page.getByRole('button', { name: '+ Приложение', exact: true }).click();
   await expect(page.getByRole('tab', { name: 'Файлы и приложения', exact: true })).toHaveAttribute('aria-selected', 'true');
   await page.locator('#declaration-case-appendices').getByLabel('Приложение Продукция', { exact: true }).fill('Модели А и Б');

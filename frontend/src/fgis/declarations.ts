@@ -4,6 +4,7 @@ import { assertRequestScope, captureRequestScope } from '../requestScope';
 import { store } from '../store';
 import { errorMessage } from '../types';
 import draft from './draft.json';
+import { parseDraftJson } from './draftContract';
 import { isRecord, validId } from './registryData';
 import { validSessionCookie } from './sessionCookie';
 import { providerError } from './providerError';
@@ -151,6 +152,13 @@ export function requestError(operation: Operation, id: string, body: string) {
       return 'Поле idDeclaration должно совпадать с ID декларации в адресе.';
     if (operation === 'draft' && data.idDeclaration != null)
       return 'Для нового черновика укажите idDeclaration равным null.';
+    if (operation === 'draft') {
+      try {
+        parseDraftJson(body);
+      } catch (reason) {
+        return errorMessage(reason);
+      }
+    }
   } catch {
     return 'Проверьте синтаксис JSON в теле запроса.';
   }
@@ -203,6 +211,7 @@ export async function sendRequest(
   signal: AbortSignal,
   sessionCookie = '',
 ): Promise<FgisResult> {
+  if (operation === 'draft') body = JSON.stringify(parseDraftJson(body));
   if (isDesktop) {
     signal.throwIfAborted();
     const session = store.getState().session;

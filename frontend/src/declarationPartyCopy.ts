@@ -1,3 +1,4 @@
+import { replacePartyFields } from './fgis/projectDraft';
 import type { UseFormReturn } from 'react-hook-form';
 import { emptyParty, type SaveDeclaration } from './types';
 
@@ -13,6 +14,12 @@ export function copyDeclarationParty(
   setValue(side, { ...emptyParty(), ...source[side] }, options);
 
   const workspace = source.workspace;
+  const oldFields = getValues('workspace.fgisFields');
+  if (oldFields || workspace?.fgisFields) {
+    const next = replacePartyFields(oldFields, side, workspace?.fgisFields);
+    delete next.manufIsApplicant;
+    setValue('workspace.fgisFields', next, options);
+  }
   if (side === 'manufacturer') {
     setValue('workspace.manufacturerCountryCode', workspace?.manufacturerCountryCode ?? null, options);
     setValue('workspace.manufacturerAddressIdentifier', workspace?.manufacturerAddressIdentifier ?? null, options);

@@ -1,4 +1,5 @@
 import { Fragment, useState } from 'react';
+import { replacePartyFields } from './fgis/projectDraft';
 import { Controller, useFormContext, useWatch, type Path } from 'react-hook-form';
 import { Alert, Autocomplete, Button, createFilterOptions, Grid, TextField, Typography, type TextFieldProps } from '@mui/material';
 import { api } from './store';
@@ -78,6 +79,12 @@ export function DeclarationParty({ side, readOnly }: { side: 'applicant' | 'manu
       if (previous.country !== party.country || previous.address !== party.address) resetAddressIdentifier();
       if (previous.country !== party.country) setValue('workspace.manufacturerCountryCode', null, { shouldDirty: true });
     }
+    const previousFields = getValues('workspace.fgisFields');
+    if (previousFields && (previous.inn !== party.inn || previous.ogrn !== party.ogrn || previous.name !== party.name)) {
+      const next = replacePartyFields(previousFields, side);
+      delete next.manufIsApplicant;
+      setValue('workspace.fgisFields', next, { shouldDirty: true });
+    }
     setValue(side, party, { shouldDirty: true });
     if (previousPrintAddress) {
       setValue('workspace.printOverrides', {
@@ -144,7 +151,12 @@ export function DeclarationParty({ side, readOnly }: { side: 'applicant' | 'manu
     {source !== 'registry' && cardHasDifferentRole && <p className="builder-context-note">Компания уже есть в справочнике. Для подстановки в обеих ролях выберите в карточке назначение «Заявитель и изготовитель».</p>}
     {source !== 'registry' && canEdit && !readOnly && companyName && country && !matchingCard && <Button type="button"
       disabled={savingOrganization.isLoading || organizations.isFetching} onClick={() => void addToDirectory()}>{savingOrganization.isLoading ? 'Добавляем…' : 'Добавить в справочник'}</Button>}
-    {side === 'manufacturer' && !readOnly && <Button onClick={() => apply({ ...getValues('applicant') })}>Совпадает с заявителем</Button>}
+    {side === 'manufacturer' && !readOnly && <Button onClick={() => {
+      apply({ ...getValues('applicant') });
+      const currentFields = getValues('workspace.fgisFields');
+      const next = replacePartyFields(currentFields, 'manufacturer', currentFields, 'applicant');
+      setValue('workspace.fgisFields', { ...next, manufIsApplicant: 'true' }, { shouldDirty: true });
+    }}>Совпадает с заявителем</Button>}
     {side === 'manufacturer' && <DeclarationManufacturerSites readOnly={readOnly}/>}
   </div>;
 }

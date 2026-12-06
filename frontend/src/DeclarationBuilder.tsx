@@ -18,6 +18,7 @@ import { DeclarationPartyImport } from './DeclarationPartyImport';
 import { copyDeclarationParty } from './declarationPartyCopy';
 import { canRecordOpenValidity, DeclarationValidityFields } from './DeclarationValidityFields';
 import { DeclarationCaseWorkspace, openDeclarationCase } from './DeclarationCaseWorkspace';
+import { DraftFields } from './fgis/DraftFields';
 import './declarationBuilder.css';
 
 type Group = 'applicant' | 'manufacturer' | 'product' | 'regulations' | 'evidence' | 'dates' | 'additional' | 'scheme' | 'appendices';
@@ -153,14 +154,15 @@ export function DeclarationBuilder({ document: saved, readOnly, disabled, onPrev
             <Controller control={form.control} name="product.productionType" render={({field}) => <TextField {...field} select label="Объект декларирования" disabled={readOnly}><MenuItem value="Serial">Серийный выпуск</MenuItem><MenuItem value="Batch">Партия</MenuItem><MenuItem value="Single">Единичное изделие</MenuItem></TextField>}/>
             <DeclarationBatchFields readOnly={readOnly || disabled}/>
             <Field name="product.batchDetails" label="Сведения о партии / изделии" disabled={readOnly}/>
-            <Field name="product.storageConditions" label="Условия хранения и эксплуатации" multiline disabled={readOnly}/>
+            <Field name="product.storageConditions" label="Общие условия хранения продукции" multiline disabled={readOnly}/>
           </div>}
           {selected === 'regulations' && <div className="builder-field-stack"><Controller control={form.control} name="regulations" render={({field}) => <NormativeDocumentsField firmId={firmId} value={field.value} disabled={readOnly} onChange={field.onChange}/>}/><DeclarationProductGroups readOnly={readOnly || disabled}/></div>}
           {selected === 'dates' && <DeclarationValidityFields readOnly={readOnly}/>}
-          {selected === 'additional' && <div className="builder-field-stack"><div className="builder-field-group"><Typography component="h3">Сведения о продукции</Typography><p>Дополнительные характеристики и пояснения к декларации.</p><Field name="additionalInfo" label="Дополнительные сведения" multiline disabled={readOnly}/></div><div className="builder-field-group"><Typography component="h3">Хранение и эксплуатация</Typography><p>Условия обращения продукции, которые войдут в документ.</p><Field name="product.storageConditions" label="Условия хранения и эксплуатации" multiline disabled={readOnly}/></div><div className="builder-field-group"><Typography component="h3">Дополнение печатного текста</Typography><p>Свободная формулировка в разделе дополнительной информации.</p><Field name="workspace.sections.declaration.content" label="Дополнительный текст к декларации" multiline disabled={readOnly}/></div></div>}
+          {selected === 'additional' && <div className="builder-field-stack"><div className="builder-field-group"><Typography component="h3">Сведения о продукции</Typography><p>Дополнительные характеристики и пояснения к декларации.</p><Field name="additionalInfo" label="Дополнительные сведения" multiline disabled={readOnly}/></div><div className="builder-field-group"><Typography component="h3">Дополнение печатного текста</Typography><p>Свободная формулировка в разделе дополнительной информации.</p><Field name="workspace.sections.declaration.content" label="Дополнительный текст к декларации" multiline disabled={readOnly}/></div></div>}
           {selected === 'scheme' && <div className="builder-field-stack"><Controller control={form.control} name="kind" render={({field}) => <TextField {...field} label="Вид документа" select disabled={readOnly}>{['Декларация ТР ЕАЭС','Декларация ГОСТ Р','Декларация ТР РФ'].map(v => <MenuItem key={v} value={v}>{v}</MenuItem>)}</TextField>}/><Field name="scheme" label="Схема декларирования" required disabled={readOnly}/></div>}
           {selected === 'evidence' && <><p className="builder-context-note">Протоколы, лаборатории и доказательные документы находятся в деле под листом. Их реквизиты заполняют этот фрагмент.</p><Button onClick={() => openDeclarationCase('testing')}>Открыть основания и испытания</Button></>}
           {selected === 'appendices' && <div className="builder-field-stack"><p className="builder-context-note">Продукция, адреса и стандарты собраны в блоке «Файлы и приложения» под документом.</p><Button onClick={() => openDeclarationCase('appendices')}>Открыть приложения к декларации</Button></div>}
+          <DraftFields section={selected} document={values} disabled={!!(readOnly || disabled)}/>
         </fieldset>
         <p className="builder-context-note">Изменения сразу попадают в документ. Сохраните декларацию, чтобы записать их в реестр.</p>
       </aside>

@@ -40,6 +40,44 @@ const blank: Card = {
   applicant: { ...draft.applicant, addresses: [], idApplicantType: null, idLegalSubjectType: null },
 };
 
+const countryCodes: Record<string, string> = {
+  ru: '643',
+  россия: '643',
+  'российская федерация': '643',
+  by: '112',
+  беларусь: '112',
+  'республика беларусь': '112',
+  kz: '398',
+  казахстан: '398',
+  am: '051',
+  армения: '051',
+  kg: '417',
+  кыргызстан: '417',
+  киргизия: '417',
+  cn: '156',
+  китай: '156',
+  tr: '792',
+  турция: '792',
+};
+
+function namePart(name: string | undefined, index: number) {
+  const parts = name?.trim().split(/\s+/);
+  if (
+    !parts ||
+    parts.length < 2 ||
+    parts.length > 3 ||
+    !parts.every((part) => /^[А-ЯЁа-яё]{2,}(?:-[А-ЯЁа-яё]+)*$/u.test(part))
+  )
+    return '';
+  return parts[index] ?? '';
+}
+
+const names = [
+  ['surname', 'Фамилия'],
+  ['firstName', 'Имя'],
+  ['patronymic', 'Отчество'],
+] as const;
+
 function partyFields(key: 'applicant' | 'manufacturer'): Field[] {
   const applicant = key === 'applicant';
   const who = applicant ? 'заявителя' : 'изготовителя';
@@ -93,7 +131,7 @@ function partyFields(key: 'applicant' | 'manufacturer'): Field[] {
         // The project country selector uses ISO alpha-2, SRD expects numeric OKSM.
         const country =
           (!applicant && d.workspace?.manufacturerCountryCode?.trim()) || d[key].country?.trim();
-        return /^(россия|российская федерация|ru|643)$/i.test(country) ? '643' : '';
+        return /^\d{3}$/.test(country) ? country : (countryCodes[country?.toLowerCase()] ?? '');
       },
     }),
     ...(applicant
@@ -113,14 +151,19 @@ function partyFields(key: 'applicant' | 'manufacturer'): Field[] {
     party('regOrganName', 'Регистрирующий орган', 'registrationAuthority', { wide: true }),
     party('regDate', 'Дата регистрации ' + who, 'registrationDate', { kind: 'date' }),
     { name: key + '.ogrnAssignDate', label: 'Дата присвоения ОГРН / ОГРНИП', kind: 'date' },
-    ...(applicant
-      ? [
-          { name: 'applicant.surname', label: 'Фамилия' },
-          { name: 'applicant.firstName', label: 'Имя' },
-          { name: 'applicant.patronymic', label: 'Отчество' },
-          { name: 'applicant.snils', label: 'СНИЛС' },
-        ]
-      : []),
+    ...names.map(([name, label], index) => ({
+      name: key + '.' + name,
+      label,
+      source: key + '.managerName',
+      fromProject: (d: SaveDeclaration) => {
+        const person = d[key];
+        const entrepreneur = person.name?.match(/^(?:ИП|индивидуальный предприниматель)\s+(.+)$/i);
+        return namePart(entrepreneur?.[1] || person.managerName, index);
+      },
+    })),
+    party('headPosition', 'Должность руководителя', 'managerPosition'),
+    { name: key + '.snils', label: 'СНИЛС' },
+    { name: key + '.addlRegInfo', label: 'Дополнительные сведения о регистрации', wide: true },
   ];
 }
 
@@ -207,7 +250,11 @@ export const groups: { title: string; fields: Field[] }[] = [
         fromProject: (d) => d.product.identification,
       },
       { name: 'product.marking', label: 'Маркировка' },
-      { name: 'product.usageScope', label: 'Область применения' },
+      {
+        name: 'product.usageScope',
+        label: 'Общие сведения об области применения продукции',
+        wide: true,
+      },
       {
         name: 'product.batchId',
         label: 'Номер партии',
@@ -227,11 +274,11 @@ export const groups: { title: string; fields: Field[] }[] = [
       },
       {
         name: 'product.storageCondition',
-        label: 'Условия хранения',
+        label: 'Общие условия хранения продукции',
         source: 'product.storageConditions',
         fromProject: (d) => d.product.storageConditions,
       },
-      { name: 'product.usageCondition', label: 'Условия эксплуатации' },
+      { name: 'product.usageCondition', label: 'Общие условия эксплуатации продукции', wide: true },
     ],
   },
   {
@@ -249,6 +296,19 @@ export const groups: { title: string; fields: Field[] }[] = [
     title: 'Декларация о соответствии',
     fields: [
       { name: 'declRegDate', label: 'Дата регистрации декларации', kind: 'date' },
+      ...names.map(([name, label], index) => ({
+        name,
+        label: label + ' подписанта',
+        source: 'applicant.signatory',
+        fromProject: (d: SaveDeclaration) => namePart(d.applicant.signatory, index),
+      })),
+      {
+        name: 'functions',
+        label: 'Должность подписанта',
+        source: 'applicant.position',
+        fromProject: (d) => d.applicant.position,
+      },
+      { name: 'snils', label: 'СНИЛС подписанта' },
       {
         name: 'declEndDate',
         label: 'Окончание действия',
@@ -311,6 +371,8 @@ function initialValue(source: Card, field: Field) {
     const rows = section[entry.key];
     const row =
       Array.isArray(rows) && rows.find((item) => Number(item?.[entry.selector]) === entry.code);
+    if (row && field.kind === 'country' && typeof row[entry.leaf] === 'number')
+      return String(row[entry.leaf]).padStart(3, '0');
     return row ? String(row[entry.leaf] ?? '') : '';
   }
   const value = nested && isRecord(section) ? section[nested] : section;
@@ -328,7 +390,15 @@ export function initialValues(card: Card | null): Values {
 export function fieldError(field: Field, raw: string) {
   const value = raw.trim();
   if (!value) return '';
-  if (field.kind === 'country' && !/^\d{3}$/.test(value)) return 'Укажите трёхзначный код ОКСМ.';
+  if (field.kind === 'country' && (!/^\d{3}$/.test(value) || value === '000'))
+    return 'Укажите трёхзначный код ОКСМ.';
+  if (
+    field.kind === 'date' &&
+    (!/^\d{4}-\d{2}-\d{2}$/.test(value) ||
+      !Number.isFinite(Date.parse(value)) ||
+      new Date(value).toISOString().slice(0, 10) !== value)
+  )
+    return 'Укажите существующую дату.';
   if (field.kind === 'email' && !/^[^\s@]+@[^\s@]+$/.test(value))
     return 'Проверьте адрес электронной почты.';
   if (field.kind === 'id' && !validId(value)) return 'Укажите целое число больше нуля.';
@@ -377,6 +447,7 @@ export function formBody(card: Card | null, values: Values): Card {
     }
   }
   for (const field of fields) {
+    if (!card && field.name === 'declRegDate') continue;
     const raw = values[field.name].trim();
     if (raw === initialValue(card ?? blank, field).trim()) continue;
     const [key, nested] = field.name.split('.');

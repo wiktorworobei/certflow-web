@@ -63,11 +63,15 @@ const statusAllowsDraft = (document: Declaration) =>
 function ReviewDraft({
   source,
   values,
+  preview,
+  contractError,
   update,
   busy,
 }: {
   source: Declaration;
   values: Values;
+  preview: string;
+  contractError: string;
   update: (values: Values) => void;
   busy: boolean;
 }) {
@@ -174,10 +178,12 @@ function ReviewDraft({
             </div>
           ))}
         </Alert>
+      ) : contractError ? (
+        <Alert severity="error">{contractError}</Alert>
       ) : (
         <details className="project-draft-details">
           <summary>Тело запроса POST /draft</summary>
-          <pre>{pretty(projectDraftBody(source, values))}</pre>
+          <pre>{preview}</pre>
         </details>
       )}
     </>
@@ -253,7 +259,16 @@ export function SendProjectDraft({
   const changed = edited || (!!source && source.revision !== document.revision);
   const current = useRef({ changed, canEdit, disabled, document, firmId });
   current.current = { changed, canEdit, disabled, document, firmId };
-  const invalid = fields.some((field) => fieldError(field, values[field.name] ?? ''));
+  let preview = '';
+  let contractError = '';
+  if (source && !imported) {
+    try {
+      preview = pretty(projectDraftBody(source, values));
+    } catch (reason) {
+      contractError = errorMessage(reason);
+    }
+  }
+  const invalid = !!contractError;
   const bearer = parseToken(input);
   const blocked =
     busy ||
@@ -440,7 +455,8 @@ export function SendProjectDraft({
         setError(staleMessage);
         return;
       }
-      const body = imported?.body ?? JSON.stringify(projectDraftBody(source, values));
+      const body = imported?.body ?? preview;
+      if (!body) throw new Error(contractError || 'Проверьте JSON черновика ФГИС.');
       let id: string;
       if (extension) {
         sending = 'extension';
@@ -717,7 +733,14 @@ export function SendProjectDraft({
                           В черновик войдут несохранённые правки. Сохраните их в проекте отдельно.
                         </Alert>
                       )}
-                      <ReviewDraft source={source} values={values} update={setValues} busy={busy} />
+                      <ReviewDraft
+                        source={source}
+                        values={values}
+                        preview={preview}
+                        contractError={contractError}
+                        update={setValues}
+                        busy={busy}
+                      />
                     </>
                   )}
                   {!isDesktop && (

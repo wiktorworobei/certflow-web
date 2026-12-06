@@ -1,18 +1,102 @@
 import type { Declaration, SaveDeclaration } from '../types';
-import { formBody, fromProject, initialValues, type Card, type Values } from './registryData';
+import { normalizeDraft } from './draftContract.ts';
+import {
+  fieldError,
+  fields,
+  formBody,
+  fromProject,
+  initialValues,
+  type Card,
+  type Values,
+} from './registryData.ts';
+
+// The project stores only additional inputs and explicit overrides. The transport
+// object is always rebuilt from the Draft schema, never merged with workspace data.
+const partyExtras = [
+  'idLegalSubjectType',
+  'surname',
+  'firstName',
+  'patronymic',
+  'snils',
+  'ogrnAssignDate',
+  'addlRegInfo',
+  'country',
+  'website',
+];
+export const draftSections: Record<string, string[]> = {
+  applicant: ['applicant.idApplicantType', ...partyExtras.map((key) => 'applicant.' + key)],
+  manufacturer: partyExtras.map((key) => 'manufacturer.' + key),
+  product: ['product.marking', 'product.usageCondition', 'product.usageScope'],
+  regulations: [
+    'idDeclType',
+    'idTechnicalReglaments',
+    'idGroups',
+    'idDeclScheme',
+    'idObjectDeclType',
+  ],
+  evidence: ['idStatusTestingLabs'],
+  dates: ['surname', 'firstName', 'patronymic', 'snils'],
+};
+const extraNames = Object.values(draftSections).flat();
+export const draftKey = (name: string) => name.replaceAll('.', '_');
+
+export function replacePartyFields(
+  existing: Values = {},
+  side: 'applicant' | 'manufacturer',
+  source: Values = {},
+  sourceSide = side,
+) {
+  const next = { ...existing };
+  const names =
+    side === 'applicant'
+      ? [...draftSections.applicant, ...draftSections.dates]
+      : draftSections.manufacturer;
+  for (const name of names) {
+    const key = draftKey(name);
+    delete next[key];
+    const value = source[draftKey(name.replace(side + '.', sourceSide + '.'))];
+    if (typeof value === 'string') next[key] = value;
+  }
+  return next;
+}
 
 export function projectDraftValues(document: SaveDeclaration): Values {
-  return fromProject(document, initialValues(null));
+  const values = fromProject(document, initialValues(null));
+  const saved = document.workspace?.fgisFields;
+  for (const name of extraNames) {
+    const value = saved?.[draftKey(name)];
+    if (typeof value === 'string') values[name] = value;
+  }
+  return values;
 }
 
 export function projectDraftBody(document: SaveDeclaration, values: Values = {}): Card {
   // An explicit empty input clears the original value. Only fields from the SRD form
   // are serialized, so local IDs, old registration data and file references stay local.
-  return formBody(null, { ...projectDraftValues(document), ...values });
+  const filled: Values = { ...projectDraftValues(document), ...values, declRegDate: '' };
+  for (const field of fields) {
+    const issue = fieldError(field, filled[field.name]);
+    if (issue) throw new Error(field.label + ' — ' + issue);
+  }
+  const body = formBody(null, filled);
+  const saved = document.workspace?.fgisFields;
+  body.noSanction = saved?.noSanction === 'true';
+  body.showInOpenPart = saved?.showInOpenPart !== 'false';
+  const same =
+    !!filled['applicant.fullName'] &&
+    ['fullName', 'inn', 'ogrn', 'addresses', 'country'].every(
+      (key) => filled['applicant.' + key].trim() === filled['manufacturer.' + key].trim(),
+    ) &&
+    (!!filled['applicant.inn'] || !!filled['applicant.ogrn'] || saved?.manufIsApplicant === 'true');
+  body.manufIsApplicant = same;
+  for (const key of ['applicant', 'manufacturer']) (body[key] as Card).manufIsApplicant = same;
+  return normalizeDraft(body);
 }
 
 /** Sections with local data but no confirmed writable structure in the draft example. */
-export function projectDraftOmissions(document: Declaration): string[] {
+export function projectDraftOmissions(
+  document: SaveDeclaration & Partial<Pick<Declaration, 'attachments'>>,
+): string[] {
   const { product, evidence, workspace } = document;
   const omitted: string[] = [];
   if (product.tnVed || product.okpd2 || product.gtin) omitted.push('Коды ТН ВЭД, ОКПД2 и GTIN');

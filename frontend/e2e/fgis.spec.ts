@@ -183,6 +183,41 @@ test('Сохранить JSON выгружает текущую неполную
   await expect(page.getByText('Есть изменения', { exact: true })).toBeVisible();
 });
 
+test('поля заявителя и продукции сохраняются при смене раздела и попадают в JSON Draft', async ({ page }) => {
+  const { posts, links } = await draftFixture(page);
+  const section = (name: string) => page.getByRole('button', { name, exact: true });
+  const panel = page.getByRole('complementary', { name: 'Выбранный фрагмент' });
+  const input = (label: string) => panel.getByLabel(label, { exact: true });
+  await section('Заявитель').click();
+  await input('СНИЛС').fill('00000000000');
+  await input('Дата присвоения ОГРН / ОГРНИП').fill('2025-03-14');
+  await section('Продукция').click();
+  await input('Маркировка').fill('ТЕСТ-01');
+  await input('Общие условия эксплуатации продукции').fill('В закрытом помещении');
+  await input('Общие сведения об области применения продукции').fill('Для учебных мастерских');
+  await input('Общие условия хранения продукции').fill('В сухой упаковке');
+  await section('Заявитель').click();
+  await expect(input('СНИЛС')).toHaveValue('00000000000');
+  await expect(input('Дата присвоения ОГРН / ОГРНИП')).toHaveValue('2025-03-14');
+  const download = page.waitForEvent('download');
+  await section('Сохранить JSON').click();
+  const body = JSON.parse(await readFile(await (await download).path(), 'utf8'));
+  expect(body).toMatchObject({
+    snils: null,
+    applicant: { snils: '00000000000', ogrnAssignDate: '2025-03-14T00:00:00.000Z' },
+    product: {
+      marking: 'ТЕСТ-01',
+      usageCondition: 'В закрытом помещении',
+      usageScope: 'Для учебных мастерских',
+      storageCondition: 'В сухой упаковке',
+    },
+  });
+  expect(body).not.toHaveProperty('workspace');
+  expect(body.product).not.toHaveProperty('storageConditions');
+  expect(posts).toHaveLength(0);
+  expect(links).toHaveLength(0);
+});
+
 test('неполный черновик ФГИС отправляется после сохранения правок и доступен только для копирования', async ({ page }) => {
   const { prepare, open, dialog, send, posts, links, writes } = await draftFixture(page);
   await page.getByRole('button', { name: 'Продукция', exact: true }).click();
