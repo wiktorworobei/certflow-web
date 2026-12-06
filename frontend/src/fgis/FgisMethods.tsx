@@ -1,4 +1,5 @@
 import { useFgisSession } from './FgisSession';
+import { useExpiredToken } from './TokenStatus';
 import { useEffect, useRef, useState } from 'react';
 import {
   Alert,
@@ -42,7 +43,8 @@ interface Props {
 }
 
 export function FgisMethods({ token, busy, setBusy, onLogin }: Props) {
-  const { sessionCookie } = useFgisSession();
+  const { sessionCookie, credentialScope } = useFgisSession();
+  const expired = useExpiredToken(token);
   const { firmId, canEdit } = useWorkspace();
   const [operation, setOperation] = useState<Operation>('list');
   const [id, setId] = useState('');
@@ -52,14 +54,13 @@ export function FgisMethods({ token, busy, setBusy, onLogin }: Props) {
   const [failure, setFailure] = useState('');
   const pending = useRef<AbortController | null>(null);
   const response = useRef<HTMLDivElement>(null);
-  const previousToken = useRef(token);
   const method = methods[operation];
   const needsId = method.path === '{id}';
   const write = operation === 'draft' || operation === 'edit';
   const path = needsId && validId(id) ? id : method.path;
   const body = bodies[operation] ?? template(operation, id);
   const validation = requestError(operation, id, body);
-  const blocked = busy || !token || !!validation || (write && !canEdit);
+  const blocked = busy || !token || expired || !!validation || (write && !canEdit);
 
   function clearResponse() {
     setFailure('');
@@ -68,12 +69,16 @@ export function FgisMethods({ token, busy, setBusy, onLogin }: Props) {
   useEffect(() => () => pending.current?.abort(), []);
   useEffect(() => {
     clearResponse();
-    if (previousToken.current && previousToken.current !== token) {
-      setId('');
-      setBodies({});
-    }
-    previousToken.current = token;
+    setConfirm(false);
   }, [token]);
+  // Only an explicit renewal for the same cabinet may retain unsent API edits.
+  useEffect(() => {
+    setId('');
+    setBodies({});
+  }, [credentialScope]);
+  useEffect(() => {
+    if (expired) setConfirm(false);
+  }, [expired]);
   useEffect(() => {
     if (result || failure) response.current?.scrollIntoView({ block: 'nearest' });
   }, [result, failure]);

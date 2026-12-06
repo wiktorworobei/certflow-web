@@ -37,6 +37,9 @@ import { isDesktop } from '../desktopRuntime';
 import { parseToken, validId } from '../fgis/declarations';
 import { FgisMethods } from '../fgis/FgisMethods';
 import { FgisRegistry } from '../fgis/FgisRegistry';
+import { TokenStatus, useExpiredToken } from '../fgis/TokenStatus';
+import { ConnectionCheck } from '../fgis/ConnectionCheck';
+import { RequestJournal } from '../fgis/RequestJournal';
 import '../fgis/fgis.css';
 
 function ExtensionSetup() {
@@ -214,13 +217,17 @@ export default function Fgis() {
     );
   }
   const [input, setInput] = useState(savedToken);
+  useEffect(() => {
+    setInput((current) => (parseToken(current) === savedToken ? current : savedToken));
+  }, [savedToken]);
   function updateToken(value: string) {
     setInput(value);
     const next = parseToken(value);
     setCredentials(next, !value || (savedToken && savedToken !== next) ? '' : sessionCookie);
   }
   const invalidCookie = !validSessionCookie(sessionCookie);
-  const token = invalidCookie ? '' : parseToken(input);
+  const token = invalidCookie ? '' : savedToken;
+  const expired = useExpiredToken(token);
   const invalid = !!input.trim() && !parseToken(input);
   const [busy, setBusy] = useState(false);
   return (
@@ -238,7 +245,7 @@ export default function Fgis() {
             <ExtensionSetup />
             <Button
               component="a"
-              href={`${import.meta.env.BASE_URL}znak-fgis-windows-x64.zip?v=3.1.12`}
+              href={`${import.meta.env.BASE_URL}znak-fgis-windows-x64.zip?v=3.1.13`}
               download="znak-fgis-windows-x64.zip"
               variant="outlined"
               startIcon={<FileDownloadOutlined />}
@@ -290,6 +297,11 @@ export default function Fgis() {
           label="Методы API"
         />
       </Tabs>
+      {tab !== 'login' && token && (
+        <Stack mb={2}>
+          <TokenStatus token={token} allowRenewal disabled={busy} />
+        </Stack>
+      )}
       {tab === 'login' && (
         <Paper variant="outlined" className="fgis-access">
           <SignIn draftId={validId(draftId) ? draftId : ''} />
@@ -316,7 +328,7 @@ export default function Fgis() {
               autoComplete="off"
               onSubmit={(event) => {
                 event.preventDefault();
-                if (token) setTab('registry');
+                if (token && !expired) setTab('registry');
               }}
             >
               <TextField
@@ -329,6 +341,7 @@ export default function Fgis() {
                 error={invalid}
                 helperText={invalid ? 'Проверьте формат токена.' : undefined}
               />
+              <TokenStatus token={savedToken} allowRenewal disabled={busy} />
               {isDesktop && (
                 <SessionCookieField
                   value={sessionCookie}
@@ -338,11 +351,12 @@ export default function Fgis() {
               <Button
                 variant="contained"
                 endIcon={<ArrowForwardRounded />}
-                disabled={!token}
+                disabled={!token || expired}
                 type="submit"
               >
                 Открыть декларации
               </Button>
+              <ConnectionCheck token={token} disabled={!token || expired || busy} />
               <Button
                 type="button"
                 variant="text"
@@ -371,6 +385,7 @@ export default function Fgis() {
       <div hidden={tab !== 'methods'}>
         <FgisMethods token={token} busy={busy} setBusy={setBusy} onLogin={() => setTab('login')} />
       </div>
+      <RequestJournal />
     </div>
   );
 }

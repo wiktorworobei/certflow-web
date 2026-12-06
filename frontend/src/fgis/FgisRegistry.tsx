@@ -1,4 +1,5 @@
 import { useFgisSession } from './FgisSession';
+import { isExpiredToken } from './tokenExpiry';
 import { useEffect, useRef, useState } from 'react';
 import { Link as RouterLink } from 'react-router-dom';
 import {
@@ -90,7 +91,14 @@ function Registry({ token, initialId }: { token: string; initialId: string }) {
   const [notice, setNotice] = useState('');
   const [card, setCard] = useState<Card>();
   const pending = useRef<AbortController | null>(null);
-  useEffect(() => () => pending.current?.abort(), []);
+  useEffect(() => {
+    setOpening(false);
+    setOpenError('');
+    return () => {
+      pending.current?.abort();
+      pending.current = null;
+    };
+  }, [firmId, token, sessionCookie]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -108,7 +116,18 @@ function Registry({ token, initialId }: { token: string; initialId: string }) {
         else if (page > 0 && page * size >= response.total) setPage(0);
         else setList(response);
       } catch (error) {
-        if (!signal.aborted) setListError(failureMessage(error));
+        if (signal.aborted) return;
+        setListError(failureMessage(error));
+        const kind = error instanceof Error && 'kind' in error ? error.kind : undefined;
+        if (kind === 'network' || kind === 'timeout') {
+          window.addEventListener(
+            'online',
+            () => {
+              if (!signal.aborted && !isExpiredToken(token)) setReload((value) => value + 1);
+            },
+            { once: true, signal },
+          );
+        }
       } finally {
         if (!signal.aborted) setLoading(false);
       }
@@ -144,7 +163,7 @@ function Registry({ token, initialId }: { token: string; initialId: string }) {
     } catch (error) {
       if (!controller.signal.aborted) setOpenError(failureMessage(error));
     } finally {
-      pending.current = null;
+      if (pending.current === controller) pending.current = null;
       if (!controller.signal.aborted) setOpening(false);
     }
   }

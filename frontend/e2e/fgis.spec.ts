@@ -94,9 +94,18 @@ async function draftFixture(page: Page, options: { role?: 'Viewer'; conflict?: b
     const request = route.request();
     const url = new URL(request.url());
     if (url.pathname.startsWith(draftRoot + '/')) {
-      expect(request.method()).toBe('POST');
       expect(request.headers().authorization).toBe('Bearer fixture-only-token');
       expect(request.headers()['x-fgis-token']).toBe(draftToken);
+      if (document.fgisClaim && url.pathname === draftRoot + '/' + draftId) {
+        expect(request.method()).toBe('GET');
+        expect(request.postData()).toBeNull();
+        return route.fulfill({ json: {
+          idDeclaration: draftId, idStatus: 20, draftCreationDate: document.fgisClaim.startedAtUtc,
+          applicant: { fullName: document.applicant.name, inn: document.applicant.inn },
+          manufacturer: { fullName: document.manufacturer.name }, product: { fullName: document.product.name },
+        } });
+      }
+      expect(request.method()).toBe('POST');
       expect(request.headers()['content-type']).toMatch(/^application\/json\b/i);
       expect(url.search).toBe('');
       expect(request.postData() ?? '').not.toContain(draftToken);
@@ -427,6 +436,66 @@ test('потерянный ответ блокирует повтор до ру�
   await bind.click();
   await expect(page.getByText('Отправлена во ФГИС',{exact:true})).toBeVisible();
   expect(posts).toBe(1);
+  expect(links).toHaveLength(0);
+});
+
+async function uncertainDraft(page: Page, responseLost: boolean) {
+  const fixture = await draftFixture(page);
+  const { document, prepare, send, dialog, posts } = fixture;
+  const reads: string[] = [];
+  page.on('request', request => {
+    if (request.method() === 'GET' && new URL(request.url()).pathname.startsWith(draftRoot + '/'))
+      reads.push(new URL(request.url()).pathname);
+  });
+  await page.route('**/fgis/declarations/draft', route => {
+    posts.push(route.request());
+    const now = Date.now();
+    document.fgisClaim = {
+      startedBy: 'Тест', startedAtUtc: new Date(now - 1000).toISOString(),
+      reviewAfterUtc: new Date(now - 500).toISOString(),
+    };
+    if (responseLost) return route.fulfill({ status: 502, json: { upstreamStatus: 503, message: 'Нет ответа ФГИС' } });
+    return route.fulfill({ json: {} });
+  });
+  await prepare();
+  await send.click();
+  const reconciliation = page.getByRole('region', { name: 'Сверка с реестром ФГИС' });
+  await expect(dialog.getByRole('region', { name: 'Сверка с реестром ФГИС' })).toBeVisible();
+  await expect(send).toHaveCount(0);
+  return { ...fixture, reads, reconciliation };
+}
+
+test('3.1.13 после потери ответа сверка показывает ID и требует подтверждения без повторной отправки', async ({ page }) => {
+  const { dialog, reconciliation, reads, lists, posts, links } = await uncertainDraft(page, true);
+  await expect(reconciliation).toContainText('ID ' + draftId);
+  await expect(reconciliation).toContainText('ИНН заявителя');
+  await dialog.getByRole('button', { name: 'Закрыть', exact: true }).click();
+  await reconciliation.getByRole('button', { name: 'Подставить ID ' + draftId + ' для проверки' }).click();
+  await expect(page.getByLabel('ID черновика ФГИС')).toHaveValue(String(draftId));
+  const bind = page.getByRole('button', { name: 'Привязать ID без повторной отправки' });
+  await expect(bind).toBeDisabled();
+  await page.getByLabel(/Я сверил ID/).check();
+  await expect(bind).toBeEnabled();
+  expect(reads).toEqual([draftRoot + '/' + draftId]);
+  expect(lists).toHaveLength(1);
+  expect(posts).toHaveLength(1);
+  expect(links).toHaveLength(0);
+});
+
+test('3.1.13 после ответа без ID и восстановления сети повторяется только сверка', async ({ page }) => {
+  const { reconciliation, reads, lists, posts, links, send } = await uncertainDraft(page, false);
+  await expect(reconciliation).toContainText('ID ' + draftId);
+  await page.context().setOffline(true);
+  try {
+    await expect(reconciliation).toContainText('После подключения сверка возобновится автоматически');
+  } finally {
+    await page.context().setOffline(false);
+  }
+  await expect(reconciliation).toContainText('ID ' + draftId);
+  await expect(send).toHaveCount(0);
+  expect(reads).toEqual([draftRoot + '/' + draftId, draftRoot + '/' + draftId]);
+  expect(lists).toHaveLength(2);
+  expect(posts).toHaveLength(1);
   expect(links).toHaveLength(0);
 });
 

@@ -34,6 +34,10 @@ import {
 import { SessionCookieField, useFgisSession } from './FgisSession';
 import { validSessionCookie } from './sessionCookie';
 import { checkDraftExtension, createExtensionDraft } from './extensionDraft';
+import { DraftReconciliation } from './DraftReconciliation';
+import { TokenStatus, useExpiredToken } from './TokenStatus';
+import { isExpiredToken } from './tokenExpiry';
+import { journalScope, recordRequest } from './journalStore';
 import { SaveDraftJson } from './SaveDraftJson';
 import { projectDraftBody, projectDraftOmissions, projectDraftValues } from './projectDraft';
 import { apiField, fieldError, fields, groups, type Values } from './registryData';
@@ -206,6 +210,8 @@ export function SendProjectDraft({
   const receiptKey = receiptKeyFor(firmId, document.id);
   const pendingReceipt = () =>
     document.workspace?.fgisDraft?.documentId ? '' : (pendingDraft(receiptKey)?.id ?? '');
+  const restoredAttempt = useRef<string | undefined>(undefined);
+  const attemptStarted = useRef<string | undefined>(undefined);
   const attempt = useRef<{ attemptId: string; revision: number } | null>(null);
   const refresh = () => store.dispatch(api.util.invalidateTags(['Declarations']));
   const [read] = api.useLazyDeclarationQuery();
@@ -264,13 +270,14 @@ export function SendProjectDraft({
   }
   const invalid = !!contractError;
   const bearer = parseToken(input);
+  const expired = useExpiredToken(bearer);
   const blocked =
     busy ||
     disabled ||
     changed ||
     (!isDesktop && !choice && connected === undefined) ||
     invalid ||
-    (extension ? !connected : !bearer || !validSessionCookie(cookie)) ||
+    (extension ? !connected : !bearer || expired || !validSessionCookie(cookie)) ||
     !canEdit ||
     !statusAllowsDraft(document) ||
     !source ||
@@ -348,7 +355,9 @@ export function SendProjectDraft({
       refresh();
       if (mounted.current) {
         setUnlinked(true);
-        setError('Черновик создан, но его ID не сохранился в проекте. ' + errorMessage(reason));
+        setError(
+          'Черновик создан. Сохранение ID в проекте не подтверждено. ' + errorMessage(reason),
+        );
       }
     }
   }
@@ -356,6 +365,7 @@ export function SendProjectDraft({
   async function submit(retryLink = false) {
     if (inFlight.current || !source || !canEdit || (retryLink ? !unlinked || !sentId : blocked))
       return;
+    if (!retryLink && !extension && isExpiredToken(bearer)) return;
     inFlight.current = true;
     setBusy(true);
     setError('');
@@ -365,6 +375,9 @@ export function SendProjectDraft({
     let reserved = false;
     async function reserve() {
       if (!source || controller.signal.aborted) throw new Error(staleMessage);
+      if (!extension && isExpiredToken(bearer))
+        throw new Error('Срок действия токена ФГИС истёк. Введите новый токен.');
+      attemptStarted.current = new Date().toISOString();
       const attemptId = crypto.randomUUID();
       const result = await claim({
         firmId,
@@ -443,6 +456,8 @@ export function SendProjectDraft({
         }
         if (controller.signal.aborted) return;
         setWaiting(true);
+        const scope = journalScope();
+        let approvedAt: number | undefined;
         const result = await createExtensionDraft(
           {
             body,
@@ -464,9 +479,28 @@ export function SendProjectDraft({
               throw new Error(staleMessage);
             setWaiting(false);
             await reserve();
+            approvedAt = performance.now();
           },
           controller.signal,
         );
+        if (approvedAt !== undefined) {
+          const status = result.outcome === 'rejected' ? result.status : undefined;
+          recordRequest(
+            {
+              operation: 'draft',
+              transport: 'extension',
+              status,
+              elapsed: performance.now() - approvedAt,
+              outcome:
+                result.outcome === 'created'
+                  ? 'success'
+                  : status && status !== 408
+                    ? 'error'
+                    : 'uncertain',
+            },
+            scope,
+          );
+        }
         if (!mounted.current || result.outcome === 'cancelled') return;
         if (result.outcome === 'rejected' && result.status !== 408) {
           setError(
@@ -484,7 +518,7 @@ export function SendProjectDraft({
       } else {
         await reserve();
         sending = 'server';
-        if (isDesktop) setCredentials(bearer, cookie);
+        setCredentials(bearer, isDesktop ? cookie : '');
         const { data } = await sendRequest(
           firmId,
           bearer,
@@ -495,16 +529,15 @@ export function SendProjectDraft({
           cookie,
         );
         if (controller.signal.aborted) return;
-        if (!isDesktop) setCredentials(bearer, '');
         id = createdDraftId(data);
       }
-      setInput('');
-      setCookie('');
       if (!validId(id)) {
         setUncertain('missing-id');
         refresh();
         return;
       }
+      setInput('');
+      setCookie('');
       // Keep the receipt and attempt together so a retry cannot create another draft.
       try {
         localStorage.setItem(receiptKey, JSON.stringify({ id, ...attempt.current }));
@@ -544,6 +577,29 @@ export function SendProjectDraft({
       }
     }
   }
+
+  // A real SRD receipt allows a single recovery of the project link only.
+  // Never perform an automatic write from a candidate or a persisted, unverified ID.
+  useEffect(() => {
+    const own = attempt.current;
+    if (
+      !own ||
+      !unlinked ||
+      !sentId ||
+      busy ||
+      !canEdit ||
+      !source ||
+      restoredAttempt.current === own.attemptId
+    )
+      return;
+    function reconnect() {
+      if (!mounted.current || !own || inFlight.current || attempt.current !== own) return;
+      restoredAttempt.current = own.attemptId;
+      void submit(true);
+    }
+    window.addEventListener('online', reconnect, { once: true });
+    return () => window.removeEventListener('online', reconnect);
+  }, [unlinked, sentId, busy, canEdit, source, firmId]);
 
   function close() {
     if (busy) return;
@@ -617,6 +673,14 @@ export function SendProjectDraft({
                       Повторная отправка заблокирована. Проверьте реестр ФГИС и откройте карточку в
                       проекте для сверки.
                     </Alert>
+                  )}
+                  {uncertain && !sentId && (
+                    <DraftReconciliation
+                      document={source}
+                      token={extension ? '' : bearer || token}
+                      cookie={cookie || sessionCookie}
+                      startedAtUtc={document.fgisClaim?.startedAtUtc || attemptStarted.current}
+                    />
                   )}
                   {isDirty && (
                     <Alert severity="info">
@@ -736,6 +800,7 @@ export function SendProjectDraft({
                         disabled={busy}
                         onChange={(event) => {
                           setChoice('server');
+                          setError('');
                           if (bearer && bearer !== parseToken(event.target.value)) setCookie('');
                           setInput(event.target.value);
                         }}
@@ -747,6 +812,7 @@ export function SendProjectDraft({
                             : 'Токен передаётся через сервер проекта в ФГИС. В браузере он хранится только в памяти вкладки.'
                         }
                       />
+                      {bearer && <TokenStatus token={bearer} />}
                       {isDesktop && (
                         <SessionCookieField value={cookie} onChange={setCookie} disabled={busy} />
                       )}

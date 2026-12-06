@@ -1,0 +1,112 @@
+.fgis-journal {
+  margin-top: 20px;
+  overflow: hidden;
+  min-width: 0;
+}
+.fgis-journal-toggle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 16px 20px;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  color: var(--cf-text);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+.fgis-journal-toggle:hover {
+  background: var(--cf-surface-hover);
+}
+.fgis-journal-toggle:focus-visible,
+.fgis-journal-scroll:focus-visible {
+  outline: 2px solid var(--cf-accent-text);
+  outline-offset: -3px;
+}
+.fgis-journal-toggle svg {
+  color: var(--cf-accent-text);
+}
+.fgis-journal-count {
+  border-radius: 8px;
+  padding: 2px 8px;
+  font-weight: 600;
+  font-size: 12px;
+  background: var(--cf-accent-soft);
+  color: var(--cf-accent-text);
+}
+.fgis-journal-chevron {
+  margin-left: auto;
+}
+.fgis-journal-toggle[aria-expanded='true'] .fgis-journal-chevron {
+  transform: rotate(180deg);
+}
+.fgis-journal-toolbar {
+  display: flex;
+  gap: 4px 16px;
+  flex-wrap: wrap;
+  align-items: center;
+  padding: 0 20px 12px;
+}
+.fgis-journal-toolbar .MuiFormControlLabel-root {
+  margin-right: 0;
+}
+.fgis-journal-toolbar .MuiFormControlLabel-label,
+.fgis-journal .fgis-journal-toolbar p {
+  font-size: 13px;
+}
+.fgis-journal-toolbar p {
+  flex: 1 1 320px;
+}
+.fgis-journal-empty {
+  border-top: 1px solid var(--cf-border);
+  padding: 22px;
+  text-align: center;
+}
+.fgis-journal-scroll {
+  max-height: 390px;
+  overflow: auto;
+  border-top: 1px solid var(--cf-border);
+}
+.fgis-journal table {
+  width: 100%;
+  border-collapse: collapse;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+  color: var(--cf-text);
+}
+.fgis-journal th,
+.fgis-journal td {
+  text-align: left;
+  padding: 12px 14px;
+}
+.fgis-journal th {
+  position: sticky;
+  top: 0;
+  background: var(--cf-surface-soft);
+  color: var(--cf-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+.fgis-journal th:last-child,
+.fgis-journal td:last-child {
+  text-align: right;
+}
+.fgis-journal tbody tr + tr {
+  border-top: 1px solid var(--cf-border);
+}
+.fgis-journal tbody tr:hover {
+  background: var(--cf-surface-hover);
+}
+.fgis-journal-status {
+  color: var(--cf-danger, var(--mui-palette-error-main, #be4141));
+  font-weight: 600;
+}
+.fgis-journal-status[data-outcome='success'] {
+  color: var(--cf-success);
+}
+.fgis-journal-status[data-outcome='cancelled'] {
+  color: var(--cf-muted);
+}

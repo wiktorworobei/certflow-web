@@ -245,6 +245,123 @@ function checkRequest(request: Request, method: string, path: string) {
   }
 }
 
+function testJwt(expiresAt: number, orgId = 7) {
+  const payload = { exp: Math.floor(expiresAt / 1000), sub: 'fixture-user', orgId };
+  return 'fixture.' + Buffer.from(JSON.stringify(payload)).toString('base64url') + '.signature';
+}
+
+test('3.1.13 предупреждает за 10 минут и блокирует запросы после истечения токена', async ({
+  page,
+}) => {
+  await page.clock.install();
+  const requests = await openFgis(page);
+  const now = await page.evaluate(() => Date.now());
+  const input = page.getByLabel('Bearer-токен');
+  const open = page.getByRole('button', { name: 'Открыть декларации', exact: true });
+  const check = page.getByRole('button', { name: 'Проверить подключение к ФГИС' });
+  await input.fill(testJwt(now + 11 * 60_000));
+  await expect(page.getByText(/До истечения токена ФГИС/)).toBeVisible();
+  await expect(page.getByText(/Токен ФГИС скоро истечёт/)).toHaveCount(0);
+  await page.clock.fastForward(61_000);
+  await expect(page.getByText(/Токен ФГИС скоро истечёт/)).toBeVisible();
+  await expect(open).toBeEnabled();
+  await expect(check).toBeEnabled();
+  await page.clock.fastForward(600_000);
+  await expect(page.getByText(/Срок действия токена ФГИС истёк/)).toBeVisible();
+  await expect(open).toBeDisabled();
+  await expect(check).toBeDisabled();
+  await input.press('Enter');
+  await expect(page.getByRole('tab', { name: 'Вход', exact: true })).toHaveAttribute('aria-selected', 'true');
+  expect(requests).toHaveLength(0);
+});
+
+test('3.1.13 проверяет подключение только по кнопке одним запросом списка', async ({ page }) => {
+  const requests = await openFgis(page, 'Viewer');
+  const check = page.getByRole('button', { name: 'Проверить подключение к ФГИС' });
+  await expect(check).toBeDisabled();
+  await page.getByLabel('Bearer-токен').fill(token);
+  await expect(check).toBeEnabled();
+  expect(requests).toHaveLength(0);
+  await check.click();
+  await expect(page.getByText(/ФГИС доступна\. Токен принят\. Через сервер ЗNAK · HTTP 200/)).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'Вход', exact: true })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('table', { name: 'Декларации ФГИС' })).toHaveCount(0);
+  expect(requests).toHaveLength(1);
+  checkRequest(requests[0], 'POST', 'get');
+  expect(requests[0].postDataJSON()).toEqual(postmanList);
+  await page.getByRole('button', { name: 'Очистить токен' }).click();
+  await expect(page.getByText(/ФГИС доступна/)).toHaveCount(0);
+});
+
+test('3.1.13 обновляет токен того же кабинета без потери тела запроса', async ({ page }) => {
+  const requests = await openFgis(page);
+  const now = await page.evaluate(() => Date.now());
+  const next = testJwt(now + 3_600_000);
+  await page.getByLabel('Bearer-токен').fill(testJwt(now - 60_000));
+  await page.getByRole('button', { name: 'Перейти к методам' }).click();
+  await page.getByRole('button', { name: /Редактирование/ }).click();
+  const id = page.getByLabel('ID декларации');
+  const body = page.getByLabel('Тело запроса');
+  const edited = JSON.stringify({ ...declaration, product: { fullName: 'Несохранённая правка' } });
+  await id.fill(String(declarationId));
+  await body.fill(edited);
+  const run = page.getByRole('button', { name: 'Выполнить запрос' });
+  await expect(run).toBeDisabled();
+  await page.getByRole('button', { name: 'Обновить токен', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Обновить токен ФГИС' });
+  const input = dialog.getByLabel('Новый токен ФГИС');
+  const apply = dialog.getByRole('button', { name: 'Применить токен' });
+  await input.fill(testJwt(now + 3_600_000, 8));
+  await expect(dialog.getByText(/Это другой кабинет/)).toBeVisible();
+  await expect(apply).toBeDisabled();
+  await input.fill('Bearer ' + next);
+  await expect(apply).toBeDisabled();
+  await dialog.getByRole('checkbox', { name: 'Это тот же пользователь и та же организация' }).check();
+  await apply.click();
+  await expect(dialog).toHaveCount(0);
+  await expect(id).toHaveValue(String(declarationId));
+  await expect(body).toHaveValue(edited);
+  await expect(run).toBeEnabled();
+  await page.getByRole('tab', { name: 'Вход', exact: true }).click();
+  await expect(page.getByLabel('Bearer-токен')).toHaveValue(next);
+  expect(requests).toHaveLength(0);
+});
+
+test('3.1.13 журнал скрывает токены и данные ответов, фильтрует ошибки и очищается', async ({
+  page,
+}) => {
+  let count = 0;
+  const secret = 'private-response-marker';
+  const requests = await openFgis(page, 'Admin', async (route) => {
+    if (++count === 1) {
+      return route.fulfill({ json: { items: [{ id: declarationId, applicantName: secret }], total: 1 } });
+    }
+    return route.fulfill({ status: 502, json: { upstreamStatus: 403, message: secret } });
+  });
+  await page.getByLabel('Bearer-токен').fill(token);
+  const check = page.getByRole('button', { name: 'Проверить подключение к ФГИС' });
+  await check.click();
+  await expect(page.getByText(/ФГИС доступна/)).toBeVisible();
+  await check.click();
+  await page.getByRole('button', { name: 'Журнал запросов ФГИС' }).click();
+  const journal = page.getByRole('table', { name: 'Запросы к ФГИС' });
+  await expect(journal.locator('tbody tr')).toHaveCount(2);
+  await expect(journal).toContainText('HTTP 200 · Выполнен');
+  await expect(journal).toContainText('HTTP 403 · Доступ запрещён');
+  for (const value of [secret, token, appToken, 'columnsSort', 'applicantName']) {
+    expect(await journal.innerHTML()).not.toContain(value);
+  }
+  await page.getByRole('checkbox', { name: 'Только ошибки' }).check();
+  await expect(journal.locator('tbody tr')).toHaveCount(1);
+  await expect(journal).toContainText('HTTP 403');
+  const clear = page.getByRole('button', { name: 'Очистить журнал' });
+  await clear.click();
+  await expect(journal).toHaveCount(0);
+  await expect(page.getByText('Здесь появятся результаты запросов к ФГИС.')).toBeVisible();
+  await expect(clear).toBeDisabled();
+  expect(requests).toHaveLength(2);
+});
+
 test('во вкладке ФГИС можно скачать расширение и проверить подключение без токена', async ({
   page,
 }) => {
@@ -286,7 +403,7 @@ test('приложение для Windows скачивается без токе
   const link = page.getByRole('link', { name: 'Скачать приложение для Windows' });
   await expect(page.getByRole('button', { name: 'Открыть редактор JSON' })).toHaveCount(0);
   const filename = 'znak-fgis-windows-x64.zip';
-  await expect(link).toHaveAttribute('href', '/' + filename + '?v=3.1.12');
+  await expect(link).toHaveAttribute('href', '/' + filename + '?v=3.1.13');
   const pending = page.waitForEvent('download');
   await link.click();
   const download = await pending;

@@ -5,9 +5,13 @@ import { store } from '../store';
 import { errorMessage } from '../types';
 import draft from './draft.json';
 import { parseDraftJson } from './draftContract';
-import { isRecord, validId } from './registryData';
+import { isRecord, readList, validId } from './registryData';
 import { validSessionCookie } from './sessionCookie';
-import { providerError } from './providerError';
+import { providerError, safeMessage } from './providerError';
+import { isExpiredToken } from './tokenExpiry';
+import { bindJournal, journalScope, recordRequest } from './journalStore';
+
+bindJournal(() => store.getState().session, store.subscribe);
 
 export { validId };
 
@@ -187,6 +191,8 @@ export class DesktopRequestError extends Error {
   constructor(
     message: string,
     readonly uncertain = false,
+    readonly status?: number,
+    readonly kind: 'network' | 'timeout' | 'invalid' | 'expired' | 'error' = 'error',
   ) {
     super(message);
   }
@@ -194,7 +200,7 @@ export class DesktopRequestError extends Error {
 
 export function failureMessage(error: unknown) {
   if (error instanceof DesktopRequestError) return error.message;
-  const { data } = error as {
+  const { data } = (error ?? {}) as {
     data?: { title?: string; message?: string; upstreamStatus?: number };
   };
   return data?.upstreamStatus
@@ -211,7 +217,121 @@ export async function sendRequest(
   signal: AbortSignal,
   sessionCookie = '',
 ): Promise<FgisResult> {
-  if (operation === 'draft') body = JSON.stringify(parseDraftJson(body));
+  const scope = journalScope();
+  const started = performance.now();
+  const transport = isDesktop ? 'desktop' : 'server';
+  const write = operation === 'draft' || operation === 'edit';
+  let dispatched = false;
+  let status: number | undefined;
+  let outcome: Parameters<typeof recordRequest>[0]['outcome'] = 'error';
+  try {
+    signal.throwIfAborted();
+    token = parseToken(token);
+    if (!token) throw new DesktopRequestError('Проверьте токен ФГИС.', false, undefined, 'invalid');
+    if (isExpiredToken(token))
+      throw new DesktopRequestError(
+        'Срок действия токена ФГИС истёк. Укажите новый токен.',
+        false,
+        undefined,
+        'expired',
+      );
+    const issue = requestError(operation, id, body);
+    if (issue) throw new DesktopRequestError(issue, false, undefined, 'invalid');
+    if (operation === 'draft') body = JSON.stringify(parseDraftJson(body));
+    const result = await requestOnce(
+      firmId,
+      token,
+      operation,
+      id,
+      body,
+      signal,
+      sessionCookie,
+      () => {
+        dispatched = true;
+      },
+    );
+    status = result.status;
+    outcome =
+      operation === 'draft' && !createdDraftId(result.data)
+        ? 'uncertain'
+        : (operation === 'list' && !readList(result.data)) ||
+            (operation === 'read' &&
+              (!isRecord(result.data) ||
+                String(result.data.idDeclaration ?? result.data.id) !== id))
+          ? 'invalid'
+          : 'success';
+    return result;
+  } catch (reason) {
+    if (signal.aborted) {
+      outcome = write && dispatched ? 'uncertain' : 'cancelled';
+      throw reason;
+    }
+    const error = normalizeFailure(reason, token, write && dispatched);
+    status = error.status;
+    outcome = error.uncertain ? 'uncertain' : error.kind;
+    throw error;
+  } finally {
+    recordRequest(
+      { operation, status, elapsed: performance.now() - started, outcome, transport },
+      scope,
+    );
+  }
+}
+
+function normalizeFailure(reason: unknown, token: string, write: boolean) {
+  if (reason instanceof DesktopRequestError) return reason;
+  const reply = isRecord(reason) ? reason : {};
+  const data = isRecord(reply.data) ? reply.data : {};
+  const upstream = typeof data.upstreamStatus === 'number' ? data.upstreamStatus : undefined;
+  const status = upstream ?? (typeof reply.status === 'number' ? reply.status : undefined);
+  // Only a definitive SRD rejection can safely release a dispatched draft.
+  const uncertain = write && !(upstream && upstream >= 400 && upstream < 500 && upstream !== 408);
+  const timeout =
+    status === 408 || status === 504 || (reason instanceof Error && reason.name === 'TimeoutError');
+  if (upstream)
+    return new DesktopRequestError(
+      'ФГИС · HTTP ' +
+        upstream +
+        '. ' +
+        providerError(upstream, JSON.stringify(data), token, write),
+      uncertain,
+      upstream,
+      timeout ? 'timeout' : 'error',
+    );
+  const detail = safeMessage(data.message ?? data.detail ?? data.title, token);
+  const hint =
+    status === 401
+      ? 'Сеанс ЗNAK истёк. Войдите снова.'
+      : status === 403
+        ? 'У вас нет доступа к этому действию в ЗNAK.'
+        : status === 429
+          ? 'Слишком много запросов. Повторите проверку позже.'
+          : timeout
+            ? 'Истекло время ожидания ответа ФГИС.'
+            : status
+              ? 'Сервер ЗNAK не смог выполнить запрос во ФГИС.'
+              : 'Не удалось получить ответ ФГИС. Проверьте подключение к сети.';
+  const prefix = status ? 'ЗNAK · HTTP ' + status + '. ' : '';
+  return new DesktopRequestError(
+    prefix +
+      (detail || hint) +
+      (uncertain ? ' Перед повторной отправкой сверьте результат в реестре ФГИС.' : ''),
+    uncertain,
+    status,
+    timeout ? 'timeout' : status ? 'error' : 'network',
+  );
+}
+
+async function requestOnce(
+  firmId: string,
+  token: string,
+  operation: Operation,
+  id: string,
+  body: string,
+  signal: AbortSignal,
+  sessionCookie: string,
+  dispatch: () => void,
+): Promise<FgisResult> {
   if (isDesktop) {
     signal.throwIfAborted();
     const session = store.getState().session;
@@ -220,13 +340,11 @@ export async function sendRequest(
     const write = operation === 'draft' || operation === 'edit';
     if (!firm || scope.firmId !== firmId || (write && !['Admin', 'Manager'].includes(firm.role)))
       throw new DesktopRequestError('Нет доступа к этой операции в выбранной компании.');
-    const issue = requestError(operation, id, body);
-    if (issue || !parseToken(token))
-      throw new DesktopRequestError(issue || 'Проверьте токен ФГИС.');
     if (!validSessionCookie(sessionCookie))
       throw new DesktopRequestError('Проверьте формат session-cookie.');
     let response: { status: number; body: string };
     try {
+      dispatch();
       response = await invoke('fgis_request', {
         operation,
         token: parseToken(token),
@@ -235,13 +353,17 @@ export async function sendRequest(
         body: operation === 'read' ? '' : body,
       });
     } catch (reason) {
-      const unknown =
-        write && (typeof reason !== 'string' || reason.startsWith('Ответ не получен'));
+      const timeout = typeof reason === 'string' && /вовремя|время ожидания/i.test(reason);
+      const network =
+        typeof reason !== 'string' || /подключиться|соединен|ответ не получен/i.test(reason);
+      const unknown = write && (timeout || network);
       throw new DesktopRequestError(
         typeof reason === 'string'
-          ? reason
+          ? safeMessage(reason, token, sessionCookie)
           : 'Нет ответа от ФГИС. Проверьте соединение и состояние декларации.',
         unknown,
+        undefined,
+        timeout ? 'timeout' : network ? 'network' : 'error',
       );
     }
     signal.throwIfAborted();
@@ -249,15 +371,26 @@ export async function sendRequest(
     const { status, body: text } = response;
     if (status < 200 || status >= 300) {
       const uncertain = write && (status < 400 || status >= 500 || status === 408);
-      const message = providerError(status, text, parseToken(token), write);
-      throw new DesktopRequestError(`ФГИС · HTTP ${status}. ${message}`, uncertain);
+      const message = providerError(status, text, token, write, sessionCookie);
+      throw new DesktopRequestError(
+        `ФГИС · HTTP ${status}. ${message}`,
+        uncertain,
+        status,
+        status === 408 || status === 504 ? 'timeout' : 'error',
+      );
     }
     let data: unknown = null;
     if (text.trim()) {
       try {
         data = JSON.parse(text);
       } catch {
-        if (!write) throw new DesktopRequestError('ФГИС вернула ответ не в формате JSON.');
+        if (!write)
+          throw new DesktopRequestError(
+            'ФГИС вернула ответ не в формате JSON.',
+            false,
+            status,
+            'invalid',
+          );
         data = text;
       }
     }
@@ -265,17 +398,43 @@ export async function sendRequest(
   }
   const { path, verb } = methods[operation];
   const suffix = path === '{id}' ? id : path;
-  const response = await authenticatedFetch(`/firms/${firmId}/fgis/declarations/${suffix}`, {
-    method: verb,
-    headers: {
-      'X-Fgis-Token': token,
-      ...(body ? { 'Content-Type': 'application/json' } : {}),
-    },
-    body: body || undefined,
-    signal,
-    redirect: 'error',
-    cache: 'no-store',
-  });
-  const text = await response.text();
-  return { status: response.status, data: text.trim() ? JSON.parse(text) : null };
+  const scope = captureRequestScope(store.getState().session);
+  const timer = new AbortController();
+  const abort = () => timer.abort(signal.reason);
+  const timeout = setTimeout(() => timer.abort(new DOMException('Timeout', 'TimeoutError')), 60000);
+  signal.addEventListener('abort', abort, { once: true });
+  try {
+    dispatch();
+    const response = await authenticatedFetch(
+      `/firms/${firmId}/fgis/declarations/${suffix}`,
+      {
+        method: verb,
+        headers: {
+          'X-Fgis-Token': token,
+          ...(body ? { 'Content-Type': 'application/json' } : {}),
+        },
+        body: body || undefined,
+        signal: timer.signal,
+        redirect: 'error',
+        cache: 'no-store',
+      },
+      operation === 'list' || operation === 'read',
+    );
+    const text = await response.text();
+    assertRequestScope(scope, store.getState().session);
+    signal.throwIfAborted();
+    try {
+      return { status: response.status, data: text.trim() ? JSON.parse(text) : null };
+    } catch {
+      throw new DesktopRequestError(
+        'ФГИС вернула ответ не в формате JSON.',
+        operation === 'draft' || operation === 'edit',
+        response.status,
+        'invalid',
+      );
+    }
+  } finally {
+    clearTimeout(timeout);
+    signal.removeEventListener('abort', abort);
+  }
 }

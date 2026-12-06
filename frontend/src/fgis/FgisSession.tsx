@@ -1,13 +1,16 @@
-import { createContext, useContext, useEffect, useState } from 'react';
+import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { TextField } from '@mui/material';
 import { Outlet } from 'react-router-dom';
 import { invoke, isDesktop } from '../desktopRuntime';
 import { validSessionCookie } from './sessionCookie';
+import { differentAccount, isExpiredToken } from './tokenExpiry';
 
 type Credentials = { token: string; sessionCookie: string };
 const Session = createContext<
   | (Credentials & {
       setCredentials: (token: string, sessionCookie: string) => void;
+      renewToken: (previous: string, next: string) => boolean;
+      credentialScope: number;
     })
   | null
 >(null);
@@ -20,20 +23,40 @@ function clearNativeSession() {
 // reaches React. Cookies received from SRD stay inside the native client.
 export function FgisSession() {
   const [credentials, set] = useState<Credentials>({ token: '', sessionCookie: '' });
+  const [credentialScope, resetScope] = useState(0);
   useEffect(() => {
     clearNativeSession();
     return clearNativeSession;
   }, []);
-  function setCredentials(token: string, sessionCookie: string) {
-    if (
-      (credentials.token && token !== credentials.token) ||
-      (credentials.sessionCookie && !sessionCookie)
-    )
+  const session = useMemo(() => {
+    function setCredentials(token: string, sessionCookie: string) {
+      if (credentials.token === token && credentials.sessionCookie === sessionCookie) return;
+      if (credentials.token && credentials.token !== token) resetScope((scope) => scope + 1);
+      if (
+        (credentials.token && token !== credentials.token) ||
+        (credentials.sessionCookie && !sessionCookie)
+      )
+        clearNativeSession();
+      set({ token, sessionCookie });
+    }
+    function renewToken(previous: string, next: string) {
+      if (
+        !previous ||
+        previous !== credentials.token ||
+        !next ||
+        previous === next ||
+        isExpiredToken(next) ||
+        differentAccount(previous, next)
+      )
+        return false;
       clearNativeSession();
-    set({ token, sessionCookie });
-  }
+      set({ token: next, sessionCookie: '' });
+      return true;
+    }
+    return { ...credentials, setCredentials, renewToken, credentialScope };
+  }, [credentials, credentialScope]);
   return (
-    <Session.Provider value={{ ...credentials, setCredentials }}>
+    <Session.Provider value={session}>
       <Outlet />
     </Session.Provider>
   );

@@ -1,4 +1,5 @@
 import { useFgisSession } from './FgisSession';
+import { TokenStatus, useExpiredToken } from './TokenStatus';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
@@ -182,7 +183,14 @@ function FgisEditCard({
   );
   const dirty = changed.length > 0;
   const invalid = changed.some((field) => fieldError(field, values[field.name]));
-  const disabled = busy || invalid || !dirty || !editable;
+  const expired = useExpiredToken(token);
+  const disabled = busy || expired || invalid || !dirty || !editable;
+  useEffect(() => {
+    if (expired) setConfirm((current) => (current === 'write' ? null : current));
+  }, [expired]);
+  useEffect(() => {
+    setError('');
+  }, [token]);
 
   function close() {
     if (busy) return;
@@ -239,6 +247,9 @@ function FgisEditCard({
         aria-labelledby="fgis-card-title"
       >
         <DialogTitle id="fgis-card-title">Редактирование · ID {id}</DialogTitle>
+        <div style={{ padding: '0 24px 8px' }}>
+          <TokenStatus token={token} allowRenewal disabled={busy} />
+        </div>
         <Tabs
           className="fgis-steps"
           value={step}

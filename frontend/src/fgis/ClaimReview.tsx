@@ -14,6 +14,8 @@ import { fgisApi } from '../fgisApi';
 import { api } from '../store';
 import { dateTime, errorMessage, type Declaration } from '../types';
 import { validId } from './declarations';
+import { DraftReconciliation } from './DraftReconciliation';
+import { useFgisSession } from './FgisSession';
 
 export const receiptKeyFor = (firmId: string, id: string) =>
   'znak.pendingFgis.' + firmId + '.' + id;
@@ -38,6 +40,7 @@ export function pendingDraft(key: string) {
 
 export function ClaimReview({ document }: { document: Declaration }) {
   const { firmId, canEdit } = useWorkspace();
+  const { token, sessionCookie } = useFgisSession();
   const claim = document.fgisClaim!;
   const key = receiptKeyFor(firmId, document.id);
   const pending = pendingDraft(key);
@@ -59,6 +62,12 @@ export function ClaimReview({ document }: { document: Declaration }) {
     const timer = setInterval(() => setNow(Date.now()), 5000);
     return () => clearInterval(timer);
   }, [reviewAllowed]);
+
+  useEffect(() => {
+    const reconnect = () => void refetch();
+    window.addEventListener('online', reconnect);
+    return () => window.removeEventListener('online', reconnect);
+  }, [refetch]);
 
   async function finish() {
     if (busy || !canEdit || (!ownReceipt && (!reviewAllowed || !checked))) return;
@@ -101,6 +110,22 @@ export function ClaimReview({ document }: { document: Declaration }) {
           Обновить статус
         </Button>
       </Stack>
+      {canEdit && !ownReceipt && (
+        <DraftReconciliation
+          document={document}
+          token={token}
+          cookie={sessionCookie}
+          onSelect={
+            reviewAllowed && !busy
+              ? (value) => {
+                  setChecked(false);
+                  setError('');
+                  setId(value);
+                }
+              : undefined
+          }
+        />
+      )}
       {canEdit &&
         (ownReceipt ? (
           <>
