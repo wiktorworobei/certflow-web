@@ -1,11 +1,11 @@
 {
-  "version": "3.1.12",
-  "notes": "Отправляйте декларации из общей базы ЗNAK в основном окне. Отдельный редактор и загрузка JSON удалены. Кнопка «Сохранить JSON» осталась в карточке декларации.",
-  "pub_date": "2026-12-06T17:29:24Z",
+  "version": "3.1.13",
+  "notes": "Контроль срока токена, проверка подключения и журнал запросов ФГИС. При потере ответа ЗNAK ищет похожие черновики в реестре. Перед привязкой проверьте ID и данные.",
+  "pub_date": "2026-12-06T18:14:10Z",
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUNVV5UVhsZUNzVGNERHY2aStOZDRxVFVyS285TTd5UGtZVm9kNTBuYzBkaTR1S0tsbWdhYkl2cGFtamkzN2hUbVFQVDIyZ1htcmd1MG1TenVFK2ZwT2ZmdjBkUFZyZ0FrPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NTc4MTY0CWZpbGU6em5hay0zLjEuMTIteDY0LXNldHVwLmV4ZQl2ZXJzaW9uOjMuMS4xMgp4MElISjFtaGZGbDg0Y0doRmltbXcvdjVjVkovQ09nQk5ZdkVmRVA1SDdHaStDZTVxQldlVVJOZlN4eXV6VVROTTY4MXJuM3kveHIxODRtaFRwczRDdz09Cg==",
-      "url": "https://wiktorworobei.github.io/certflow-web/updates/znak-3.1.12-x64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUNVV5UVhsZUNzVFhnSG1IS29yZ1B6WC9nUVMvYUtwNDJCR3ZFSVlnSnRuQnJlUGR3cWtmS25DVUtmcHE4MHBqSEd2MGJUajN2QUFQQXNTb2RNMERSVEJZclRsU1FUQmdrPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NTgwODUwCWZpbGU6em5hay0zLjEuMTMteDY0LXNldHVwLmV4ZQl2ZXJzaW9uOjMuMS4xMwpnU2RROXo4NU1GUzJpUlYzYjB6VGhJT0ZyWnBvUjJ4cWJONHdkWU1lUGRUZk1idW9SOHZpcy9ycmhDaVRsU1lwQWIrSzlrS3NxemVtNDRtWVU2RS9EZz09Cg==",
+      "url": "https://wiktorworobei.github.io/certflow-web/updates/znak-3.1.13-x64-setup.exe"
     }
   }
 }
