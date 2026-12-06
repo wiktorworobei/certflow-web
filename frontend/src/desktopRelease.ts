@@ -1,4 +1,4 @@
-export const desktopVersion = '3.1.13';
+export const desktopVersion = '3.1.14';
 export const requiredKey = 'znak.requiredUpdate.' + desktopVersion;
 export const saveWindow = 5 * 60 * 1000;
 export type Required = { version: string; deadline: number };

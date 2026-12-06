@@ -1,33 +1,14 @@
 import { useState } from 'react';
 import { Alert, Box, Button, Chip, FormControlLabel, MenuItem, Pagination, Radio, RadioGroup, TextField, Typography } from '@mui/material';
-import { ArrowForwardRounded, CloudDownloadOutlined, DescriptionOutlined, RefreshRounded, SearchRounded } from '@mui/icons-material';
+import { ArrowForwardRounded, CloudDownloadOutlined, DescriptionOutlined, RefreshRounded } from '@mui/icons-material';
 import { EmptyState, ErrorState, Loading, Section } from './common';
 import { dateTime, errorMessage } from './types';
 import { downloadRegistryFile, marketplaceApi, type RegistryExport, type RegistryQuery, type RegistrySection } from './marketplaceApi';
-import { registrySections, RegistryResult } from './RegistryVerification';
+import { registrySections } from './registryLookup';
 
 const message = (e: unknown) => e instanceof Error ? e.message : errorMessage(e);
 const registryName = (key: string) => registrySections.find(([id]) => id === key.toLowerCase())?.[1] ?? key;
 const statusNames: Record<string, string> = { PENDING: 'Ожидает обработки', RUNNING: 'Обрабатывается', SUCCESS: 'Готово', FAILED: 'Ошибка обработки' };
-
-export function RegistryLookup({ firmId }: { firmId: string }) {
-  const [section, setSection] = useState<RegistrySection>('rds'); const [number, setNumber] = useState('');
-  const [date, setDate] = useState(''); const [inn, setInn] = useState('');
-  const [lookup, state] = marketplaceApi.useRegistryLookupMutation();
-  return <Section title="Найти документ в реестре" subtitle="Укажите регистрационный номер сертификата или декларации. Дата и ИНН помогут уточнить поиск, если найдено несколько совпадений.">
-    <Box component="form" onSubmit={e => { e.preventDefault(); void lookup({ firmId, section, query: { numberDoc: number.trim(), regDate: date || undefined, applicantInn: section === 'reaeu' ? undefined : inn || undefined } }); }}>
-      <div className="registry-input-grid">
-        <TextField select label="Реестр документа" value={section} onChange={e => { setSection(e.target.value as RegistrySection); state.reset(); }}>{registrySections.map(([id, name]) => <MenuItem key={id} value={id}>{name}</MenuItem>)}</TextField>
-        <TextField required label="Номер документа в реестре" value={number} onChange={e => { setNumber(e.target.value); state.reset(); }} inputProps={{ maxLength: 500 }} className="registry-input-wide"/>
-        <TextField label="Дата регистрации (необязательно)" type="date" value={date} onChange={e => { setDate(e.target.value); state.reset(); }} InputLabelProps={{ shrink: true }}/>
-        {section !== 'reaeu' && <TextField label="ИНН заявителя (необязательно)" value={inn} onChange={e => { setInn(e.target.value); state.reset(); }} inputProps={{ maxLength: 12, inputMode: 'numeric' }}/>}
-      </div>
-      <div className="registry-form-actions"><Button type="submit" variant="contained" startIcon={<SearchRounded/>} disabled={state.isLoading || !number.trim()}>{state.isLoading ? 'Проверяем…' : 'Найти в реестре'}</Button><span>Ответ появится здесь. Исходная декларация сохраняется отдельно.</span></div>
-      {state.error && <Alert severity="error">{message(state.error)}</Alert>}
-      {state.data && <RegistryResult result={state.data}/>}
-    </Box>
-  </Section>;
-}
 
 export function RegistryBatch({ firmId, onCreated }: { firmId: string; onCreated: (requestId: string) => void }) {
   const [section, setSection] = useState<RegistrySection>('rds'); const [kind, setKind] = useState('find-doc');

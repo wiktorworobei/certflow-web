@@ -19,7 +19,7 @@ import { CheckRounded, NotificationsNoneRounded, RefreshRounded } from '@mui/ico
 import { ErrorState, Loading, Section, useWorkspace } from './common';
 import { dateTime, errorMessage } from './types';
 import { registryMonitoringApi, type RegistryWatch } from './registryMonitoringApi';
-import { registrySections } from './RegistryVerification';
+import { registrySections } from './registryLookup';
 import type { RegistrySection } from './marketplaceApi';
 import './registryChecks.css';
 

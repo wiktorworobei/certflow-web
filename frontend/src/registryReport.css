@@ -1,0 +1,183 @@
+.registry-connect-note {
+  margin: 0 0 24px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.registry-connect-note .MuiAlert-message {
+  flex: 1 1 280px;
+}
+.registry-compare-form {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 0 18px;
+}
+.registry-compare-form summary {
+  padding: 15px 0;
+  font-weight: 600;
+  font-size: 14px;
+  cursor: pointer;
+  color: var(--accent-text);
+}
+.registry-compare-form .registry-input-grid {
+  margin-top: 22px;
+}
+.registry-result {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.registry-report-source,
+.registry-status-pair {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.registry-report-source {
+  justify-content: space-between;
+  color: var(--muted);
+  font-size: 12px;
+  margin-bottom: 12px;
+}
+.registry-result-heading h3 {
+  min-width: 0;
+}
+.registry-verdict {
+  margin-top: 18px;
+}
+.registry-verdict .MuiAlert-message > div + div {
+  margin-top: 4px;
+}
+.registry-result .registry-result-block li + li {
+  margin-top: 10px;
+}
+.registry-result .registry-result-block li div {
+  color: var(--muted);
+}
+.registry-compare-table {
+  border-collapse: collapse;
+  table-layout: fixed;
+  width: 100%;
+  margin: 0 0 10px;
+  font-size: 13px;
+  line-height: 1.55;
+  text-align: left;
+}
+.registry-compare-table th,
+.registry-compare-table td {
+  padding: 12px 10px;
+  border-bottom: 1px solid var(--border);
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+.registry-compare-table th {
+  font-weight: 600;
+}
+.registry-compare-table thead {
+  color: var(--muted);
+  font-size: 12px;
+}
+.registry-compare-table tr th:first-child {
+  width: 19%;
+}
+.registry-compare-table tr th:last-child {
+  width: 138px;
+}
+.registry-mark {
+  display: inline-flex;
+  padding: 3px 9px;
+  font-weight: 600;
+  font-size: 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--muted);
+}
+.registry-mark-match {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+.registry-mark-different {
+  background: #fff1da;
+  color: #873f00;
+  border-color: #f0c589;
+}
+.registry-print-link {
+  display: none;
+}
+@media screen and (max-width: 850px) {
+  .registry-compare-table,
+  .registry-compare-table tbody,
+  .registry-compare-table th,
+  .registry-compare-table td {
+    display: block;
+  }
+  .registry-compare-table thead {
+    position: absolute;
+    clip-path: inset(100%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .registry-compare-table tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px;
+    border-bottom: 1px solid var(--border);
+    padding: 16px 0;
+    align-items: center;
+  }
+  .registry-compare-table tr th:first-child,
+  .registry-compare-table td {
+    width: auto;
+    padding: 0;
+    border: 0;
+  }
+  .registry-compare-table td[data-label] {
+    grid-column: 1 / -1;
+  }
+  .registry-compare-table td[data-label]::before {
+    content: attr(data-label);
+    color: var(--muted);
+    font-size: 11px;
+    display: block;
+  }
+  .registry-compare-table td:last-child {
+    grid-row: 1;
+    grid-column: 2;
+  }
+}
+@media print {
+  body:has(.registry-result) :is(header, footer, nav, aside),
+  body:has(.registry-result)
+    :not(:has(.registry-result)):not(.registry-result):not(.registry-result *),
+  .registry-result .registry-form-actions {
+    display: none !important;
+  }
+  html:has(.registry-result),
+  body:has(.registry-result),
+  body :has(.registry-result),
+  .registry-result {
+    display: block !important;
+    position: static !important;
+    overflow: visible !important;
+    max-width: none !important;
+    width: auto !important;
+    height: auto !important;
+    max-height: none !important;
+    transform: none !important;
+    box-shadow: none !important;
+    border: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+  body:has(.registry-result),
+  body:has(.registry-result) * {
+    color: #111 !important;
+    background: white !important;
+  }
+  .registry-result :is(tr, li, h3, .registry-verdict) {
+    break-inside: avoid;
+  }
+  .registry-result .registry-print-link {
+    display: inline;
+  }
+}

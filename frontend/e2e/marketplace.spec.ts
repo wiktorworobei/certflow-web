@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { test, expect, type Page } from '@playwright/test';
 import { gzipSync } from 'node:zlib';
 
@@ -25,7 +26,7 @@ async function fixtures(page: Page, role = 'Admin', accessMode = 'SyncOnly', con
     }
     if (/\/sync\/(rds|rss|reaeu)\/get$/.test(path)) {
       queries.push({ ...req.postDataJSON(), section: path.split('/').at(-2) });
-      return json({ section: 'rds', checkedAtUtc: '2026-11-11T10:00:00Z', statusLabel: 'Прекращён', statusInRussiaLabel: null, registryUrl: 'https://pub.fsa.gov.ru/rds/declaration/view/17319408', document: { id: 17319408, numberDoc: number, regDate: '', endDate: null, products: null, techRegs: null, manufacturerName: 'Тестовый изготовитель', manufacturerAddress: null, updated: null } });
+      return json({ section: path.split('/').at(-2), checkedAtUtc: '2026-11-11T10:00:00Z', statusLabel: 'Прекращён', statusInRussiaLabel: null, registryUrl: 'https://pub.fsa.gov.ru/rds/declaration/view/17319408', document: { id: 17319408, numberDoc: number, regDate: '', endDate: null, products: null, techRegs: null, manufacturerName: 'Тестовый изготовитель', manufacturerAddress: null, updated: null } });
     }
     if (path.endsWith('/async/rds/find-doc') || path.endsWith('/async/rds/check-status')) { batches.push(req.postDataJSON()); return json({ requestId }); }
     if (path.endsWith('/async/history')) return json({ items: batches.length ? [{ requestId, section: 'rds', kind: 'find-doc', createdAtUtc: '2026-11-11T10:00:00Z', usesCurrentConnection: true }] : [], total: batches.length ? 1 : 0, page: 1, pageSize: 10 });
@@ -37,6 +38,205 @@ async function fixtures(page: Page, role = 'Admin', accessMode = 'SyncOnly', con
   });
   return { writes, queries, batches };
 }
+
+const lookupNumber = 'RU Д-RU.РА01.В.10085/26';
+const registered = '2020-01-01';
+
+function verification(section: string, changes: Record<string, unknown> = {}) {
+  const eaeu = section === 'reaeu';
+  return {
+    section, checkedAtUtc: new Date().toISOString(), statusLabel: 'Действует',
+    statusInRussiaLabel: eaeu ? 'Действует' : null, registryUrl: null,
+    document: {
+      id: eaeu ? requestId : 17319408, numberDoc: lookupNumber, regDate: registered,
+      endDate: '2099-12-31', manufacturerName: 'Учебный завод', manufacturerAddress: null,
+      products: [{ productName: 'Тестовый товар', tnveds: ['1234567890'], okpds: null }],
+      techRegs: ['ТР ТС 010/2011'], updated: new Date().toISOString(),
+      ...(eaeu ? { idStatusEAEU: '01', idStatusInRF: 6 } : { idStatus: 6 }),
+      ...changes,
+    },
+  };
+}
+
+async function openLookup(page: Page, respond: (section: string, attempt: number) => {
+  status?: number; json: unknown;
+} = (section) => ({ json: verification(section) })) {
+  const fixture = await fixtures(page, 'Viewer');
+  const queries: { section: string; body: unknown }[] = [];
+  await page.route('**/marketplace/settings', route => route.fulfill({ json: {
+    enabled: true, isConfigured: true, environment: 'Production', accessMode: 'SyncOnly', revision: 'production-1',
+  } }));
+  await page.route(/\/marketplace\/sync\/(rds|rss|reaeu)\/get$/, route => {
+    const req = route.request();
+    const section = new URL(req.url()).pathname.split('/').at(-2)!;
+    expect(req.method()).toBe('POST');
+    expect(new URL(req.url()).pathname).toBe(`/api/firms/${firmId}/marketplace/sync/${section}/get`);
+    expect(req.headers().authorization).toBe('Bearer fixture-token');
+    queries.push({ section, body: req.postDataJSON() });
+    return route.fulfill(respond(section, queries.length));
+  });
+  await page.goto('/#/registries');
+  const input = page.getByLabel('Номер документа в реестре');
+  const search = page.getByRole('button', { name: 'Найти в реестре', exact: true });
+  const result = page.locator('.registry-result');
+  await expect(search).toBeVisible();
+  expect(queries).toHaveLength(0);
+  return { input, search, result, queries, fixture };
+}
+
+test('3.1.14 Viewer проверяет три реестра и передаёт ИНН только для РФ', async ({ page }) => {
+  const { input, search, result, queries, fixture } = await openLookup(page);
+  const inn = page.getByLabel('ИНН заявителя (необязательно)');
+  for (const [section, label] of [['rds', 'Декларации РФ'], ['rss', 'Сертификаты РФ'], ['reaeu', 'Документы ЕАЭС']]) {
+    await page.getByRole('combobox', { name: /^Реестр документа/ }).click();
+    await page.getByRole('option', { name: label, exact: true }).click();
+    await expect(result).toHaveCount(0);
+    await input.fill(`  ${lookupNumber}  `);
+    await page.getByLabel('Дата регистрации (необязательно)').fill(registered);
+    if (section === 'reaeu') await expect(inn).toHaveCount(0);
+    else await inn.fill('7706114267');
+    await search.click();
+    await expect(result).toContainText('Документ действует');
+    await expect(result).toContainText('Тестовый товар');
+    expect(queries.at(-1)).toEqual({ section, body: {
+      numberDoc: lookupNumber, regDate: registered,
+      ...(section === 'reaeu' ? {} : { applicantInn: '7706114267' }),
+    } });
+  }
+  expect(queries).toHaveLength(3);
+  expect(fixture.writes).toHaveLength(0);
+  expect(fixture.batches).toHaveLength(0);
+});
+
+test('3.1.14 неверный ИНН блокирует поиск, изменение реквизитов и очистка убирают старый ответ', async ({ page }) => {
+  const { input, search, result, queries } = await openLookup(page);
+  await input.fill(lookupNumber);
+  const inn = page.getByLabel('ИНН заявителя (необязательно)');
+  await inn.fill('123');
+  await expect(search).toBeDisabled();
+  await inn.press('Enter');
+  await inn.fill('7706114267');
+  await expect(search).toBeEnabled();
+  expect(queries).toHaveLength(0);
+  await search.click();
+  await expect(result).toContainText('Документ действует');
+  await input.fill('Изменённый номер');
+  await expect(result).toHaveCount(0);
+  await page.getByRole('button', { name: 'Очистить', exact: true }).click();
+  await expect(input).toHaveValue('');
+  await expect(inn).toHaveValue('');
+  await expect(search).toBeDisabled();
+  expect(queries).toHaveLength(1);
+});
+
+test('3.1.14 запоздалый ответ не появляется под изменённым номером', async ({ page }) => {
+  const { input, search, result, queries } = await openLookup(page);
+  const path = '**/marketplace/sync/rds/get';
+  let release!: () => void;
+  const pending = new Promise<void>(resolve => { release = resolve; });
+  await page.route(path, async route => {
+    await pending;
+    await route.fulfill({ json: verification('rds', { manufacturerName: 'Первый запрос' }) });
+  }, { times: 1 });
+  await input.fill(lookupNumber);
+  const request = page.waitForRequest(path);
+  await search.click();
+  const first = await request;
+  try {
+    await input.fill('RU Д-RU.РА01.В.11111/26');
+  } finally {
+    release();
+  }
+  // Cancellation and ignoring the previous response are both safe.
+  await (await first.response())?.finished();
+  await expect(search).toBeEnabled();
+  await expect(result).toHaveCount(0);
+  await search.click();
+  await expect(result).toContainText('Учебный завод');
+  await expect(result).not.toContainText('Первый запрос');
+  expect(queries).toEqual([{ section: 'rds', body: { numberDoc: 'RU Д-RU.РА01.В.11111/26' } }]);
+});
+
+test('3.1.14 сверяет реквизиты с полученной записью без повторных запросов', async ({ page }) => {
+  const { input, search, result, queries } = await openLookup(page);
+  await input.fill(lookupNumber);
+  await search.click();
+  await expect(result).toContainText('Документ действует');
+  await page.locator('summary').filter({ hasText: 'Сверить реквизиты' }).click();
+  const field = (name: string) => page.getByLabel(name, { exact: true });
+  await field('Изготовитель').fill('Другой завод');
+  await expect(result).toContainText('Другой завод');
+  await expect(result).toContainText('Расхождение');
+  await expect(result).not.toContainText('Документ действует');
+  await field('Изготовитель').fill('Учебный завод');
+  await field('Продукция').fill('Тестовый товар');
+  await field('Код ТН ВЭД').fill('1234567890');
+  await field('Действует по').fill('2099-12-31');
+  await expect(result).not.toContainText('Расхождение');
+  await expect(result).toContainText('Совпадает');
+  await expect(result).toContainText('Документ действует');
+  await field('Код ОКПД2').fill('10.11.12.130');
+  await expect(result).toContainText('10.11.12.130');
+  await expect(result).toContainText('Нет данных');
+  await expect(result).not.toContainText('Документ действует');
+  expect(queries).toEqual([{ section: 'rds', body: { numberDoc: lookupNumber } }]);
+});
+
+test('3.1.14 истёкший срок и несовпадающий номер исключают положительный итог', async ({ page }) => {
+  const { input, search, result } = await openLookup(page, (section, attempt) => ({
+    json: verification(section, attempt === 1 ? { endDate: '2021-12-31' } : { numberDoc: 'RU Д-RU.РА01.В.00001/20' }),
+  }));
+  await input.fill(lookupNumber);
+  await search.click();
+  await expect(result).toContainText('Срок действия истёк');
+  await expect(result).not.toContainText('Документ действует');
+  await page.getByRole('button', { name: 'Проверить повторно', exact: true }).click();
+  await expect(result).toContainText('Расхождение');
+  await expect(result).toContainText(lookupNumber);
+  await expect(result).toContainText('RU Д-RU.РА01.В.00001/20');
+  await expect(result).not.toContainText('Документ действует');
+  await expect(result).not.toContainText('Срок действия истёк');
+});
+
+test('3.1.14 отсутствие записи и сбой сервиса не означают недействительность документа', async ({ page }) => {
+  const { input, search, result, queries } = await openLookup(page, (section, attempt) => {
+    if (attempt === 1) return { status: 404, json: { detail: 'По указанному номеру записей нет.' } };
+    if (attempt === 2) return { status: 503, json: { detail: 'Источник временно недоступен.' } };
+    return { json: verification(section) };
+  });
+  await input.fill(lookupNumber);
+  await search.click();
+  const panel = page.getByRole('tabpanel', { name: /Проверить документ/ });
+  const retry = panel.getByRole('button', { name: 'Проверить повторно', exact: true });
+  await expect(panel).toContainText('Документ не найден');
+  await expect(result).toHaveCount(0);
+  await expect(panel).not.toContainText('Недействителен');
+  expect(queries).toHaveLength(1);
+  await retry.click();
+  await expect(panel).not.toContainText('Документ не найден');
+  await expect(retry).toBeEnabled();
+  await expect(result).toHaveCount(0);
+  await expect(panel).not.toContainText('Недействителен');
+  expect(queries).toHaveLength(2);
+  await retry.click();
+  await expect(result).toContainText('Документ действует');
+  expect(queries).toHaveLength(3);
+  expect(queries[1]).toEqual(queries[0]);
+  expect(queries[2]).toEqual(queries[0]);
+});
+
+test('3.1.14 без ключа не отправляет запросы и не показывает результат проверки', async ({ page }) => {
+  const { queries, writes, batches } = await fixtures(page);
+  await page.goto('/#/registries');
+  await expect(page.getByRole('tab', { name: 'Проверить документ', exact: true })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByText('Требуется подключение', { exact: true })).toBeVisible();
+  await expect(page.locator('.registry-result')).toHaveCount(0);
+  await page.getByRole('tab', { name: 'Подключение', exact: true }).click();
+  await expect(page.getByLabel('API-ключ реестров', { exact: true })).toBeVisible();
+  expect(queries).toHaveLength(0);
+  expect(writes).toHaveLength(0);
+  expect(batches).toHaveLength(0);
+});
 
 test('registry workspace saves a connection and checks documents in each registry', async ({ page }) => {
   const fixture = await fixtures(page);
@@ -135,4 +335,33 @@ test('daily status monitoring shows changes in the notification bell and marks o
   expect(read).toBe(true); expect(checks).toBe(1);
   await page.screenshot({ path: '../artifacts/screenshots/registry-monitoring.png' });
   await page.setViewportSize({ width: 390, height: 844 }); expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
+test('3.1.14 у документа ЕАЭС с ограничением в РФ нет положительного итога, отчёт печатается и скачивается', async ({ page }) => {
+  const { input, search, result, queries } = await openLookup(page, section => ({
+    json: { ...verification(section, {idStatusInRF:14, objectId:'abcdefabcdefabcdefabcdef', manufacturerFilialsAddress:['Тестовая площадка А']}),
+      statusInRussiaLabel:'Прекращён' },
+  }));
+  await page.getByRole('combobox', {name:/^Реестр документа/}).click();
+  await page.getByRole('option', {name:'Документы ЕАЭС',exact:true}).click();
+  await input.fill(lookupNumber);
+  await search.click();
+  await expect(result).toContainText('В РФ · Прекращён');
+  await expect(result).toContainText('Тестовая площадка А');
+  await expect(result).not.toContainText('Документ действует');
+  await expect(result.getByRole('link',{name:'Открыть карточку реестра'})).toHaveAttribute('href','https://tech.eaeunion.org/tech/registers/35-1/ru/registryList/conformityDocs/view/abcdefabcdefabcdefabcdef');
+  const pending=page.waitForEvent('download');
+  await result.getByRole('button',{name:'Скачать сведения JSON'}).click();
+  const report=JSON.parse(await readFile(await (await pending).path(),'utf8'));
+  expect(report.assessment.severity).toBe('error');
+  expect(report.environment).toBe('Production');
+  expect(JSON.stringify(report)).not.toContain('fixture-token');
+  await page.emulateMedia({media:'print'});
+  await expect(input).toBeHidden();
+  await expect(result.getByText('Действие в РФ не подтверждено')).toBeVisible();
+  await expect(result.getByText('Печать отчёта')).toBeHidden();
+  await page.emulateMedia({media:'screen'});
+  await page.setViewportSize({width:390,height:844});
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  expect(queries).toHaveLength(1);
 });

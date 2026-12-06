@@ -23,6 +23,13 @@ export interface RegistryDocument {
   regDate: string | null;
   endDate: string | null;
   idStatus?: number | null;
+  idDocType?: number | null;
+  idDocTypeEAEU?: string | null;
+  productGroups?: string[] | null;
+  productSingleLists?: string[] | null;
+  manufacturerFilialsAddress?: string[] | null;
+  idDocReplaced?: number | null;
+  idDocRegInstead?: number | null;
   idStatusEAEU?: string | null;
   idStatusInRF?: number | null;
   manufacturerName: string | null;
