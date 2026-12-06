@@ -1,11 +1,11 @@
 {
-  "version": "3.1.14",
-  "notes": "Сертификация → Проверка документов. Поиск по реестрам РФ и ЕАЭС, проверка статуса и срока, сравнение с бланком и декларацией ЗNAK, печать отчёта. Для автоматического поиска нужен ключ реестров компании.",
-  "pub_date": "2026-12-06T21:41:46Z",
+  "version": "3.1.15",
+  "notes": "Сертификация → Проверка документов. Импорт XLSX и CSV, массовый поиск, таблица результатов и выгрузка CSV, групповой мониторинг зарегистрированных деклараций и уведомления внутри ЗNAK.",
+  "pub_date": "2026-12-06T22:14:19Z",
   "platforms": {
     "windows-x86_64": {
-      "url": "https://wiktorworobei.github.io/certflow-web/updates/znak-3.1.14-x64-setup.exe",
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUNVV5UVhsZUNzVFgrRk5iamtGRk1CTnNCa2lCd0hPQkRWV1hHQnNmVmhwUWlhQ0hpQ1FWcEYzTUJaQW9YeGhRc1AxdHVqVTdMTitVQjhmOVFQSEVza1hKUlp1ZDFWK0FjPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NTkzMzA2CWZpbGU6em5hay0zLjEuMTQteDY0LXNldHVwLmV4ZQl2ZXJzaW9uOjMuMS4xNApRM09SU0ZxSU0xaWpnSko3SXIwZlBibDNmbHJhVWNVT3NvZWNJb3E0Qk5PTTVyV0J0ZVozb1orMVhObHZDVTJ1bXgwMXJacEZFclVPc0lZU1dOSVFEZz09Cg=="
+      "url": "https://wiktorworobei.github.io/certflow-web/updates/znak-3.1.15-x64-setup.exe",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUNVV5UVhsZUNzVFlsMmE5K2xxTlBkNG9IK0lMTkRDSm1EYWZxYS84ZzlObmZKT1BTeU1vemk2WHpMakJyRlU5cnJWTVhhWURCKzc1MTFDTzZ0azZvaHJIS3JvQ1pqQUFjPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NTk1MjU5CWZpbGU6em5hay0zLjEuMTUteDY0LXNldHVwLmV4ZQl2ZXJzaW9uOjMuMS4xNQpYZlhaT2NpSlViSnh4dTdiQjJ1cndsSmg2dXo1SFcrNnFnd3dPOFFJOFhWb2h4L0lJM2dRVWVmRkFqVjlncm5yY1ZTUVVVbGhTdkUxN1VIKzFDS1BCZz09Cg=="
     }
   }
 }
