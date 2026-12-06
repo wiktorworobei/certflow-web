@@ -159,6 +159,12 @@ const union: Record<string, string> = {
   '05': 'Возобновлён',
   '09': 'Истёк срок действия',
 };
+export function registryStatusName(id: unknown, eaeu = false) {
+  if (id == null || String(id).trim() === '') return 'Нет данных';
+  const dictionary = eaeu ? union : rf;
+  const key = eaeu ? String(id).trim().padStart(2, '0') : String(id).trim();
+  return Object.hasOwn(dictionary, key) ? dictionary[key] : 'Неизвестный код ' + key;
+}
 const active = new Set(['Действует', 'Продлён', 'Возобновлён']);
 const inactive = new Set([
   'Приостановлен',

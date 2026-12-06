@@ -59,6 +59,9 @@ export interface RegistryRequestSummary extends RegistryRequest {
   usesCurrentConnection: boolean;
 }
 export interface RegistryRequestStatus {
+  section?: string;
+  kind?: string;
+  updatedAt?: string | null;
   requestId: string;
   status: string;
   resultAvailable: boolean;

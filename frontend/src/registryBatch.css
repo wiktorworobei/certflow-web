@@ -1,0 +1,159 @@
+.batch-import,
+.batch-report-heading,
+.batch-counters,
+.batch-breakdown,
+.batch-import > div:last-child,
+.batch-tools {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.batch-import,
+.batch-report-heading {
+  justify-content: space-between;
+}
+.batch-import {
+  border: 1px dashed var(--border);
+  background: var(--surface);
+  border-radius: 12px;
+  margin: 16px 0 22px;
+  padding: 16px 20px;
+}
+.batch-import > div:first-child {
+  flex: 1 1 290px;
+  min-width: 0;
+}
+.batch-import strong {
+  display: block;
+  font-size: 14px;
+  margin-bottom: 5px;
+}
+.batch-filename {
+  display: block;
+  overflow-wrap: anywhere;
+  margin: 0 0 16px;
+}
+.batch-counters {
+  gap: 10px 22px;
+  margin: 12px 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.batch-counters b {
+  color: var(--text);
+  margin-left: 4px;
+  font-variant-numeric: tabular-nums;
+}
+.batch-counters button {
+  margin-left: auto;
+}
+.batch-full {
+  grid-column: 1/-1;
+  min-width: 0;
+}
+.batch-report {
+  display: grid;
+  gap: 18px;
+  margin: 18px 0 0;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.batch-tools > .MuiTextField-root {
+  min-width: 0;
+  flex: 1 1 240px;
+}
+.batch-table-frame {
+  min-width: 0;
+  overflow: auto;
+}
+.batch-results {
+  width: 100%;
+  text-align: left;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.batch-results th,
+.batch-results td {
+  padding: 13px;
+  border-bottom: 1px solid var(--border);
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+.batch-results th {
+  font-weight: 600;
+  background: var(--accent-soft);
+  color: var(--text);
+}
+.batch-results th:first-child {
+  width: 29%;
+}
+.batch-results th:last-child {
+  width: 17%;
+}
+.batch-results small {
+  display: block;
+  font-size: 12px;
+  color: var(--muted);
+  margin-top: 4px;
+}
+.batch-results a {
+  color: var(--accent-text);
+}
+.batch-breakdown .MuiChip-label {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.batch-breakdown .MuiChip-root {
+  height: auto;
+  min-height: 34px;
+  max-width: 100%;
+}
+.registry-history-layout > .section-card .section-heading {
+  flex-wrap: wrap;
+}
+.registry-history-layout .section-heading > div {
+  min-width: 0;
+}
+@media (max-width: 760px) {
+  .batch-results,
+  .batch-results tbody,
+  .batch-results tr,
+  .batch-results td {
+    display: block;
+  }
+  .batch-results thead {
+    position: absolute;
+    clip-path: inset(100%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .batch-results td {
+    padding: 6px 0;
+    border: 0;
+  }
+  .batch-results td::before {
+    content: attr(data-label);
+    display: block;
+    font-size: 11px;
+    color: var(--muted);
+  }
+  .batch-results tr {
+    border-bottom: 1px solid var(--border);
+    padding: 10px 0;
+  }
+  .batch-counters button {
+    margin: 0;
+  }
+  .batch-import {
+    padding: 14px;
+  }
+  .batch-import > div:last-child,
+  .batch-import > div:last-child > .MuiButton-root {
+    width: 100%;
+  }
+}

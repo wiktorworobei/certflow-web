@@ -1,6 +1,7 @@
 import { Alert, Button, Chip, Paper, Tab, Tabs, Typography } from '@mui/material';
 import {
   CloudDownloadOutlined,
+  NotificationsNoneRounded,
   HistoryRounded,
   ListAltRounded,
   SearchRounded,
@@ -10,7 +11,9 @@ import { useSearchParams } from 'react-router-dom';
 import { ErrorState, Loading, PageTitle, Section, useWorkspace } from '../common';
 import { marketplaceApi } from '../marketplaceApi';
 import { MarketplaceSettingsPanel } from '../MarketplaceSettingsPanel';
-import { RegistryBatch, RegistryExports, RegistryRequestHistory } from '../RegistryOperations';
+import { RegistryExports } from '../RegistryOperations';
+import { RegistryBatch } from '../RegistryBatch';
+import { RegistryRequestHistory } from '../RegistryBatchHistory';
 import '../registryChecks.css';
 import { RegistryLookup } from '../RegistryDocumentSearch';
 import { RegistryMonitoringDashboard } from '../RegistryMonitoring';
@@ -19,9 +22,9 @@ const tabs = [
   ['lookup', 'Проверить документ', <SearchRounded />],
   ['batch', 'Проверить список', <ListAltRounded />],
   ['history', 'Запросы и результаты', <HistoryRounded />],
+  ['monitoring', 'Ежедневная проверка', <NotificationsNoneRounded />],
   ['exports', 'Выгрузки ПЦП', <CloudDownloadOutlined />],
   ['connection', 'Подключение', <SettingsOutlined />],
-  ['monitoring', 'Ежедневная проверка', <HistoryRounded />],
 ] as const;
 
 export function RegistryChecks() {
@@ -34,16 +37,24 @@ export function RegistryChecks() {
     setParams((previous) => {
       previous.set('tab', value);
       if (requestId) previous.set('request', requestId);
+      else if (value === 'history' && requestId === '') previous.delete('request');
       return previous;
     });
   }
+  const accessKey = [
+    firmId,
+    settings.currentData?.revision,
+    settings.currentData?.environment,
+    settings.currentData?.accessMode,
+  ].join(':');
+  const production = settings.currentData?.environment === 'Production';
   const connect = <Button onClick={() => select('connection')}>Настроить подключение</Button>;
   return (
     <div className="registry-workspace">
       <PageTitle
         eyebrow="РОСАККРЕДИТАЦИЯ · РФ И ЕАЭС"
         title="Проверка документов"
-        subtitle="Проверьте статус, срок действия и реквизиты сертификата или декларации."
+        subtitle="Проверяйте сертификаты и декларации по одному или списком. Следите за изменениями статуса в реестрах."
       >
         {settings.currentData && (
           <>
@@ -63,7 +74,7 @@ export function RegistryChecks() {
           </>
         )}
       </PageTitle>
-      {tab !== 'lookup' && (
+      {tab === 'exports' && (
         <Paper className="registry-workflow-guide">
           <div>
             <span>1</span>
@@ -128,7 +139,8 @@ export function RegistryChecks() {
               <MarketplaceSettingsPanel key={firmId} />
             ) : tab === 'history' ? (
               <RegistryRequestHistory
-                key={firmId}
+                key={accessKey}
+                production={production}
                 firmId={firmId}
                 requestId={params.get('request') ?? ''}
                 onSelect={(requestId) => select('history', requestId)}
@@ -156,17 +168,19 @@ export function RegistryChecks() {
                 {connect}
               </Section>
             ) : tab === 'batch' ? (
-              settings.currentData?.accessMode === 'Marketplace' && canEdit ? (
+              canEdit ? (
                 <RegistryBatch
-                  key={firmId}
+                  key={accessKey}
+                  production={production}
+                  asynchronous={settings.currentData?.accessMode === 'Marketplace'}
                   firmId={firmId}
                   onCreated={(requestId) => select('history', requestId)}
                 />
               ) : (
                 <Section title="Пакетная проверка">
                   <Alert severity="info">
-                    Постановка пакетных запросов доступна редактору компании с подключением
-                    «Маркетплейс». Права ключа выдаёт Росаккредитация.
+                    Проверить список может редактор или администратор компании. Вам доступны
+                    одиночный поиск и история запросов.
                   </Alert>
                   {connect}
                   <Button sx={{ mt: 2 }} onClick={() => select('history')}>

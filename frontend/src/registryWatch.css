@@ -1,0 +1,103 @@
+.registry-watch-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  overflow-wrap: anywhere;
+}
+.registry-watch-bar > .MuiFormControlLabel-root {
+  margin-right: 0;
+}
+.registry-watch-search {
+  margin: 6px 0 18px;
+}
+.registry-watch-search .MuiTextField-root {
+  flex: 1 1 300px;
+  min-width: 0;
+  max-width: 530px;
+}
+.registry-watch-group,
+.registry-watch-progress {
+  padding: 10px 18px;
+  margin-top: 16px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  font-size: 13px;
+}
+.registry-watch-bar + .registry-watch-bar,
+.registry-watch-progress > .MuiAlert-root,
+.registry-watch-progress > .MuiLinearProgress-root {
+  margin: 10px 0;
+}
+.registry-watch-progress {
+  overflow-wrap: anywhere;
+}
+.registry-watch-progress .MuiLinearProgress-root {
+  border-radius: 4px;
+}
+.registry-watch-progress strong {
+  color: var(--accent-text);
+}
+.registry-watch-card {
+  display: flex;
+  align-items: flex-start;
+}
+.registry-watch-card > .MuiCheckbox-root {
+  margin: -5px 6px 0 -8px;
+}
+.registry-watch-card > div {
+  flex: 1;
+  min-width: 0;
+}
+.registry-watch-card .MuiButton-root {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.registry-watch-status .MuiChip-root {
+  max-width: 100%;
+}
+.registry-monitor-document > div:last-child {
+  align-items: center;
+}
+.registry-monitor-notice > div:last-child,
+.registry-monitor-document > div:last-child {
+  max-width: 40%;
+  justify-content: flex-end;
+}
+@media (max-width: 800px) {
+  .registry-monitor-notice,
+  .registry-monitor-document {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+  }
+  .registry-monitor-notice > div:last-child,
+  .registry-monitor-document > div:last-child {
+    max-width: 100%;
+    justify-content: flex-start;
+  }
+}
+@media (max-width: 600px) {
+  .registry-watch-bar {
+    gap: 8px;
+  }
+  .registry-watch-group,
+  .registry-watch-progress {
+    padding: 10px 12px;
+  }
+  .registry-watch-group .MuiButton-root {
+    width: 100%;
+    white-space: normal;
+  }
+  .registry-watch-bar > .MuiFormControlLabel-root {
+    flex-basis: 100%;
+  }
+  .registry-watch-search .MuiTextField-root {
+    flex-basis: 100%;
+  }
+  .registry-watch-card > .MuiCheckbox-root {
+    margin-right: 0;
+  }
+}
