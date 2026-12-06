@@ -46,6 +46,7 @@ import {
 
 interface Session {
   token: string | null;
+  expiresAt: number;
   user: Profile | null;
   firmId: string;
   ready: boolean;
@@ -70,6 +71,7 @@ const sessionSlice = createSlice({
   name: 'session',
   initialState: {
     token: null,
+    expiresAt: 0,
     user: null,
     firmId: storedFirm(),
     ready: false,
@@ -84,6 +86,7 @@ const sessionSlice = createSlice({
       }
       const previousFirm = state.firmId;
       state.token = action.payload.accessToken;
+      state.expiresAt = Date.parse(action.payload.expiresAt);
       state.user = action.payload.user;
       state.ready = true;
       if (!state.user.firms.some((f) => f.id === state.firmId))
@@ -93,6 +96,7 @@ const sessionSlice = createSlice({
     },
     signedOut(state) {
       state.token = null;
+      state.expiresAt = 0;
       state.user = null;
       state.ready = true;
       state.authEpoch++;
@@ -624,6 +628,17 @@ export async function authRequest<T = AuthResponse>(path: string, body?: unknown
     throw { status: response.status, data: await response.json().catch(() => ({})) };
   const result = response.status === 204 ? (undefined as T) : ((await response.json()) as T);
   assertRequestScope(scope, store.getState().session, false);
+  if (['login', 'certificate/login', 'refresh'].includes(path)) {
+    const auth = result as AuthResponse;
+    if (
+      !auth?.user?.id ||
+      !Array.isArray(auth.user.firms) ||
+      typeof auth.accessToken !== 'string' ||
+      !auth.accessToken.trim() ||
+      !(Date.parse(auth.expiresAt) > Date.now())
+    )
+      throw new Error('Сервер не подтвердил сеанс ЗNAK. Войдите снова.');
+  }
   return result;
 }
 export async function bootstrapSession() {

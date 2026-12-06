@@ -788,7 +788,7 @@ export function SendProjectDraft({
                           <Stack direction="row" flexWrap="wrap" gap={1}>
                             <Button
                               component="a"
-                              href={`${import.meta.env.BASE_URL}fgis-extension.zip`}
+                              href={`${import.meta.env.BASE_URL}fgis-extension.zip?v=1.2.2`}
                               download
                             >
                               Скачать расширение

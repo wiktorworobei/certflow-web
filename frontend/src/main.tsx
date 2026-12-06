@@ -22,12 +22,14 @@ import { installDesktopLinks, invoke, isDesktop, styleNonce } from './desktopRun
 import { installDevToolsShortcuts } from './desktopDevTools';
 import { installWorkspaceTransport } from './desktopWorkspace';
 import { DesktopUpdates } from './DesktopUpdates';
+import { installWorkspaceAccess } from './workspaceAccess';
 
 if (isDesktop) {
   installDevToolsShortcuts(invoke);
   installWorkspaceTransport();
   installDesktopLinks();
 }
+installWorkspaceAccess();
 void bootstrapSession();
 // The editor uses the data router's navigation blocker for links and browser Back.
 const router = createHashRouter([{

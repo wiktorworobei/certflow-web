@@ -91,7 +91,7 @@ export function FgisTransferButton({ document, disabled = false, onUseRegistrati
         {!!Object.keys(document.workspace?.printOverrides ?? {}).length && <Alert severity="warning" sx={{ mb: 2 }}>Переносятся структурированные реквизиты карточки. Ручные формулировки на печатном листе и тексты приложений проверьте и перенесите отдельно.</Alert>}
         {!connected && <div>
           <Typography component="ol" sx={{ pl: 3 }}>
-            <li><a href={`${import.meta.env.BASE_URL}fgis-extension.zip`} download style={{ textDecoration: 'underline', textUnderlineOffset: 3 }}>Скачайте расширение «ЗNAK → ФГИС»</a> и распакуйте ZIP.</li>
+            <li><a href={`${import.meta.env.BASE_URL}fgis-extension.zip?v=1.2.2`} download style={{ textDecoration: 'underline', textUnderlineOffset: 3 }}>Скачайте расширение «ЗNAK → ФГИС»</a> и распакуйте ZIP.</li>
             <li>Откройте страницу расширений: <code>edge://extensions</code> в Edge, <code>chrome://extensions</code> в Chrome, <code>browser://extensions</code> в Яндекс Браузере. Включите режим разработчика и выберите «Загрузить распакованное расширение».</li>
             <li>В этой вкладке ЗNAK нажмите значок расширения, затем «Подключить эту вкладку ЗNAK».</li>
           </Typography>

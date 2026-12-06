@@ -30,6 +30,7 @@
     const { appOrigins = [] } = await chrome.storage.local.get('appOrigins');
     const tab = await chrome.tabs.get(session.tabId);
     if (!tab.url || !appOrigins.includes(session.origin)) return false;
+    await znakWorkspace(session.tabId, session.origin, session.workspace);
     const url = new URL(tab.url);
     // GitHub Pages shares an origin between projects. Only the CertFlow site is a source.
     if (url.hostname === 'wiktorworobei.github.io' && !url.pathname.startsWith('/certflow-web/')) return false;
@@ -56,7 +57,7 @@
     const expired = 'Время подтверждения истекло. Откройте отправку заново.';
     s.timer = setTimeout(() => finish(s, null, expired), 15000);
     port.onDisconnect.addListener(() => {
-      if (s.phase !== 'sending') finish(s, null, 'Вкладка ЗNAK закрыта. Отправка отменена.');
+      if (s.phase !== 'sending') finish(s, null, 'Сеанс или вкладка ЗNAK закрыты. Отправка отменена.');
     });
     port.onMessage.addListener(async msg => {
       try {
@@ -64,6 +65,7 @@
           if (!validDraft(msg)) return finish(s, null, 'Проверьте данные нового черновика ФГИС.');
           s.phase = 'opening';
           s.declarationId = msg.declarationId;
+          s.workspace = msg.workspace;
           if (!await connected(s)) return finish(s, null, 'Подключите вкладку декларации ЗNAK через значок расширения.');
           if (s.phase !== 'opening') return;
           for (const other of sessions.values()) {

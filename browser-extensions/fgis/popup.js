@@ -1,15 +1,11 @@
-let currentTab; let currentUrl;
+let currentTab; let currentUrl; let workspace;
 const button = document.getElementById('connect'); const status = document.getElementById('status');
 (async () => {
   [currentTab] = await chrome.tabs.query({ active: true, currentWindow: true });
   currentUrl = new URL(currentTab.url);
   if (!(currentUrl.protocol === 'https:' || currentUrl.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(currentUrl.hostname)) || ['srd.fsa.gov.ru', 'pay.niakk.ru'].includes(currentUrl.hostname))
     throw new Error('Откройте вкладку программы ЗNAK и нажмите значок расширения в ней.');
-  const [result] = await chrome.scripting.executeScript({ target: { tabId: currentTab.id }, func: () => {
-    const app = document.querySelector('meta[name="application-name"]')?.content;
-    return app === 'ЗNAK' || app === 'ZNAQ';
-  } });
-  if (!result.result) throw new Error('Эта вкладка не распознана как ЗNAK. Откройте программу.');
+  workspace = await znakWorkspace(currentTab.id, currentUrl.origin);
   document.getElementById('origin').textContent = currentUrl.origin; button.disabled = false;
 })().catch(error => { status.textContent = error.message; });
 button.addEventListener('click', async () => {
@@ -19,6 +15,7 @@ button.addEventListener('click', async () => {
     const granted = await chrome.permissions.request({ origins: [pattern] });
     if (!granted) throw new Error('Доступ к вкладке ЗNAK не разрешён.');
     button.disabled = true;
+    await znakWorkspace(currentTab.id, currentUrl.origin, workspace);
     const { appOrigins = [] } = await chrome.storage.local.get('appOrigins');
     await chrome.storage.local.set({ appOrigins: [...new Set([...appOrigins, currentUrl.origin])] });
     const id = `znaq-${Array.from(new TextEncoder().encode(currentUrl.origin), byte => byte.toString(16).padStart(2, '0')).join('')}`;

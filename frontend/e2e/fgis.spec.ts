@@ -782,6 +782,80 @@ test('real extension creates an incomplete draft after confirmation and retries 
   } finally { await context.close(); }
 });
 
+test('real extension requires a live ZNAK workspace and cancels stale draft reviews', async () => {
+  test.setTimeout(90000);
+  const origin = new URL(test.info().project.use.baseURL!).origin;
+  const { context, worker } = await launchFgisExtension([
+    '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE localhost',
+    '--proxy-server=http://127.0.0.1:1', '--proxy-bypass-list=127.0.0.1;localhost',
+  ]);
+  try {
+    let sends = 0;
+    await context.route('https://srd.fsa.gov.ru/**', route => { sends++; return route.abort(); });
+    await worker.evaluate(async origin => {
+      const chrome = (globalThis as any).chrome;
+      await chrome.storage.local.set({ appOrigins: [origin] });
+      await chrome.scripting.registerContentScripts([{ id: 'workspace-test', matches: ['http://127.0.0.1/*'], js: ['bridge.js'], runAt: 'document_idle' }]);
+    }, origin);
+    const source = await context.newPage();
+    await source.route(origin + '/test-source', route => route.fulfill({
+      contentType: 'text/html', body: '<meta charset="utf-8"><meta name="application-name" content="ЗNAK"><p>Учебная вкладка</p>',
+    }));
+    await source.goto(origin + '/test-source#/declarations/' + id);
+    async function status() {
+      return source.evaluate(() => new Promise<{ error?: string; response?: { supportsDraft: boolean } }>((resolve, reject) => {
+        const requestId = crypto.randomUUID();
+        const timeout = setTimeout(() => reject(new Error('Нет ответа расширения')), 5000);
+        function receive(event: MessageEvent) {
+          if (event.data?.channel !== 'znaq-fgis-response' || event.data.requestId !== requestId) return;
+          clearTimeout(timeout);
+          window.removeEventListener('message', receive);
+          resolve(event.data);
+        }
+        window.addEventListener('message', receive);
+        window.postMessage({ channel: 'znaq-fgis-request', requestId, action: 'draft-status' }, location.origin);
+      }));
+    }
+    expect((await status()).error).toContain('Войдите в ЗNAK');
+    for (const change of ['switch', 'logout']) {
+      await source.evaluate(() => { document.documentElement.dataset.znakWorkspace = crypto.randomUUID(); });
+      expect((await status()).response?.supportsDraft).toBe(true);
+      const pending = context.waitForEvent('page');
+      await source.evaluate(({ id, change }) => {
+        const requestId = crypto.randomUUID();
+        const clear = () => {
+          if (change === 'logout') delete document.documentElement.dataset.znakWorkspace;
+          else document.documentElement.dataset.znakWorkspace = crypto.randomUUID();
+        };
+        window.addEventListener('message', function review({ data }) {
+          if (data?.channel !== 'znaq-fgis-review' || data.requestId !== requestId) return;
+          window.removeEventListener('message', review);
+          clear();
+          window.postMessage({ channel: 'znaq-fgis-decision', requestId, approved: true }, location.origin);
+        });
+        window.postMessage({
+          channel: 'znaq-fgis-request', requestId, action: 'draft-create', declarationId: id, revision: 1, reference: 'Demo',
+          body: JSON.stringify({ applicant: {}, manufacturer: {}, product: { fullName: 'Пример' }, documents: {},
+            assignRegNumber: false, awaitForApprove: false, awaitOperatorCheck: false, declStage: { idStage: 0 } }),
+        }, location.origin);
+      }, { id, change });
+      const review = await pending;
+      await expect(review.locator('#body')).toContainText('Пример');
+      await review.locator('#token').fill('dummy-fixture');
+      await review.locator('#confirm').check();
+      if (change === 'logout') await source.evaluate(() => { delete document.documentElement.dataset.znakWorkspace; });
+      else await review.locator('#send').click();
+      await expect(review.locator('#controls')).toBeHidden();
+      await expect(review.locator('#token')).toHaveValue('');
+      await expect(review.locator('#body')).toBeEmpty();
+      await expect(review.locator('#result')).toContainText('Отправка отменена');
+      await review.close();
+      expect(sends).toBe(0);
+    }
+    expect((await status()).error).toContain('Войдите в ЗNAK');
+  } finally { await context.close(); }
+});
+
 test('real extension connects the app to an existing tab, fills a draft and rejects an unpaired source', async () => {
   test.setTimeout(90000);
   const { context, worker } = await launchFgisExtension();
@@ -856,6 +930,8 @@ test('real extension connects the app to an existing tab, fills a draft and reje
     // A same-host sibling on another port must not inherit the paired origin's access.
     await context.route('http://127.0.0.1:5177/**', route => route.fulfill({ body: '<!doctype html><title>Unpaired source</title>' }));
     const unpaired = await context.newPage(); await unpaired.goto('http://127.0.0.1:5177/');
+    // A marker alone must not grant a different origin access.
+    await unpaired.evaluate(() => { document.documentElement.dataset.znakWorkspace = crypto.randomUUID(); });
     await worker.evaluate(async () => {
       const chrome = (globalThis as any).chrome;
       const tabs = await chrome.tabs.query({ url: 'http://127.0.0.1/*' });

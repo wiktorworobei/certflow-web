@@ -2,6 +2,7 @@ import { authRequest, refreshIntegrationSession, store } from './store';
 import type { AuthResponse } from './types';
 import type { CertificateSummary } from './marking/lib/honest-sign/types';
 import { assertRequestScope, captureRequestScope } from './requestScope';
+import { invoke, isDesktop } from './desktopRuntime';
 
 export type { CertificateSummary };
 export interface LinkedCertificate {
@@ -21,7 +22,24 @@ interface Challenge {
 const cryptoService = async () =>
   (await import('./marking/lib/honest-sign/cryptoProSignatureService')).cryptoProSignatureService;
 
-export async function findSigningCertificates() {
+async function nativeCertificate<T>(
+  command: 'list_signing_certificates' | 'sign_authentication_challenge',
+  args: Record<string, string> = {},
+) {
+  try {
+    return await invoke<T>(command, args);
+  } catch (reason) {
+    // Tauri serializes command errors as strings. Do not surface raw IPC failures.
+    if (typeof reason === 'string' && /[А-Яа-яЁё]/.test(reason) && reason.length <= 500)
+      throw new Error(reason);
+    throw new Error(
+      'Не удалось обратиться к сертификатам Windows. Проверьте установку КриптоПро CSP и КриптоПро ЭЦП SDK.',
+    );
+  }
+}
+
+export async function findSigningCertificates(): Promise<CertificateSummary[]> {
+  if (isDesktop) return nativeCertificate<CertificateSummary[]>('list_signing_certificates');
   return (await cryptoService()).getUserCertificates();
 }
 
@@ -39,11 +57,20 @@ async function accountRequest<T>(path: string, body?: unknown): Promise<T> {
 }
 
 async function signChallenge(challenge: Challenge, thumbprint: string) {
-  const signature = await (
-    await cryptoService()
-  ).signAuthenticationChallenge(thumbprint, challenge.content);
-  if (new Date(challenge.expiresAt).getTime() <= Date.now())
-    throw new Error('Время подтверждения истекло. Повторите попытку входа.');
+  const expires = Date.parse(challenge.expiresAt);
+  function checkTime() {
+    if (!Number.isFinite(expires) || Date.now() >= expires)
+      throw new Error('Время подтверждения истекло. Повторите попытку входа.');
+  }
+  checkTime();
+  const signature = isDesktop
+    ? await nativeCertificate<string>('sign_authentication_challenge', {
+        thumbprint,
+        content: challenge.content,
+      })
+    : await (await cryptoService()).signAuthenticationChallenge(thumbprint, challenge.content);
+  checkTime();
+  if (!signature?.trim()) throw new Error('Подпись не получена. Повторите подтверждение.');
   return { challengeId: challenge.id, signature };
 }
 
@@ -77,6 +104,8 @@ export function certificateError(error: unknown): string {
     detail ||
     ((error as { status?: number })?.status === 429
       ? 'Слишком много попыток. Подождите минуту и попробуйте снова.'
-      : 'Не удалось выполнить вход по ЭЦП. Проверьте подключение, КриптоПро CSP и расширение КриптоПро ЭЦП Browser plug-in.')
+      : isDesktop
+        ? 'Не удалось войти по сертификату. Проверьте подключение к серверу и КриптоПро на компьютере.'
+        : 'Не удалось выполнить вход по ЭЦП. Проверьте подключение, КриптоПро CSP и расширение КриптоПро ЭЦП Browser plug-in.')
   );
 }

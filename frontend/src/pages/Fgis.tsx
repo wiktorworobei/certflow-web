@@ -27,7 +27,8 @@ import {
 } from '@mui/icons-material';
 import { Registry } from './Registry';
 import { PageTitle } from '../common';
-import { CertificatePicker, useSigningCertificates } from '../CertificatePicker';
+import { CertificateCabinet } from '../fgis/CertificateCabinet';
+import { srdRegistry } from '../fgis/cabinet';
 import { useSearchParams } from 'react-router-dom';
 import { SessionCookieField, useFgisSession } from '../fgis/FgisSession';
 import { validSessionCookie } from '../fgis/sessionCookie';
@@ -89,7 +90,7 @@ function ExtensionSetup() {
                 component="a"
                 variant="contained"
                 startIcon={<FileDownloadOutlined />}
-                href={`${import.meta.env.BASE_URL}fgis-extension.zip`}
+                href={`${import.meta.env.BASE_URL}fgis-extension.zip?v=1.2.2`}
                 download
               >
                 Скачать расширение
@@ -141,15 +142,18 @@ function ExtensionSetup() {
   );
 }
 
-function SignIn() {
-  const [signature, setSignature] = useState(false);
-  const certificates = useSigningCertificates();
+function SignIn({ draftId }: { draftId: string }) {
+  const [signature, setSignature] = useState(isDesktop);
   return (
     <section className="fgis-access-section">
       <Typography variant="h5" component="h2">
         Вход в личный кабинет
       </Typography>
-      <p>Вход откроется в новой вкладке на сайте Росаккредитации.</p>
+      <p>
+        {isDesktop
+          ? 'Для входа откроется системный браузер.'
+          : 'Вход откроется в новой вкладке на сайте Росаккредитации.'}
+      </p>
       <Tabs
         className="fgis-sign-in-tabs"
         variant="fullWidth"
@@ -158,33 +162,32 @@ function SignIn() {
         onChange={(_, tab) => setSignature(tab === 1)}
       >
         <Tab label="Логин и пароль" />
-        <Tab label="Электронная подпись" />
+        <Tab label="По сертификату" />
       </Tabs>
       <div className="fgis-fields">
-        <p>
-          {signature
-            ? 'Подключите носитель подписи. На Госуслугах выберите «Электронная подпись», затем сертификат и подтвердите вход.'
-            : 'На Госуслугах выберите «Логин и пароль» под QR-кодом. Введите данные на сайте Госуслуг и подтвердите вход.'}
-        </p>
-        <Button
-          component="a"
-          href="https://srd.fsa.gov.ru/srd"
-          target="_blank"
-          rel="noopener noreferrer"
-          variant="contained"
-          endIcon={<OpenInNewRounded />}
-        >
-          {signature ? 'Войти в ФГИС по подписи' : 'Войти в ФГИС по паролю'}
-        </Button>
-        {signature && (
-          <details className="fgis-source">
-            <summary>Проверить сертификаты на компьютере</summary>
-            <CertificatePicker state={certificates} />
-          </details>
+        {signature ? (
+          <CertificateCabinet draftId={draftId} />
+        ) : (
+          <>
+            <p>
+              На Госуслугах выберите «Логин и пароль» под QR-кодом. Введите данные на сайте Госуслуг
+              и подтвердите вход.
+            </p>
+            <Button
+              component="a"
+              href={srdRegistry}
+              target="_blank"
+              rel="noopener noreferrer"
+              variant="contained"
+              endIcon={<OpenInNewRounded />}
+            >
+              Войти в ФГИС по паролю
+            </Button>
+          </>
         )}
         <p className="fgis-note">
-          Вход в кабинет действует на сайте ФГИС. Для работы с декларациями здесь нужен отдельный
-          токен ФГИС.
+          Сеанс Госуслуг остаётся в браузере. Для загрузки списка и отправки черновиков через API
+          ЗNAK нужен отдельный токен ФГИС.
         </p>
       </div>
     </section>
@@ -238,7 +241,7 @@ export default function Fgis() {
             <ExtensionSetup />
             <Button
               component="a"
-              href={`${import.meta.env.BASE_URL}znak-fgis-windows-x64.zip?v=3.1.10`}
+              href={`${import.meta.env.BASE_URL}znak-fgis-windows-x64.zip?v=3.1.11`}
               download="znak-fgis-windows-x64.zip"
               variant="outlined"
               startIcon={<FileDownloadOutlined />}
@@ -292,7 +295,7 @@ export default function Fgis() {
       </Tabs>
       {tab === 'login' && (
         <Paper variant="outlined" className="fgis-access">
-          <SignIn />
+          <SignIn draftId={validId(draftId) ? draftId : ''} />
           <section className="fgis-access-section fgis-token">
             <div className="fgis-token-heading">
               <div className="fgis-key">

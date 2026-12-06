@@ -1,17 +1,17 @@
 import { useState } from 'react';
-import { useDispatch } from 'react-redux';
 import { Alert, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, Stack, TextField, Typography } from '@mui/material';
 import { AddRounded, DeleteOutlineRounded } from '@mui/icons-material';
 import { CertificatePicker, useSigningCertificates } from './CertificatePicker';
 import { certificateError, linkCertificate, removeCertificate, type LinkedCertificate } from './certificateAuthentication';
-import { api, signedOut } from './store';
+import { api } from './store';
+import { signOutEverywhereInBrowser } from './workspaceAccess';
 import { ErrorState, Loading, Section, useNotify } from './common';
 import { date } from './types';
 
 export function CertificateSettings() {
   const { data: credentials, isLoading, error: listError, refetch } = api.useCertificatesQuery();
   const certificates = useSigningCertificates();
-  const dispatch = useDispatch(); const notify = useNotify();
+  const notify = useNotify();
   const [adding, setAdding] = useState(false); const [removing, setRemoving] = useState<LinkedCertificate | null>(null);
   const [password, setPassword] = useState(''); const [busy, setBusy] = useState(false); const [error, setError] = useState('');
   const close = () => { if (!busy) { setAdding(false); setRemoving(null); setPassword(''); setError(''); } };
@@ -20,7 +20,7 @@ export function CertificateSettings() {
     try {
       if (removing) {
         await removeCertificate(removing.id, password);
-        dispatch(signedOut()); dispatch(api.util.resetApiState());
+        signOutEverywhereInBrowser();
         notify('Сертификат отвязан. Все сеансы завершены. Войдите снова.');
       } else {
         await linkCertificate(certificates.selected, password);

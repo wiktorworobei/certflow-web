@@ -3,6 +3,7 @@ import { Alert, Box, Button, MenuItem, TextField, Typography } from '@mui/materi
 import { RefreshRounded } from '@mui/icons-material';
 import { certificateError, findSigningCertificates, type CertificateSummary } from './certificateAuthentication';
 import { date } from './types';
+import { isDesktop } from './desktopRuntime';
 
 export function useSigningCertificates() {
   const [certificates, setCertificates] = useState<CertificateSummary[]>([]);
@@ -14,6 +15,7 @@ export function useSigningCertificates() {
     try {
       const items = await findSigningCertificates();
       setCertificates(items);
+      if (!items.length) setError('Не найдено действующих сертификатов с закрытым ключом. Подключите носитель и повторите поиск.');
       setSelected(previous => items.some(c => c.thumbprint === previous) ? previous : items.length === 1 ? items[0].thumbprint : '');
     } catch (e) { setCertificates([]); setSelected(''); setError(certificateError(e)); }
     finally { setLoading(false); }
@@ -24,8 +26,10 @@ export function useSigningCertificates() {
 export function CertificatePicker({ state, disabled = false }: { state: ReturnType<typeof useSigningCertificates>; disabled?: boolean }) {
   const selected = state.certificates.find(c => c.thumbprint === state.selected);
   return <Box sx={{ display: 'grid', gap: 2, minWidth: 0 }}>
-    <Typography variant="body2" color="text.secondary">Подключите носитель ЭЦП. Для доступа к сертификатам нужны КриптоПро CSP и расширение КриптоПро ЭЦП Browser plug-in.</Typography>
-    <Button variant="outlined" startIcon={<RefreshRounded/>} onClick={state.reload} disabled={disabled || state.loading}>
+    <Typography variant="body2" color="text.secondary">{isDesktop
+      ? 'Подключите носитель и выберите личный сертификат Windows. Подтвердите подпись в окне КриптоПро. Если потребуется ПИН-код, введите его только в этом окне.'
+      : 'Подключите носитель ЭЦП. Для доступа к сертификатам нужны КриптоПро CSP и расширение КриптоПро ЭЦП Browser plug-in.'}</Typography>
+    <Button type="button" variant="outlined" startIcon={<RefreshRounded/>} onClick={state.reload} disabled={disabled || state.loading}>
       {state.loading ? 'Ищем сертификаты…' : state.certificates.length ? 'Обновить сертификаты' : 'Найти сертификаты'}
     </Button>
     {state.error && <Alert severity="error">{state.error}</Alert>}

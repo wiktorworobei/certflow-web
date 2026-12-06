@@ -9,7 +9,9 @@ export function CertificateLoginForm({ busy, setBusy, onLogin, onError }: {
 }) {
   const certificates = useSigningCertificates();
   async function submit(event: React.FormEvent) {
-    event.preventDefault(); onError(''); setBusy(true);
+    event.preventDefault();
+    if (busy || certificates.loading || !certificates.selected) return;
+    onError(''); setBusy(true);
     try { onLogin(await loginWithCertificate(certificates.selected)); }
     catch (error) { onError(certificateError(error)); }
     finally { setBusy(false); }

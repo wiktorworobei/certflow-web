@@ -9,6 +9,72 @@ const declarationId = 34567;
 const draftId = 34568;
 const otherId = 45678;
 const token = 'fixture-fgis-token';
+
+test('внешние сервисы закрыты до входа в ЗNAK, включая прямые ссылки', async ({ page }) => {
+  const requested: string[] = [];
+  await page.route('**/api/**', (route) => {
+    requested.push(new URL(route.request().url()).pathname);
+    return route.fulfill({ status: 401, json: {} });
+  });
+  for (const path of ['/certification/fgis?tab=login', '/certification/fgis?tab=registry',
+    '/declarations/new', '/marking?tab=chz', '/crpt?service=catalog', '/catalog']) {
+    await page.goto('/#' + path);
+    await expect(page).toHaveURL(/#\/login$/);
+    await expect(page.getByRole('button', { name: 'Войти в ЗNAK', exact: true })).toBeVisible();
+    await expect(page.getByRole('tab', { name: 'По ЭЦП' })).toBeVisible();
+    await expect(page.getByLabel('Bearer-токен')).toHaveCount(0);
+    await expect(page.locator('[data-znak-workspace], a[href*="fsa.gov.ru"], a[href*="crpt.ru"]')).toHaveCount(0);
+  }
+  expect(new Set(requested)).toEqual(new Set(['/api/auth/refresh']));
+});
+
+test('при истечении сеанса запоздалое продление не возвращает доступ к ФГИС', async ({ page }) => {
+  await page.clock.install();
+  let resume!: () => void;
+  const pending = new Promise<void>((resolve) => { resume = resolve; });
+  let refreshes = 0;
+  const start = await page.evaluate(() => Date.now());
+  await page.route('**/api/**', async (route) => {
+    if (!route.request().url().endsWith('/auth/refresh')) return route.fulfill({ json: [] });
+    refreshes++;
+    if (refreshes > 1) await pending;
+    return route.fulfill({ json: {
+      accessToken: appToken, expiresAt: new Date(start + (refreshes === 1 ? 120_000 : 600_000)).toISOString(),
+      user: { id: firmId, userName: 'fixture', displayName: 'Тест', firms: [{ id: firmId, name: 'Тест', role: 'Admin' }] },
+    } });
+  });
+  await page.goto('/#/certification/fgis');
+  await page.getByLabel('Bearer-токен').fill(token);
+  await page.clock.fastForward(94_000);
+  await expect.poll(() => refreshes).toBe(2);
+  await page.clock.fastForward(28_000);
+  await expect(page).toHaveURL(/#\/login$/);
+  const finished = page.waitForResponse((response) => response.url().endsWith('/auth/refresh'));
+  resume();
+  await (await finished).finished();
+  await expect(page.locator('[data-znak-workspace]')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Войти в ЗNAK', exact: true })).toBeVisible();
+});
+
+test('выход из ЗNAK закрывает ФГИС во всех вкладках и очищает доступ расширения', async ({ page, context }) => {
+  const first = await openFgis(page);
+  const second = await context.newPage();
+  const other = await openFgis(second);
+  const marker = await page.locator('html').getAttribute('data-znak-workspace');
+  expect(marker).toMatch(/^[0-9a-f-]{36}$/);
+  await second.getByLabel('Bearer-токен').fill(token);
+  await page.getByRole('button', { name: 'Меню профиля' }).click();
+  await page.getByRole('menuitem', { name: 'Выйти', exact: true }).click();
+  for (const tab of [page, second]) {
+    await expect(tab).toHaveURL(/#\/login$/);
+    await expect(tab.locator('[data-znak-workspace]')).toHaveCount(0);
+    await expect(tab.getByLabel('Bearer-токен')).toHaveCount(0);
+    await tab.goto('/#/certification/fgis?tab=registry');
+    await expect(tab).toHaveURL(/#\/login$/);
+    await expect(tab.getByRole('button', { name: 'Войти в ЗNAK', exact: true })).toBeVisible();
+  }
+  expect([...first, ...other]).toHaveLength(0);
+});
 const postmanList = {
   size: 10,
   page: 0,
@@ -193,7 +259,7 @@ test('во вкладке ФГИС можно скачать расширени�
   expect(download.suggestedFilename()).toBe('fgis-extension.zip');
   const files = unzipSync(await readFile(await download.path()));
   expect(JSON.parse(new TextDecoder().decode(files['manifest.json'])).manifest_version).toBe(3);
-  for (const name of ['draft.html', 'draft.js', 'draft.css', 'draft-session.js', 'bridge.js'])
+  for (const name of ['draft.html', 'draft.js', 'draft.css', 'draft-session.js', 'bridge.js', 'workspace.js'])
     expect(files[name]?.length).toBeGreaterThan(0);
   await page.evaluate(() => {
     window.addEventListener('message', ({ data }) => {
@@ -219,7 +285,7 @@ test('приложение для Windows скачивается без токе
   const requests = await openFgis(page, 'Viewer');
   const link = page.getByRole('link', { name: 'Скачать приложение для Windows' });
   const filename = 'znak-fgis-windows-x64.zip';
-  await expect(link).toHaveAttribute('href', '/' + filename + '?v=3.1.10');
+  await expect(link).toHaveAttribute('href', '/' + filename + '?v=3.1.11');
   const pending = page.waitForEvent('download');
   await link.click();
   const download = await pending;
@@ -235,7 +301,7 @@ test('приложение для Windows скачивается без токе
   expect(requests).toHaveLength(0);
 });
 
-test('можно посмотреть методы ФГИС без входа, токен не сохраняется после перезагрузки', async ({
+test('после входа в ЗNAK видны методы ФГИС без токена СРД, токен не сохраняется после перезагрузки', async ({
   page,
 }) => {
   const requests = await openFgis(page);
@@ -245,11 +311,15 @@ test('можно посмотреть методы ФГИС без входа, �
   await expect(passwordLogin).toHaveAttribute('target', '_blank');
   await expect(passwordLogin).toHaveAttribute('rel', 'noopener noreferrer');
   await expect(page.getByLabel('Пароль', { exact: true })).toHaveCount(0);
-  await page.getByRole('tab', { name: 'Электронная подпись' }).click();
-  await expect(page.getByRole('link', { name: 'Войти в ФГИС по подписи' })).toHaveAttribute(
+  await page.getByRole('tab', { name: 'По сертификату' }).click();
+  await expect(page.getByRole('link', { name: 'Войти в ФГИС по сертификату' })).toHaveAttribute(
     'href',
-    portal,
+    'https://srd.fsa.gov.ru/landing/',
   );
+  await expect(page.getByRole('link', { name: 'Открыть список в кабинете' })).toHaveAttribute('href', portal);
+  await page.getByLabel('ID декларации в кабинете').fill('23456');
+  await expect(page.getByRole('link', { name: 'Открыть декларацию в кабинете' })).toHaveAttribute('href', portal + '/view/23456');
+  await expect(page.getByLabel('Bearer-токен')).toHaveValue('');
   await page.getByRole('tab', { name: 'Логин и пароль' }).click();
   await page.getByRole('tab', { name: 'Методы API' }).click();
   await expect(page.getByRole('button', { name: 'Выполнить запрос' })).toBeDisabled();
@@ -260,6 +330,39 @@ test('можно посмотреть методы ФГИС без входа, �
   await expect(page.getByRole('button', { name: 'Выполнить запрос' })).toBeDisabled();
   await page.getByRole('tab', { name: 'Вход', exact: true }).click();
   await expect(page.getByLabel('Bearer-токен')).toHaveValue('');
+  expect(requests).toHaveLength(0);
+});
+
+test('проверка открытой карточки после входа через ЕСИА не создаёт сессию API', async ({ page }) => {
+  const requests = await openFgis(page);
+  await page.evaluate(() => {
+    window.addEventListener('message', (event) => {
+      const { channel, action, requestId, tabId } = event.data ?? {};
+      if (event.source !== window || channel !== 'znaq-fgis-request') return;
+      const response = action === 'status'
+        ? { version: 1, tabs: [{ id: 6, title: 'Реестр' }, { id: 8, title: 'Декларация' }] }
+        : action === 'inspect'
+          ? { version: 1, inspection: tabId === 8
+            ? { page: 'view', documentId: '23456', status: 'Черновик' }
+            : { page: 'list' } }
+          : undefined;
+      if (response) window.postMessage({channel: 'znaq-fgis-response',requestId,response},location.origin);
+    });
+  });
+  await page.getByRole('tab', { name: 'По сертификату' }).click();
+  await page.getByRole('button', { name: 'Проверить открытую декларацию' }).click();
+  const tab = page.getByRole('combobox', {name:'Вкладка ФГИС'});
+  const check = page.getByRole('button',{name:'Проверить выбранную вкладку'});
+  await tab.click();
+  await page.getByRole('option',{name:'1. Реестр'}).click();
+  await check.click();
+  await expect(page.getByText(/Не удалось прочитать статус/)).toBeVisible();
+  await tab.click();
+  await page.getByRole('option',{name:'2. Декларация'}).click();
+  await check.click();
+  await expect(page.getByText('Декларация ID 23456 · Черновик')).toBeVisible();
+  await expect(page.getByLabel('Bearer-токен')).toHaveValue('');
+  await expect(page.getByRole('button', {name:'Открыть декларации', exact:true})).toBeDisabled();
   expect(requests).toHaveLength(0);
 });
 

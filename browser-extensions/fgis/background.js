@@ -1,7 +1,7 @@
-importScripts('protocol.js', 'draft-session.js');
+importScripts('protocol.js', 'workspace.js', 'draft-session.js');
 const activeTabs = new Set();
 
-async function payment(action, tab, quantity) {
+async function payment(action, tab, quantity, verify) {
   if (!ZnaqFgisProtocol.isPaymentTarget(tab.url))
     throw new Error('Выбранная вкладка больше не является кабинетом НИА. Обновите список вкладок.');
   const request = { action, expectedUrl: tab.url };
@@ -13,6 +13,7 @@ async function payment(action, tab, quantity) {
     request.quantity = quantity;
   }
   await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['payment.js'] });
+  await verify();
   const response = await chrome.tabs.sendMessage(tab.id, request, { frameId: 0 });
   if (response?.error) throw new Error(response.error);
   if ((await chrome.tabs.get(tab.id)).url !== tab.url) throw new Error('Выбранная вкладка НИА изменилась. Проверьте её снова.');
@@ -27,6 +28,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     const { appOrigins = [] } = await chrome.storage.local.get('appOrigins');
     if (!appOrigins.includes(new URL(sender.url).origin) || ZnaqFgisProtocol.isTarget(sender.url) || ZnaqFgisProtocol.isPaymentTarget(sender.url))
       throw new Error('Подключите эту вкладку ЗNAK через значок расширения.');
+    const verify = () => znakWorkspace(sender.tab.id, new URL(sender.url).origin, message.workspace);
+    await verify();
     if (message.action === 'draft-status') return { version: 1, supportsDraft: true };
     if (message.action === 'status') {
       const tabs = await chrome.tabs.query({ url: 'https://srd.fsa.gov.ru/*' });
@@ -43,12 +46,13 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     if (activeTabs.has(tab.id)) throw new Error('В этой вкладке уже выполняется перенос.');
     activeTabs.add(tab.id);
     try {
-      if (paymentAction) return await payment(message.action, tab, message.quantity);
+      if (paymentAction) return await payment(message.action, tab, message.quantity, verify);
       if (!ZnaqFgisProtocol.isTarget(tab.url)) throw new Error('Выбранная вкладка больше не является кабинетом ФГИС. Обновите список вкладок.');
       const inspection = message.action === 'inspect';
       const payload = inspection ? undefined : ZnaqFgisProtocol.validatePayload(message.payload);
       // Inject on demand as well: the cabinet may have been open before installation.
       await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['protocol.js', 'form.js', 'srd.js', 'target.js'] });
+      await verify();
       const request = inspection ? { action: 'inspect', expectedUrl: tab.url } : { action: message.action, payload };
       const response = await chrome.tabs.sendMessage(tab.id, request, { frameId: 0 });
       if (response?.error) throw new Error(response.error);

@@ -29,7 +29,8 @@ import {
   SettingsOutlined,
   SpaceDashboardOutlined,
 } from '@mui/icons-material';
-import { api, authRequest, selectFirm, signedOut } from './store';
+import { authRequest, selectFirm } from './store';
+import { signOutEverywhereInBrowser } from './workspaceAccess';
 import { Loading, useWorkspace } from './common';
 import { useAppearance } from './theme';
 import { ColorThemeMenu } from './ColorThemeMenu';
@@ -90,8 +91,7 @@ export function Layout() {
     try {
       await authRequest('logout');
     } finally {
-      dispatch(signedOut());
-      dispatch(api.util.resetApiState());
+      signOutEverywhereInBrowser();
     }
   }
   const pathname = location.pathname.toLowerCase().replace(/\/+$/, '') || '/';
@@ -127,7 +127,6 @@ export function Layout() {
       className={phone ? 'drawer-firm-select' : 'firm-select'}
       onChange={(event) => {
         dispatch(selectFirm(event.target.value));
-        dispatch(api.util.resetApiState());
         setMobileOpen(false);
         navigate(currentModule === '/crpt' ? markingHome : (currentModule ?? '/overview'));
       }}

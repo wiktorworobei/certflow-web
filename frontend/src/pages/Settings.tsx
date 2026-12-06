@@ -1,11 +1,11 @@
 import { useState } from 'react';
-import { useDispatch } from 'react-redux';
 import { useSearchParams } from 'react-router-dom';
 import { Alert, Avatar, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, Grid, MenuItem, Paper, Tab, Tabs, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField, Typography } from '@mui/material';
 import { AddRounded } from '@mui/icons-material';
 import { VerifiedUserOutlined } from '@mui/icons-material';
 import { CorporateFareOutlined } from '@mui/icons-material';
-import { api, authRequest, signedOut } from '../store';
+import { api, authRequest } from '../store';
+import { signOutEverywhereInBrowser } from '../workspaceAccess';
 import { EmptyState, ErrorState, Loading, PageTitle, Section, useNotify, useWorkspace } from '../common';
 import { errorMessage, roleLabels, type Role } from '../types';
 import { AppearanceSettings } from '../AppearanceSettings';
@@ -35,7 +35,7 @@ export function Team() {
 }
 
 export function Settings() {
-  const { user, firm } = useWorkspace(); const dispatch = useDispatch(); const notify = useNotify();
+  const { user, firm } = useWorkspace(); const notify = useNotify();
   const [params, setParams] = useSearchParams();
   const selected = params.get('tab'); const tab = selected === 'appearance' || selected === 'profile' ? selected : 'integrations';
   const [currentPassword, setCurrent] = useState(''); const [newPassword, setNew] = useState(''); const [confirm, setConfirm] = useState(''); const [error, setError] = useState(''); const [busy, setBusy] = useState(false);
@@ -43,7 +43,7 @@ export function Settings() {
     event.preventDefault(); setError('');
     if (newPassword !== confirm) { setError('Новые пароли не совпадают'); return; }
     setBusy(true);
-    try { await authRequest('change-password', { currentPassword, newPassword }); dispatch(signedOut()); dispatch(api.util.resetApiState()); notify('Пароль изменён. Войдите с новым паролем.'); }
+    try { await authRequest('change-password', { currentPassword, newPassword }); signOutEverywhereInBrowser(); notify('Пароль изменён. Войдите с новым паролем.'); }
     catch (e) { setError(errorMessage(e)); } finally { setBusy(false); }
   }
   return <><PageTitle eyebrow="ПОД ВАШ РИТМ РАБОТЫ" title="Настройки" subtitle="Подключения, оформление и ваш профиль."/>

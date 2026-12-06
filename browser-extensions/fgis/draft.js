@@ -24,10 +24,18 @@
     result.dataset.tone = tone;
   }
 
+  function clearReview() {
+    byId('review').hidden = true;
+    for (const id of ['body', 'reference', 'origin', 'applicant', 'manufacturer', 'product'])
+      byId(id).textContent = '';
+  }
+
   function finish(text, tone, outcome) {
     if (phase === 'done') return;
     phase = 'done';
     clearInterval(heartbeat);
+    body = undefined;
+    clearReview();
     token.value = '';
     confirm.checked = false;
     byId('controls').hidden = cancel.hidden = send.hidden = true;
@@ -97,6 +105,7 @@
       return;
     }
     phase = 'sending';
+    clearReview();
     status('Отправляем черновик. Не закрывайте это окно.');
     const checkFirst = 'Проверьте список деклараций в кабинете ФГИС перед повторной отправкой.';
     try {
