@@ -1,11 +1,11 @@
 {
-  "version": "3.1.9",
-  "notes": "Карточка декларации ФГИС с 11 вкладками, группами документов, протоколами и историей изменений.",
-  "pub_date": "2026-12-05T19:00:36Z",
+  "version": "3.1.10",
+  "notes": "Обязательное обновление. В декларациях добавлены поля ФГИС для заявителя, изготовителя, продукции, подписанта и статуса испытаний. Выгрузка JSON и отправка черновика используют общую проверку формата Draft.",
+  "pub_date": "2026-12-06T09:03:10Z",
   "platforms": {
     "windows-x86_64": {
-      "url": "https://wiktorworobei.github.io/certflow-web/updates/znak-3.1.9-x64-setup.exe",
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUNVV5UVhsZUNzVFZOM2JTRHhUK0NRaVFHelEzYTZUaHZzbUZxTEFqWjZQeU13K21TTWVWNUhHZ1VGMnh0aElpZ1NqWWIrZmFPenJZU1pSTG5ET0NJTENoV1ZiZThhUFF3PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NDk3MjM2CWZpbGU6em5hay0zLjEuOS14NjQtc2V0dXAuZXhlCXZlcnNpb246My4xLjkKSWVJM2NPZFU3REswaUc0Y1BlcTgwZjdNVjRuN0Z6eFNmR0hXZHYzRks0bFZTdGR1WERYaTZOR0J6YnFSQk5nVEU5dmFlL1phZW9SeUlyMENHWHJhQ3c9PQo="
+      "url": "https://wiktorworobei.github.io/certflow-web/updates/znak-3.1.10-x64-setup.exe",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUNVV5UVhsZUNzVGRINVFiK1Jhc0ZJV0xuRDRnRVdhaFE5Q09mZGxyZHF0bVIrQUo2cTZrT3VJd3VvdEowYm83eG8zS2ZKSlBIYS9LRytMWm9QU2FqbkxhdER6SFYzSnc0PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NTQ3NzkwCWZpbGU6em5hay0zLjEuMTAteDY0LXNldHVwLmV4ZQl2ZXJzaW9uOjMuMS4xMApZY2c0YUN0clJhK2VjR2Q0WUpPdkJGcWcyamNqYy9yTWFGQlNTNEdhSmprYUhQVFUxenV4OHBiZHNPenkxMm45a2NPT0RIeVJNWnlXZ3ZwSmNmQkJBUT09Cg=="
     }
   }
 }
