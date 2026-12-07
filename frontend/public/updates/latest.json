@@ -1,11 +1,11 @@
 {
-  "version": "3.1.15",
-  "notes": "Сертификация → Проверка документов. Импорт XLSX и CSV, массовый поиск, таблица результатов и выгрузка CSV, групповой мониторинг зарегистрированных деклараций и уведомления внутри ЗNAK.",
-  "pub_date": "2026-12-06T22:14:19Z",
+  "version": "3.1.16",
+  "notes": "Вход во ФГИС через официальную страницу Госуслуг в отдельном окне ЗNAK. Подтверждение через MAX и повторный запрос кода доступны на стороне Госуслуг. Добавлены переход к декларации по ID и защита от ошибочного использования токена SFD вместо токена СРД.",
+  "pub_date": "2026-12-07T12:09:02Z",
   "platforms": {
     "windows-x86_64": {
-      "url": "https://wiktorworobei.github.io/certflow-web/updates/znak-3.1.15-x64-setup.exe",
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUNVV5UVhsZUNzVFlsMmE5K2xxTlBkNG9IK0lMTkRDSm1EYWZxYS84ZzlObmZKT1BTeU1vemk2WHpMakJyRlU5cnJWTVhhWURCKzc1MTFDTzZ0azZvaHJIS3JvQ1pqQUFjPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NTk1MjU5CWZpbGU6em5hay0zLjEuMTUteDY0LXNldHVwLmV4ZQl2ZXJzaW9uOjMuMS4xNQpYZlhaT2NpSlViSnh4dTdiQjJ1cndsSmg2dXo1SFcrNnFnd3dPOFFJOFhWb2h4L0lJM2dRVWVmRkFqVjlncm5yY1ZTUVVVbGhTdkUxN1VIKzFDS1BCZz09Cg=="
+      "url": "https://wiktorworobei.github.io/certflow-web/updates/znak-3.1.16-x64-setup.exe",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUNVV5UVhsZUNzVFJvR0JacWJRaVJ3RjhtSVl6THc3OTd2RjRVL1hKWkJ0OERSbFNDWXJmcnpUSmgrUm56cDBtOVN3T21NbXZVTzh2NnAzaTlQYkdYbTgwTGg2Zis4Wmc4PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NjQ1MzQyCWZpbGU6em5hay0zLjEuMTYteDY0LXNldHVwLmV4ZQl2ZXJzaW9uOjMuMS4xNgp0UXluN0FOQWhyaWpkRTBuQ1RScW1YREFZMDYrc2tjL0paNy9scTQ2aTJadWhyUE5nWldwQVdvZGRLVFhWMjJrTmFOKzVCNmU1blB4aWxVRDJSSTdEZz09Cg=="
     }
   }
 }
