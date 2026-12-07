@@ -36,7 +36,7 @@ import { validSessionCookie } from './sessionCookie';
 import { checkDraftExtension, createExtensionDraft } from './extensionDraft';
 import { DraftReconciliation } from './DraftReconciliation';
 import { TokenStatus, useExpiredToken } from './TokenStatus';
-import { isExpiredToken } from './tokenExpiry';
+import { isExpiredToken, tokenFormatIssue } from './tokenExpiry';
 import { journalScope, recordRequest } from './journalStore';
 import { SaveDraftJson } from './SaveDraftJson';
 import { projectDraftBody, projectDraftOmissions, projectDraftValues } from './projectDraft';
@@ -807,9 +807,11 @@ export function SendProjectDraft({
                         inputProps={{ spellCheck: false, autoCapitalize: 'none' }}
                         error={!!input.trim() && !bearer}
                         helperText={
-                          isDesktop
-                            ? 'Токен передаётся с этого компьютера напрямую во ФГИС. Проект получит только ID черновика.'
-                            : 'Токен передаётся через сервер проекта в ФГИС. В браузере он хранится только в памяти вкладки.'
+                          input.trim() && !bearer
+                            ? tokenFormatIssue(input)
+                            : isDesktop
+                              ? 'Токен передаётся с этого компьютера напрямую во ФГИС. Проект получит только ID черновика.'
+                              : 'Токен передаётся через сервер проекта в ФГИС. В браузере он хранится только в памяти вкладки.'
                         }
                       />
                       {bearer && <TokenStatus token={bearer} />}

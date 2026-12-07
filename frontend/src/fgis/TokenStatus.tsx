@@ -14,7 +14,7 @@ import {
 } from '@mui/material';
 import { parseToken } from './declarations';
 import { useFgisSession } from './FgisSession';
-import { differentAccount, expiryState, tokenExpiry } from './tokenExpiry';
+import { differentAccount, expiryState, tokenExpiry, tokenFormatIssue } from './tokenExpiry';
 
 // A suspended WebView may miss a timer. Always check the clock again on focus.
 export function useExpiredToken(token: string) {
@@ -50,7 +50,7 @@ function RenewToken({ token, close }: { token: string; close: () => void }) {
   const issue = !input.trim()
     ? ''
     : !next
-      ? 'Проверьте формат токена.'
+      ? tokenFormatIssue(input)
       : next === token
         ? 'Введите новый токен.'
         : expired

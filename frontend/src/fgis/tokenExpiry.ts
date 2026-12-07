@@ -30,6 +30,33 @@ function claims(input: string): Record<string, unknown> | undefined {
 
 export const EXPIRY_WARNING_MS = 10 * 60 * 1000;
 
+// Prevent accidentally forwarding a portal session JWT to SRD. A token that
+// passes this check still needs to be authenticated by SRD.
+export function isSfdSessionToken(input: string): boolean {
+  const data = claims(input);
+  return (
+    data?.sub === 'token' &&
+    typeof data.sessionId === 'string' &&
+    data.sessionId.length > 0 &&
+    typeof data.jti === 'string' &&
+    data.jti.length > 0 &&
+    !('iss' in data) &&
+    !('system' in data)
+  );
+}
+
+export function parseToken(input: string) {
+  const token = input.trim().replace(/^(?:Authorization:\s*)?Bearer\s+/i, '');
+  if (!/^[a-zA-Z0-9._~+/-]+=*$/.test(token) || /^Bearer$/i.test(token)) return '';
+  return isSfdSessionToken(token) ? '' : token;
+}
+
+export function tokenFormatIssue(input: string) {
+  return isSfdSessionToken(input)
+    ? 'Это токен сеанса Госуслуг (SFD). Для деклараций нужен Bearer-токен СРД Росаккредитации.'
+    : 'Проверьте формат токена.';
+}
+
 export function tokenExpiry(token: string): number | undefined {
   const exp = claims(token)?.exp;
   if (typeof exp === 'number' && Number.isFinite(exp) && Math.abs(exp) <= 8640000000000)

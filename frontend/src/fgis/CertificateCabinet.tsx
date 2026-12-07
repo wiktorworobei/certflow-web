@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Alert, Button, MenuItem, Stack, TextField, Typography } from '@mui/material';
 import { OpenInNewRounded, VerifiedUserOutlined } from '@mui/icons-material';
-import { isDesktop } from '../desktopRuntime';
+import { invoke, isDesktop } from '../desktopRuntime';
 import { fgisCabinetCardUrl, requestFgis, type FgisTab } from '../fgisTransfer';
 import { certificateSteps, srdLogin, srdRegistry } from './cabinet';
 
@@ -113,9 +113,7 @@ function CheckOpenCard() {
   );
 }
 
-export function CertificateCabinet({ draftId }: { draftId: string }) {
-  const [id, setId] = useState(draftId);
-  const url = fgisCabinetCardUrl(id.trim());
+export function CertificateCabinet() {
   return (
     <>
       <p>{certificateSteps}</p>
@@ -130,8 +128,84 @@ export function CertificateCabinet({ draftId }: { draftId: string }) {
       >
         Войти в ФГИС по сертификату
       </Button>
+    </>
+  );
+}
+
+// Keep the provider session in the same window for login, list and card.
+// An opened window never establishes credentials for the SRD API client.
+export function CabinetButton({
+  native,
+  target,
+  variant = 'outlined',
+  children,
+}: {
+  native: boolean;
+  target?: string;
+  variant?: 'contained' | 'outlined';
+  children: string;
+}) {
+  const [opening, setOpening] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const url = target === undefined || target === 'list' ? srdRegistry : fgisCabinetCardUrl(target);
+  if (!native || !isDesktop)
+    return (
+      <Button
+        component="a"
+        variant={variant}
+        href={url ?? srdRegistry}
+        disabled={!url}
+        target="_blank"
+        rel="noopener noreferrer"
+        endIcon={<OpenInNewRounded />}
+      >
+        {children}
+      </Button>
+    );
+  async function open() {
+    if (opening || !url) return;
+    setOpening(true);
+    setFailed(false);
+    try {
+      await invoke('open_fgis_cabinet', target ? { target } : {});
+    } catch {
+      setFailed(true);
+    } finally {
+      setOpening(false);
+    }
+  }
+  return (
+    <>
+      <Button
+        variant={variant}
+        disabled={opening || !url}
+        onClick={() => void open()}
+        endIcon={<OpenInNewRounded />}
+      >
+        {opening ? 'Открываем кабинет…' : children}
+      </Button>
+      {failed && (
+        <Alert severity="warning">
+          Не удалось открыть окно кабинета. Воспользуйтесь системным браузером.
+        </Alert>
+      )}
+    </>
+  );
+}
+
+export function CabinetAfterLogin({ draftId, native }: { draftId: string; native: boolean }) {
+  const [id, setId] = useState(draftId);
+  const url = fgisCabinetCardUrl(id.trim());
+  return (
+    <>
       <Stack spacing={1.5}>
         <Typography variant="subtitle2">После входа в кабинет</Typography>
+        {native && (
+          <Typography variant="body2">
+            Оставьте окно кабинета открытым до конца работы. Если вы вошли через системный браузер,
+            продолжайте работу в нём.
+          </Typography>
+        )}
         <TextField
           label="ID декларации в кабинете"
           value={id}
@@ -144,17 +218,9 @@ export function CertificateCabinet({ draftId }: { draftId: string }) {
               : 'Оставьте пустым, чтобы открыть список.'
           }
         />
-        <Button
-          component="a"
-          variant="outlined"
-          href={url ?? srdRegistry}
-          disabled={!!id.trim() && !url}
-          target="_blank"
-          rel="noopener noreferrer"
-          endIcon={<OpenInNewRounded />}
-        >
+        <CabinetButton native={native} target={!id.trim() ? 'list' : url ? id.trim() : ''}>
           {url ? 'Открыть декларацию в кабинете' : 'Открыть список в кабинете'}
-        </Button>
+        </CabinetButton>
       </Stack>
       {!isDesktop && <CheckOpenCard />}
     </>

@@ -8,12 +8,12 @@ import { parseDraftJson } from './draftContract';
 import { isRecord, readList, validId } from './registryData';
 import { validSessionCookie } from './sessionCookie';
 import { providerError, safeMessage } from './providerError';
-import { isExpiredToken } from './tokenExpiry';
+import { isExpiredToken, parseToken } from './tokenExpiry';
 import { bindJournal, journalScope, recordRequest } from './journalStore';
 
 bindJournal(() => store.getState().session, store.subscribe);
 
-export { validId };
+export { parseToken, validId };
 
 export const declarationsUrl = 'https://srd.fsa.gov.ru/api/v1/srd/common/declarations';
 
@@ -129,11 +129,6 @@ export function template(operation: Operation, id: string) {
     ],
     declStage: { idStage: 1, isValid: true },
   });
-}
-
-export function parseToken(input: string) {
-  const token = input.trim().replace(/^(?:Authorization:\s*)?Bearer\s+/i, '');
-  return /^[a-zA-Z0-9._~+/-]+=*$/.test(token) && !/^Bearer$/i.test(token) ? token : '';
 }
 
 export function requestError(operation: Operation, id: string, body: string) {
@@ -347,7 +342,7 @@ async function requestOnce(
       dispatch();
       response = await invoke('fgis_request', {
         operation,
-        token: parseToken(token),
+        token,
         sessionCookie: sessionCookie.trim() || null,
         id: methods[operation].path === '{id}' ? id : '',
         body: operation === 'read' ? '' : body,

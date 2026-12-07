@@ -403,7 +403,7 @@ test('приложение для Windows скачивается без токе
   const link = page.getByRole('link', { name: 'Скачать приложение для Windows' });
   await expect(page.getByRole('button', { name: 'Открыть редактор JSON' })).toHaveCount(0);
   const filename = 'znak-fgis-windows-x64.zip';
-  await expect(link).toHaveAttribute('href', '/' + filename + '?v=3.1.15');
+  await expect(link).toHaveAttribute('href', '/' + filename + '?v=3.1.16');
   const pending = page.waitForEvent('download');
   await link.click();
   const download = await pending;
@@ -448,6 +448,28 @@ test('после входа в ЗNAK видны методы ФГИС без т�
   await expect(page.getByRole('button', { name: 'Выполнить запрос' })).toBeDisabled();
   await page.getByRole('tab', { name: 'Вход', exact: true }).click();
   await expect(page.getByLabel('Bearer-токен')).toHaveValue('');
+  expect(requests).toHaveLength(0);
+});
+
+test('вход через MAX открывает кабинет и не передаёт токен SFD в СРД', async ({ page }) => {
+  const requests = await openFgis(page);
+  await expect(page.getByRole('region', { name: 'Тестовый вход через MAX' })).toHaveCount(0);
+  await expect(page.getByRole('button', {name:'Получить тестовый код'})).toHaveCount(0);
+  await page.getByText('Код MAX не подошёл или не пришёл').click();
+  await expect(page.getByText(/Проверьте число оставшихся попыток/)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Проверить открытую декларацию' })).toBeVisible();
+  await page.getByLabel('ID декларации в кабинете').fill('34567');
+  await expect(page.getByRole('link', { name: 'Открыть декларацию в кабинете' }))
+    .toHaveAttribute('href', 'https://srd.fsa.gov.ru/srd/view/34567');
+  const payload = Buffer.from(JSON.stringify({ sub: 'token', sessionId: 'test', jti: 'local' })).toString('base64url');
+  const token = page.getByLabel('Bearer-токен');
+  await token.fill('Bearer test.' + payload + '.sample');
+  await expect(page.getByText(/Это токен сеанса Госуслуг/)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Открыть декларации', exact: true })).toBeDisabled();
+  await token.press('Enter');
+  await expect(page.getByRole('tab', { name: 'Вход', exact: true })).toHaveAttribute('aria-selected', 'true');
+  await token.fill('opaque-srd');
+  await expect(page.getByRole('button', { name: 'Открыть декларации', exact: true })).toBeEnabled();
   expect(requests).toHaveLength(0);
 });
 

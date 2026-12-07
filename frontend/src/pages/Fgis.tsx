@@ -27,7 +27,8 @@ import {
 } from '@mui/icons-material';
 import { Registry } from './Registry';
 import { PageTitle } from '../common';
-import { CertificateCabinet } from '../fgis/CertificateCabinet';
+import { CabinetAfterLogin, CabinetButton, CertificateCabinet } from '../fgis/CertificateCabinet';
+import { tokenFormatIssue } from '../fgis/tokenExpiry';
 import { srdRegistry } from '../fgis/cabinet';
 import { useSearchParams } from 'react-router-dom';
 import { SessionCookieField, useFgisSession } from '../fgis/FgisSession';
@@ -145,7 +146,7 @@ function ExtensionSetup() {
 }
 
 function SignIn({ draftId }: { draftId: string }) {
-  const [signature, setSignature] = useState(isDesktop);
+  const [signature, setSignature] = useState(false);
   return (
     <section className="fgis-access-section">
       <Typography variant="h5" component="h2">
@@ -153,7 +154,9 @@ function SignIn({ draftId }: { draftId: string }) {
       </Typography>
       <p>
         {isDesktop
-          ? 'Для входа откроется системный браузер.'
+          ? signature
+            ? 'Для работы с сертификатом откроется системный браузер.'
+            : 'Кабинет Росаккредитации откроется в отдельном окне ЗNAK.'
           : 'Вход откроется в новой вкладке на сайте Росаккредитации.'}
       </p>
       <Tabs
@@ -168,28 +171,43 @@ function SignIn({ draftId }: { draftId: string }) {
       </Tabs>
       <div className="fgis-fields">
         {signature ? (
-          <CertificateCabinet draftId={draftId} />
+          <CertificateCabinet />
         ) : (
           <>
             <p>
-              На Госуслугах выберите «Логин и пароль» под QR-кодом. Введите данные на сайте Госуслуг
-              и подтвердите вход.
+              В кабинете нажмите «Войти» и выберите «Логин и пароль» на Госуслугах. Если потребуется
+              код из MAX, введите его на той же странице.
             </p>
-            <Button
-              component="a"
-              href={srdRegistry}
-              target="_blank"
-              rel="noopener noreferrer"
-              variant="contained"
-              endIcon={<OpenInNewRounded />}
-            >
+            <CabinetButton native={isDesktop} variant="contained">
               Войти в ФГИС по паролю
-            </Button>
+            </CabinetButton>
+            {isDesktop && (
+              <Button
+                component="a"
+                href={srdRegistry}
+                target="_blank"
+                rel="noopener noreferrer"
+                variant="outlined"
+                endIcon={<OpenInNewRounded />}
+              >
+                Открыть в системном браузере
+              </Button>
+            )}
+            <details>
+              <summary style={{ cursor: 'pointer' }}>Код MAX не подошёл или не пришёл</summary>
+              <Typography variant="body2" sx={{ mt: 1 }}>
+                Проверьте число оставшихся попыток на Госуслугах. Если код истёк, дождитесь
+                окончания таймера и запросите новый на той же странице. Введите последний полученный
+                код. Если появится запрос на доступ к данным, проверьте получателя и перечень
+                сведений перед подтверждением.
+              </Typography>
+            </details>
           </>
         )}
+        <CabinetAfterLogin draftId={draftId} native={isDesktop && !signature} />
         <p className="fgis-note">
-          Сеанс Госуслуг остаётся в браузере. Для загрузки списка и отправки черновиков через API
-          ЗNAK нужен отдельный токен ФГИС.
+          Для загрузки списка и отправки черновиков через API ЗNAK нужен отдельный токен СРД. Пароль
+          и код подтверждения остаются на Госуслугах.
         </p>
       </div>
     </section>
@@ -245,7 +263,7 @@ export default function Fgis() {
             <ExtensionSetup />
             <Button
               component="a"
-              href={`${import.meta.env.BASE_URL}znak-fgis-windows-x64.zip?v=3.1.15`}
+              href={`${import.meta.env.BASE_URL}znak-fgis-windows-x64.zip?v=3.1.16`}
               download="znak-fgis-windows-x64.zip"
               variant="outlined"
               startIcon={<FileDownloadOutlined />}
@@ -310,7 +328,7 @@ export default function Fgis() {
               <div className="fgis-key">
                 <KeyOutlined />
               </div>
-              <Chip size="small" variant="outlined" label="Для тестирования" />
+              <Chip size="small" variant="outlined" label="API СРД" />
             </div>
             <Typography variant="h5" component="h2">
               Вход по токену ФГИС
@@ -339,7 +357,7 @@ export default function Fgis() {
                 inputProps={{ spellCheck: false, autoCapitalize: 'none', autoCorrect: 'off' }}
                 onChange={(e) => updateToken(e.target.value)}
                 error={invalid}
-                helperText={invalid ? 'Проверьте формат токена.' : undefined}
+                helperText={invalid ? tokenFormatIssue(input) : undefined}
               />
               <TokenStatus token={savedToken} allowRenewal disabled={busy} />
               {isDesktop && (
