@@ -15,6 +15,8 @@ jobs:
     steps:
       - name: Wake and verify the deployed API
         shell: bash
+        env:
+          API_BASE_URL: ${{ vars.VITE_API_BASE_URL }}
         run: |
           curl --fail --silent --show-error --retry 2 --retry-delay 10 --connect-timeout 20 --max-time 60 \
-            https://mytomtom-001-site1.htempurl.com/api/health | python3 -c 'import json,sys; assert json.load(sys.stdin)["status"] == "ok"'
+            "${API_BASE_URL%/}/health" | python3 -c 'import json,sys; assert json.load(sys.stdin)["status"] == "ok"'

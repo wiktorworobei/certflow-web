@@ -10,7 +10,7 @@ if (parsed.username || parsed.password || parsed.search || parsed.hash ||
 export const API_BASE_URL = configured.replace(/\/+$/, '');
 export const API_SERVER_ORIGIN = parsed.origin === window.location.origin ? '' : parsed.origin;
 export const API_IS_CROSS_ORIGIN = parsed.origin !== window.location.origin;
-export const SERVER_APP_URL = isDesktop ? 'https://mytomtom-001-site1.htempurl.com/' : `${parsed.origin}/`;
+export const SERVER_APP_URL = isDesktop ? 'https://mytomatoma-001-site1.etempurl.com/' : `${parsed.origin}/`;
 export const apiUrl = (path: string) =>
   isDesktop && /^\/document-fonts\/Noto(Serif|Sans)-(Regular|Bold)$/.test(path)
     ? path + '.ttf'

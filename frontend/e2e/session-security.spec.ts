@@ -48,7 +48,7 @@ test('Pages accepts a successful login without a refresh cookie and preserves th
   await page.getByLabel('Пароль', { exact: true }).fill('synthetic-password');
   await page.getByRole('button', { name: 'Войти в ЗNAK' }).click();
   await expect(page).toHaveURL(`${pagesOrigin}/#${destination}`);
-  await expect(page.getByRole('main').getByRole('navigation', { name: 'Разделы модуля' }).getByRole('link', { name: 'Национальный каталог', exact: true })).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByRole('main').getByRole('navigation', { name: 'Разделы Честного знака' }).getByRole('link', { name: 'Национальный каталог', exact: true })).toHaveAttribute('aria-current', 'page');
   expect(refreshes).toBe(1);
 
   await page.reload();

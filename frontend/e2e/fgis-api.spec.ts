@@ -403,7 +403,7 @@ test('приложение для Windows скачивается без токе
   const link = page.getByRole('link', { name: 'Скачать приложение для Windows' });
   await expect(page.getByRole('button', { name: 'Открыть редактор JSON' })).toHaveCount(0);
   const filename = 'znak-fgis-windows-x64.zip';
-  await expect(link).toHaveAttribute('href', '/' + filename + '?v=3.1.16');
+  await expect(link).toHaveAttribute('href', '/' + filename + '?v=3.1.17');
   const pending = page.waitForEvent('download');
   await link.click();
   const download = await pending;

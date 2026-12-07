@@ -34,7 +34,7 @@ import { useSearchParams } from 'react-router-dom';
 import { SessionCookieField, useFgisSession } from '../fgis/FgisSession';
 import { validSessionCookie } from '../fgis/sessionCookie';
 import { checkDraftExtension } from '../fgis/extensionDraft';
-import { isDesktop } from '../desktopRuntime';
+import { desktopVersion, isDesktop } from '../desktopRuntime';
 import { parseToken, validId } from '../fgis/declarations';
 import { FgisMethods } from '../fgis/FgisMethods';
 import { FgisRegistry } from '../fgis/FgisRegistry';
@@ -263,7 +263,7 @@ export default function Fgis() {
             <ExtensionSetup />
             <Button
               component="a"
-              href={`${import.meta.env.BASE_URL}znak-fgis-windows-x64.zip?v=3.1.16`}
+              href={`${import.meta.env.BASE_URL}znak-fgis-windows-x64.zip?v=${desktopVersion}`}
               download="znak-fgis-windows-x64.zip"
               variant="outlined"
               startIcon={<FileDownloadOutlined />}
