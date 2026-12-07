@@ -1,11 +1,11 @@
 {
-  "version": "3.1.16",
-  "notes": "Вход во ФГИС через официальную страницу Госуслуг в отдельном окне ЗNAK. Подтверждение через MAX и повторный запрос кода доступны на стороне Госуслуг. Добавлены переход к декларации по ID и защита от ошибочного использования токена SFD вместо токена СРД.",
-  "pub_date": "2026-12-07T12:09:02Z",
+  "version": "3.1.17",
+  "notes": "ЗNAK подключается к новому серверу проекта. Установите обновление для работы с общей базой данных.",
+  "pub_date": "2026-12-07T15:49:38Z",
   "platforms": {
     "windows-x86_64": {
-      "url": "https://wiktorworobei.github.io/certflow-web/updates/znak-3.1.16-x64-setup.exe",
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUNVV5UVhsZUNzVFJvR0JacWJRaVJ3RjhtSVl6THc3OTd2RjRVL1hKWkJ0OERSbFNDWXJmcnpUSmgrUm56cDBtOVN3T21NbXZVTzh2NnAzaTlQYkdYbTgwTGg2Zis4Wmc4PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NjQ1MzQyCWZpbGU6em5hay0zLjEuMTYteDY0LXNldHVwLmV4ZQl2ZXJzaW9uOjMuMS4xNgp0UXluN0FOQWhyaWpkRTBuQ1RScW1YREFZMDYrc2tjL0paNy9scTQ2aTJadWhyUE5nWldwQVdvZGRLVFhWMjJrTmFOKzVCNmU1blB4aWxVRDJSSTdEZz09Cg=="
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUNVV5UVhsZUNzVFZ4a3BaNzdsTEk3UC8rQjRXNTlvSk5qM2dDOW03eFN2RVFUaEd2d3loMjZVanovUDAvQ1ZHVGM1RHBabm81VE9jZHFmVlY2VzVNUlpRSFhPZEhuV3dvPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NjU4NTc4CWZpbGU6em5hay0zLjEuMTcteDY0LXNldHVwLmV4ZQl2ZXJzaW9uOjMuMS4xNwpIbGpad295L3RGa1Y4OU1QY29hc3BSMkNueHR4YkJEYjlDVzNVd3lBdnhaL2JhOStkaERaL2VkZVMwS1ZJbkJYVDJTellLR3RROEtCeDFreXUwUVBBZz09Cg==",
+      "url": "https://wiktorworobei.github.io/certflow-web/updates/znak-3.1.17-x64-setup.exe"
     }
   }
 }
