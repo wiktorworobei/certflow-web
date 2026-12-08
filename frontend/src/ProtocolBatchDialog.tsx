@@ -92,7 +92,7 @@ export function ProtocolBatchDialog({ directionId: initialDirectionId, direction
         {direction?.date && date && date < direction.date &&
           <Alert severity="warning">Дата протоколов раньше даты направления. Для ранее полученных протоколов выберите «Без направления».</Alert>}
         {direction ? <Typography variant="body2">Лаборатория направления: {direction.laboratoryName || 'Не указана'}</Typography> : <>
-          <LaboratoryPicker label="Общая лаборатория из справочника" disabled={disabled} onPick={setLaboratory}/>
+          <LaboratoryPicker label="Общая лаборатория из справочника" current={laboratory} disabled={disabled} onPick={setLaboratory}/>
           {laboratory && <Typography variant="body2">Выбрана лаборатория: {laboratory.name}</Typography>}
         </>}
         {duplicateCount > 0 && <Alert severity="info">Уже добавлено протоколов с этими реквизитами: {duplicateCount}.</Alert>}

@@ -54,7 +54,9 @@ export function DeclarationBuilder({ document: saved, readOnly, disabled, onPrev
     if (previousId.current && previousId.current !== saved?.id) { setPreview(undefined); setSelected('applicant'); setSelectedKey('Заявитель'); setEditing(undefined); }
     previousId.current = saved?.id;
   }, [saved?.id]);
-  const signature = JSON.stringify({ title: values.title, kind: values.kind, scheme: values.scheme, applicant: values.applicant, manufacturer: values.manufacturer, product: values.product, regulations: values.regulations, reports: values.reports, additionalInfo: values.additionalInfo, adoptedAt: values.adoptedAt, validUntil: values.validUntil, evidence: values.evidence, workspace: values.workspace, revision: values.revision });
+  // Extra SRD fields never affect the printed page or require a new preview.
+  const printWorkspace = values.workspace && { ...values.workspace, fgisFields: undefined };
+  const signature = JSON.stringify({ title: values.title, kind: values.kind, scheme: values.scheme, applicant: values.applicant, manufacturer: values.manufacturer, product: values.product, regulations: values.regulations, reports: values.reports, additionalInfo: values.additionalInfo, adoptedAt: values.adoptedAt, validUntil: values.validUntil, evidence: values.evidence, workspace: printWorkspace, revision: values.revision });
   const validityNotEstablished = canRecordOpenValidity(values.kind, values.product?.productionType) && values.workspace?.validityNotEstablished === true;
   const checks = [!!values.applicant?.name && !!values.applicant?.address, !!values.manufacturer?.name && !!values.manufacturer?.address, !!values.product?.name && !!values.product?.tnVed, !!values.regulations?.length, !!values.reports?.length && values.reports.every(r => r.number && r.date && r.laboratoryName), !!values.adoptedAt && (!!values.validUntil || validityNotEstablished)];
   const count = checks.filter(Boolean).length;
@@ -135,9 +137,14 @@ export function DeclarationBuilder({ document: saved, readOnly, disabled, onPrev
         <div className="builder-sheet-actions"><Button size="small" onClick={() => choose('additional')}>+ Дополнительная информация</Button><Button size="small" onClick={() => { choose('appendices'); openDeclarationCase('appendices'); }}>+ Приложение</Button></div>
       </div>
       <aside className="builder-context" ref={contextRef} aria-label="Выбранный фрагмент">
-        <div className="eyebrow">ВЫ ЗАПОЛНЯЕТЕ</div><Typography variant="h6" component="h2">{groups[selected].title}</Typography>
-        {selectedField && <div className="builder-print-actions"><Button size="small" startIcon={<EditOutlined/>} disabled={readOnly || disabled} onClick={() => editText(selectedKey)}>Текст на листе</Button>{hasOverride && <Button size="small" startIcon={<RestartAltRounded/>} disabled={readOnly || disabled} onClick={() => resetOverride(selectedKey)}>Из реквизитов</Button>}</div>}
-        {hasOverride && <Alert severity="info">У этого фрагмента ручная формулировка. Изменение связанных реквизитов заменит её автоматически.</Alert>}
+        <div className="builder-context-heading">
+          <div><div className="eyebrow">ВЫ ЗАПОЛНЯЕТЕ</div><Typography variant="h6" component="h2">{groups[selected].title}</Typography></div>
+          {selectedField && <Button size="small" startIcon={<EditOutlined/>} disabled={readOnly || disabled} onClick={() => editText(selectedKey)}>Текст на листе</Button>}
+        </div>
+        <DraftFields key={selected} section={selected === 'scheme' ? 'regulations' : selected} document={values} readOnly={readOnly} disabled={disabled}/>
+        {hasOverride && <Alert severity="info">У этого фрагмента ручная формулировка. Изменение связанных реквизитов заменит её автоматически.
+          {selectedField && <Button size="small" startIcon={<RestartAltRounded/>} disabled={readOnly || disabled} onClick={() => resetOverride(selectedKey)}>Из реквизитов</Button>}
+        </Alert>}
         {editing && !preview?.pages.some(page => page.lines.some(line => line.key === editing.key)) && <div className="builder-field-stack"><TextField label={`Текст фрагмента: ${selectedField?.label}`} value={editing.text} multiline minRows={3} autoFocus disabled={readOnly || disabled} onChange={event => changeText(event.target.value)} inputProps={{ maxLength: 20000 }}/><Button onClick={() => setEditing(undefined)}>Готово</Button></div>}
         <fieldset disabled={disabled} className="builder-context-fields">
           {(selected === 'applicant' || selected === 'manufacturer') && <Fragment key={selected}>
@@ -146,10 +153,10 @@ export function DeclarationBuilder({ document: saved, readOnly, disabled, onPrev
             <DeclarationParty side={selected} readOnly={readOnly || disabled}/>
           </Fragment>}
           {selected === 'product' && <div className="builder-field-stack">
-            {!isDesktop && <DeclarationProductCatalog key={`${firmId}:${saved?.id ?? 'new'}`} readOnly={readOnly}/>}
+            {!isDesktop && <DeclarationProductCatalog key={`${firmId}:${saved?.id ?? 'new'}`} readOnly={readOnly || disabled}/>}
             <Field name="product.name" label="Наименование продукции" multiline disabled={readOnly}/>
             <Field name="product.identification" label="Модель, марка, артикул и другие признаки" multiline disabled={readOnly}/>
-            <DeclarationTnVedField readOnly={readOnly}/><DeclarationOkpd2Field readOnly={readOnly}/>
+            <DeclarationTnVedField readOnly={readOnly || disabled}/><DeclarationOkpd2Field readOnly={readOnly || disabled}/>
             <Field name="product.gtin" label="GTIN" disabled={readOnly}/>
             <Controller control={form.control} name="product.productionType" render={({field}) => <TextField {...field} select label="Объект декларирования" disabled={readOnly}><MenuItem value="Serial">Серийный выпуск</MenuItem><MenuItem value="Batch">Партия</MenuItem><MenuItem value="Single">Единичное изделие</MenuItem></TextField>}/>
             <DeclarationBatchFields readOnly={readOnly || disabled}/>
@@ -162,9 +169,8 @@ export function DeclarationBuilder({ document: saved, readOnly, disabled, onPrev
           {selected === 'scheme' && <div className="builder-field-stack"><Controller control={form.control} name="kind" render={({field}) => <TextField {...field} label="Вид документа" select disabled={readOnly}>{['Декларация ТР ЕАЭС','Декларация ГОСТ Р','Декларация ТР РФ'].map(v => <MenuItem key={v} value={v}>{v}</MenuItem>)}</TextField>}/><Field name="scheme" label="Схема декларирования" required disabled={readOnly}/></div>}
           {selected === 'evidence' && <><p className="builder-context-note">Протоколы, лаборатории и доказательные документы находятся в деле под листом. Их реквизиты заполняют этот фрагмент.</p><Button onClick={() => openDeclarationCase('testing')}>Открыть основания и испытания</Button></>}
           {selected === 'appendices' && <div className="builder-field-stack"><p className="builder-context-note">Продукция, адреса и стандарты собраны в блоке «Файлы и приложения» под документом.</p><Button onClick={() => openDeclarationCase('appendices')}>Открыть приложения к декларации</Button></div>}
-          <DraftFields section={selected} document={values} disabled={!!(readOnly || disabled)}/>
         </fieldset>
-        <p className="builder-context-note">Изменения сразу попадают в документ. Сохраните декларацию, чтобы записать их в реестр.</p>
+        {!readOnly && <p className="builder-context-note">Реквизиты обновляют текст на листе. Сохраните декларацию, чтобы записать изменения в реестр.</p>}
       </aside>
     </div>
     <DeclarationCaseWorkspace key={saved?.id ?? 'new'} document={saved} readOnly={readOnly} disabled={disabled} onUseRegistration={onUseRegistration}/>

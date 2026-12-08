@@ -60,9 +60,25 @@ export function replacePartyFields(
   return next;
 }
 
-export function projectDraftValues(document: SaveDeclaration): Values {
+export function draftCodeHints(source: SaveDeclaration): Values {
+  return {
+    idDeclType: source.kind,
+    idDeclScheme: source.scheme,
+    idObjectDeclType: { Serial: 'Серийный выпуск', Batch: 'Партия', Single: 'Единичное изделие' }[
+      source.product.productionType
+    ],
+    idTechnicalReglaments: source.regulations.join(', '),
+    idGroups: source.workspace?.productGroups?.map((group) => group.name).join(', ') ?? '',
+    'applicant.country': source.applicant.country,
+    'manufacturer.country': source.manufacturer.country,
+  };
+}
+
+export function projectDraftValues(
+  document: SaveDeclaration,
+  saved = document.workspace?.fgisFields,
+): Values {
   const values = fromProject(document, initialValues(null));
-  const saved = document.workspace?.fgisFields;
   for (const name of extraNames) {
     const value = saved?.[draftKey(name)];
     if (typeof value === 'string') values[name] = value;

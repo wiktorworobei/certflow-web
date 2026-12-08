@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useFormContext, useWatch } from 'react-hook-form';
 import { Alert, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, LinearProgress, MenuItem, Stack, TextField, Typography } from '@mui/material';
-import { SearchRounded } from '@mui/icons-material';
+import { CheckCircleRounded, SearchRounded, SwapHorizRounded } from '@mui/icons-material';
 import { useWorkspace } from './common';
 import { date, dateTime, type SaveDeclaration } from './types';
 import { catalogIsoDate, catalogProductData, catalogProductFields as fields, importCatalogDeclaration } from './declarationCatalogImport';
@@ -13,6 +13,9 @@ export function DeclarationProductCatalog({ readOnly }: { readOnly: boolean }) {
   const { firmId } = useWorkspace();
   const { getValues, setValue, control } = useFormContext<SaveDeclaration>();
   const source = useWatch({ control, name: 'evidence.catalogDeclaration' });
+  const [productName, productGtin] = useWatch({ control, name: ['product.name', 'product.gtin'] });
+  const currentGtin = /^(\d{8}|\d{12,14})$/.test(productGtin?.trim()) ? productGtin.trim().padStart(14, '0') : '';
+  const sourceMatches = !!source && !!currentGtin && source.gtin.padStart(14, '0') === currentGtin;
   const [open, setOpen] = useState(false);
   const [gtin, setGtin] = useState(''); const [inn, setInn] = useState('');
   const [items, setItems] = useState<CatalogProduct[] | null>(null);
@@ -35,7 +38,12 @@ export function DeclarationProductCatalog({ readOnly }: { readOnly: boolean }) {
     setPermitsLoading(true); setPermits(null); setPermitsError(''); setSelected('');
     try {
       const response = await catalogApiService.permitsByProduct(firmId, productGtin, ownerInn, controller.signal);
-      if (!controller.signal.aborted) setPermits(response);
+      if (controller.signal.aborted) return;
+      setPermits(response);
+      if (sourceMatches && productGtin.padStart(14, '0') === currentGtin) {
+        const current = response.documents.filter(doc => doc.attributeId === 23557).findIndex(doc => doc.number === source.number);
+        if (current >= 0) setSelected(String(current));
+      }
     } catch (cause) {
       if (!controller.signal.aborted) setPermitsError(cause instanceof Error ? cause.message : 'Не удалось загрузить связанные декларации.');
     } finally { if (!controller.signal.aborted) setPermitsLoading(false); }
@@ -72,19 +80,27 @@ export function DeclarationProductCatalog({ readOnly }: { readOnly: boolean }) {
     close();
   }
   return <>
-    <Box sx={{ p: 2.5, mb: 1, border: '1px solid', borderColor: 'divider', borderRadius: 2, bgcolor: 'action.hover' }}>
-      <Typography variant="subtitle1" fontWeight={600}>Товар из «Честного знака» или вручную</Typography>
-      <Typography variant="body2" color="text.secondary" sx={{ mt: .5, mb: 2 }}>Найдите товар по GTIN, выберите связанную декларацию и проверьте сведения перед подстановкой.</Typography>
-      {!readOnly && <Button variant="outlined" startIcon={<SearchRounded/>} onClick={() => { clearSearch(); setGtin(getValues('product.gtin') ?? ''); setInn(''); setOpen(true); }}>Выбрать товар из ЧЗ</Button>}
-      <Typography variant="caption" color="text.secondary" component="p" sx={{ mt: 1.5 }}>Поиск требует подключения ЧЗ. Сведения о товаре сохраняются в декларации и доступны для ручного редактирования.</Typography>
-      {source && <Box component="section" aria-label="Декларация-источник из НК" sx={{ mt: 2, p: 2, border: '1px solid', borderColor: 'divider', borderRadius: 2, overflowWrap: 'anywhere' }}>
+    {(!readOnly || currentGtin || source) && <Box sx={{ p: 1.75, minWidth: 0, border: '1px solid', borderColor: currentGtin ? 'primary.main' : 'divider', borderRadius: 2, bgcolor: currentGtin ? 'action.selected' : 'action.hover' }}>
+      {currentGtin ? <Box component="section" aria-label="Товар в декларации" sx={{ overflowWrap: 'anywhere' }}>
+        <Stack direction="row" spacing={.75} alignItems="center" color="primary.main">
+          <CheckCircleRounded sx={{ fontSize: 17 }}/><Typography variant="body2" fontWeight={600}>Товар в декларации</Typography>
+        </Stack>
+        {productName?.trim() && <Typography variant="body2" title={productName} sx={{ mt: .75, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{productName}</Typography>}
+        <Typography variant="caption" color="text.secondary" sx={{ fontVariantNumeric: 'tabular-nums' }}>GTIN {productGtin.trim()}</Typography>
+      </Box> : !readOnly && <Typography variant="body2" color="text.secondary">Найдите товар по GTIN в «Честном знаке» или заполните поля вручную.</Typography>}
+      {!readOnly && <Button type="button" size="small" sx={{ mt: 1.25 }} variant="outlined" startIcon={currentGtin ? <SwapHorizRounded/> : <SearchRounded/>}
+        onClick={() => { clearSearch(); setGtin(getValues('product.gtin') ?? ''); setInn(sourceMatches ? source.ownerInn ?? '' : ''); setOpen(true); }}>
+        {currentGtin ? 'Сменить товар из ЧЗ' : 'Выбрать товар из ЧЗ'}
+      </Button>}
+      {source && <Box component="section" aria-label="Декларация-источник из НК" sx={{ mt: 1.5, pt: 1.5, borderTop: '1px solid', borderColor: 'divider', overflowWrap: 'anywhere' }}>
+        {!sourceMatches && <Typography variant="body2" color="warning.main">GTIN в форме отличается от GTIN документа-источника.</Typography>}
         <Typography variant="subtitle2">Декларация-источник из НК: {source.number}</Typography>
         <Typography variant="body2">GTIN {source.gtin} · от {date(source.fromDate)} · действует до {date(source.toDate)}</Typography>
         <Typography variant="body2">Статус НК на момент загрузки: {source.status ?? 'НК не сообщил'}</Typography>
         <Typography variant="caption" component="p" color="text.secondary">Получено из НК: {dateTime(source.retrievedAtUtc)}</Typography>
         <Typography variant="caption" color="text.secondary">Номер источника хранится отдельно от регистрационного номера нашего документа.</Typography>
       </Box>}
-    </Box>
+    </Box>}
     <Dialog open={open} onClose={close} maxWidth="md" fullWidth aria-labelledby="declaration-product-search-title">
       <DialogTitle id="declaration-product-search-title">Выбрать товар из ЧЗ</DialogTitle>
       <DialogContent>
@@ -97,7 +113,8 @@ export function DeclarationProductCatalog({ readOnly }: { readOnly: boolean }) {
         {loading && <LinearProgress sx={{ mt: 2 }}/>}
         {error && <Alert severity="error" sx={{ mt: 2 }}>{error} Проверьте подключение и права в разделе «Маркировка → Честный знак». Ошибка запроса не означает, что карточки нет.</Alert>}
         {items?.length === 0 && <Alert severity="info" sx={{ mt: 2 }}>Для этого GTIN доступная карточка не найдена. Можно заполнить сведения о товаре вручную.</Alert>}
-        {resultFirm === firmId && items?.map((item, index) => <Box key={`${item.gtin}-${index}`} sx={{ mt: 2, p: 2.5, border: '1px solid', borderColor: 'divider', borderRadius: 2 }}>
+        {resultFirm === firmId && items?.map((item, index) => <Box key={`${item.gtin}-${index}`} sx={{ mt: 2, p: 2.5, border: '1px solid', borderColor: item.gtin.padStart(14, '0') === currentGtin ? 'primary.main' : 'divider', borderRadius: 2 }}>
+          {item.gtin.padStart(14, '0') === currentGtin && <Chip label="GTIN в декларации" icon={<CheckCircleRounded/>} color="primary" size="small" sx={{ mb: 1 }}/>}
           <Stack direction="row" justifyContent="space-between" spacing={1} sx={{ mb: 2 }}><Typography variant="h6" sx={{ overflowWrap: 'anywhere' }}>{item.name || 'Товар без наименования'}</Typography><Chip size="small" label={`Статус НК: ${item.status}`}/></Stack>
           <Box component="dl" sx={{ m: 0 }}>{fields.filter(([key]) => catalogProductData(item)[key]).map(([key, label]) => <Box key={key} sx={{ mb: 1.5 }}><Typography component="dt" variant="caption" color="text.secondary">{label}</Typography><Typography component="dd" variant="body2" sx={{ m: 0, overflowWrap: 'anywhere' }}>{catalogProductData(item)[key]}</Typography></Box>)}</Box>
           <Alert severity="info" sx={{ mb: 2 }}>Подстановка заменит перечисленные поля декларации. Поля, отсутствующие в карточке, сведения о партии и участниках останутся без изменений.</Alert>

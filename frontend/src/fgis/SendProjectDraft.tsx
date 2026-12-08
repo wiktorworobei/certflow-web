@@ -39,7 +39,12 @@ import { TokenStatus, useExpiredToken } from './TokenStatus';
 import { isExpiredToken, tokenFormatIssue } from './tokenExpiry';
 import { journalScope, recordRequest } from './journalStore';
 import { SaveDraftJson } from './SaveDraftJson';
-import { projectDraftBody, projectDraftOmissions, projectDraftValues } from './projectDraft';
+import {
+  draftCodeHints,
+  projectDraftBody,
+  projectDraftOmissions,
+  projectDraftValues,
+} from './projectDraft';
 import { apiField, fieldError, fields, groups, type Values } from './registryData';
 import './send-project-draft.css';
 
@@ -79,17 +84,7 @@ function ReviewDraft({
   const omitted = projectDraftOmissions(source);
   const missing = codeFields.filter((field) => !values[field.name]).length;
   const errors = fields.filter((field) => fieldError(field, values[field.name]));
-  const hints: Record<string, string> = {
-    idDeclType: source.kind,
-    idDeclScheme: source.scheme,
-    idObjectDeclType: { Serial: 'Серийный выпуск', Batch: 'Партия', Single: 'Единичное изделие' }[
-      source.product.productionType
-    ],
-    idTechnicalReglaments: source.regulations.join(', '),
-    idGroups: source.workspace?.productGroups?.map((group) => group.name).join(', ') ?? '',
-    'applicant.country': source.applicant.country,
-    'manufacturer.country': source.manufacturer.country,
-  };
+  const hints = draftCodeHints(source);
   return (
     <>
       <dl className="project-draft-summary">

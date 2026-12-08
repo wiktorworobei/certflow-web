@@ -11,3 +11,25 @@
 @media(max-width:580px){.builder-fragment-nav{margin:16px 14px 0;gap:6px}.builder-fragment-nav>button{padding:10px 8px;font-size:10px;gap:7px}.builder-fragment-nav>button>span{width:21px;height:21px}.builder-case-block>summary{padding:14px 12px;gap:8px;flex-wrap:wrap}.builder-case-block>summary>span:not(.builder-case-badge){flex-basis:calc(100% - 40px)}.builder-case-badge{margin-left:32px}.builder-case-block-content{padding:16px 12px}.builder-appendix-grid{grid-template-columns:minmax(0,1fr)}.builder-field-group{padding:14px}.builder-case-heading{gap:12px}.builder-case-tabs .MuiTab-root{padding:10px;min-width:175px}.builder-case-tabs .MuiTab-root small{font-size:9px}.builder-case-tabs .MuiTab-root strong{font-size:11px}.builder-case-counters .MuiChip-root{font-size:10px}}
 
 .declaration-builder .builder-case-block-content>.section-card.MuiPaper-root{border:0;box-shadow:none;border-radius:0;background:transparent;overflow:visible}.declaration-builder .builder-case-block-content>.MuiGrid-container{margin-top:0}.declaration-builder .builder-case-block-content>.section-card+.MuiGrid-container{margin-top:18px}
+
+/* Keep the active fragment and its actions below the sticky application header. */
+.declaration-builder .builder-context {
+  top: 94px;
+  scroll-margin-top: 94px;
+}
+.builder-context-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 10px;
+  margin-bottom: 14px;
+}
+.builder-context-heading h2 { margin-top: 4px; }
+.builder-context-heading .MuiButton-root { padding-inline: 4px; }
+.builder-sheet .builder-hit.is-selected { border-left-color: #14777c; }
+.builder-sheet .builder-hit:hover,
+.builder-sheet .builder-hit:focus-visible {
+  border-color: #14777c;
+  background: #14777c0d;
+}

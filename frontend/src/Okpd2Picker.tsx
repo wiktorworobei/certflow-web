@@ -8,6 +8,7 @@ import { useInsideMarkingDialog } from '@marking/components/ui/dialog';
 
 interface BaseProps {
   firmId: string; value: string; productName?: string; disabled?: boolean;
+  inDeclaration?: boolean;
 }
 type PickerCode = Pick<Okpd2Code, 'code' | 'name' | 'value'> & Partial<Pick<Okpd2Code, 'section'>>;
 type Props = BaseProps & (
@@ -36,7 +37,7 @@ function Okpd2Dialog(props: Props & { onClose: () => void }) {
   const [query, setQuery] = useState(local ? '' : value.trim());
   const [debounced, setDebounced] = useState(value.trim());
   const [section, setSection] = useState(''); const [exact, setExact] = useState(false);
-  const [selectedKey, setSelectedKey] = useState(local ? value : '');
+  const [selectedKey, setSelectedKey] = useState(local ? value : props.inDeclaration ? value.trim() : '');
   const settings = okpd2Api.useOkpd2SettingsQuery(firmId, { skip: local, refetchOnMountOrArgChange: true });
   const available = local || settings.currentData?.isConfigured === true;
   useEffect(() => {
@@ -114,12 +115,13 @@ function Okpd2Dialog(props: Props & { onClose: () => void }) {
         {local ? 'Ничего не найдено. Уточните код или название продукции.' : 'Ничего не найдено. Уточните код, название или раздел продукции.'}
       </Alert>}
       <List aria-label="Найденные коды ОКПД2" disablePadding sx={{ maxHeight: { xs: 280, sm: 340 }, overflowY: 'auto', borderRadius: 2 }}>
-        {!loading && !searchError && items?.map(code => <ListItemButton key={itemKey(code)} selected={selected === code}
+        {!loading && !searchError && items?.map(code => <ListItemButton key={itemKey(code)} selected={selected === code} aria-pressed={selected === code}
           onClick={() => setSelectedKey(itemKey(code))} sx={{ gap: 1.5, py: 1.5, alignItems: 'flex-start', borderBottom: '1px solid', borderColor: 'divider' }}>
           <CheckCircleOutlineRounded color={selected === code ? 'primary' : 'disabled'} sx={{ mt: .25 }}/>
           <Box sx={{ flex: 1, minWidth: 0 }}>
             <Typography component="div" fontWeight={700} sx={{ fontVariantNumeric: 'tabular-nums' }}>{code.code}</Typography>
             <Typography variant="body2" sx={{ overflowWrap: 'anywhere' }}>{code.name}</Typography>
+            {props.inDeclaration && code.code === value.trim() && <Typography variant="caption" color="primary" fontWeight={600} component="div">Сейчас в декларации</Typography>}
             {code.section && <Typography variant="caption" color="text.secondary">Раздел {code.section}</Typography>}
           </Box>
         </ListItemButton>)}

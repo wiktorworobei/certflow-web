@@ -4,6 +4,7 @@ import { CheckCircleOutlineRounded, CloseRounded, MenuBookOutlined, SearchRounde
 import { date, errorMessage } from './types';
 import { tnvedApi, type TnVedCode } from './tnvedApi';
 import { ClassifierPickerDialog } from './ClassifierPickerDialog';
+import { declarationTnVedCodes } from './declarationTnVedCodes';
 
 interface Props {
   firmId: string; value: string; productName?: string; disabled?: boolean; append?: boolean;
@@ -25,6 +26,7 @@ function TnVedDialog({ firmId, value, productName, append, onClose, onSelect }: 
   const initialQuery = append ? '' : value.trim();
   const [query, setQuery] = useState(initialQuery); const [debounced, setDebounced] = useState(initialQuery);
   const applyLabel = append ? 'Добавить код' : 'Подставить код';
+  const applied = new Set(append ? declarationTnVedCodes(value) : []);
   const [page, setPage] = useState(1); const [selected, setSelected] = useState<TnVedCode | null>(null);
   const settings = tnvedApi.useTnVedSettingsQuery(firmId, { refetchOnMountOrArgChange: true });
   const available = settings.currentData?.isConfigured === true;
@@ -62,12 +64,15 @@ function TnVedDialog({ firmId, value, productName, append, onClose, onSelect }: 
           {available && search.error && !waiting && <Alert severity="error" sx={{ m: 1.5 }} action={<Button color="inherit" onClick={() => void search.refetch()}>Повторить</Button>}>{errorMessage(search.error)}</Alert>}
           {available && !loading && !search.error && data?.total === 0 && <Typography sx={{ p: 3 }} color="text.secondary">Ничего не найдено. Попробуйте часть кода или несколько слов из наименования.</Typography>}
           <List aria-label="Найденные коды ТН ВЭД" disablePadding sx={{ maxHeight: { xs: 300, md: 420 }, minHeight: 120, overflowY: 'auto' }}>
-            {!loading && !search.error && data?.items.map(code => <ListItemButton disableRipple key={code.code} selected={selected?.code === code.code}
+            {!loading && !search.error && data?.items.map(code => <ListItemButton disableRipple key={code.code}
+              selected={selected?.code === code.code || applied.has(code.code)} aria-pressed={selected?.code === code.code || applied.has(code.code)}
+              disabled={applied.has(code.code)}
               onClick={() => setSelected(code)} sx={{ gap: 1.5, py: 1.75, alignItems: 'flex-start', borderBottom: '1px solid', borderColor: 'divider' }}>
-              <CheckCircleOutlineRounded color={selected?.code === code.code ? 'primary' : 'disabled'} sx={{ mt: .25 }}/>
+              <CheckCircleOutlineRounded color={selected?.code === code.code || applied.has(code.code) ? 'primary' : 'disabled'} sx={{ mt: .25 }}/>
               <Box sx={{ flex: 1, minWidth: 0 }}>
                 <Typography component="div" fontWeight={700} sx={{ fontVariantNumeric: 'tabular-nums', letterSpacing: '.04em' }}>{formatCode(code.code)}</Typography>
                 <Typography variant="body2" sx={{ overflowWrap: 'anywhere' }}>{code.text}</Typography>
+                {applied.has(code.code) && <Typography variant="caption" color="primary" fontWeight={600}>Уже в декларации</Typography>}
               </Box>
             </ListItemButton>)}
           </List>
@@ -93,7 +98,7 @@ function TnVedDialog({ firmId, value, productName, append, onClose, onSelect }: 
     </DialogContent>
     <DialogActions sx={{ px: 3, py: 2, flexWrap: 'wrap', gap: 1 }}>
       <Button type="button" onClick={onClose}>Отмена</Button>
-      <Button type="button" variant="contained" disabled={!selected || loading} onClick={() => { if (selected) onSelect(selected); }}>{applyLabel}</Button>
+      <Button type="button" variant="contained" disabled={!selected || loading || applied.has(selected.code)} onClick={() => { if (selected) onSelect(selected); }}>{applyLabel}</Button>
     </DialogActions>
   </ClassifierPickerDialog>;
 }

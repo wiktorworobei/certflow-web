@@ -1,0 +1,60 @@
+.party-directory-option {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.party-directory-selected,
+.party-directory-edited {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 10px 0 4px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--muted);
+  background: var(--surface-soft);
+  overflow-wrap: anywhere;
+}
+
+.party-directory-selected {
+  flex-wrap: wrap;
+  border-color: color-mix(in srgb, var(--success) 35%, var(--border));
+  background: color-mix(in srgb, var(--success) 7%, var(--surface));
+}
+
+.party-directory-selected > [role='status'] {
+  flex: 1 1 155px;
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+}
+
+.party-directory-selected [role='status'] > span {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 600;
+  color: var(--success);
+}
+
+.party-directory-selected [role='status'] svg {
+  font-size: 16px;
+}
+
+.party-directory-selected strong {
+  color: var(--text);
+  font-size: 14px;
+}
+
+.party-directory-selected small {
+  font-size: 12px;
+}
+
+.party-directory-selected .MuiButton-root {
+  min-width: 0;
+  margin-left: auto;
+}

@@ -1,12 +1,13 @@
 import { Fragment, useState } from 'react';
 import { replacePartyFields } from './fgis/projectDraft';
 import { Controller, useFormContext, useWatch, type Path } from 'react-hook-form';
-import { Alert, Autocomplete, Button, createFilterOptions, Grid, TextField, Typography, type TextFieldProps } from '@mui/material';
+import { Alert, Button, Grid, TextField, type TextFieldProps } from '@mui/material';
 import { api } from './store';
 import { useNotify, useWorkspace } from './common';
 import { isRussianOrganizationIdentifier, OrganizationLookup } from './OrganizationLookup';
 import { DeclarationCountryField } from './DeclarationCountryField';
 import { DeclarationManufacturerSites } from './DeclarationManufacturerSites';
+import { DeclarationPartyDirectory } from './DeclarationPartyDirectory';
 import { errorMessage, type Organization, type Party, type SaveDeclaration } from './types';
 
 export const applicantAddressPrintKey = 'Место нахождения и адрес места осуществления деятельности';
@@ -43,13 +44,13 @@ export function DeclarationParty({ side, readOnly }: { side: 'applicant' | 'manu
   const printAddress = useWatch({ control, name: 'workspace.printOverrides' })?.[applicantAddressPrintKey] ?? '';
   const manufacturerCountryCode = useWatch({ control, name: 'workspace.manufacturerCountryCode' });
   const [source, setSource] = useState<'directory' | 'registry' | 'manual'>('directory');
-  const [directoryQuery, setDirectoryQuery] = useState('');
+  const [directoryQuery, setDirectoryQuery] = useState<string>();
   const [searchRegistryOnOpen, setSearchRegistryOnOpen] = useState(false);
   const [showRequisites, setShowRequisites] = useState(false);
   const kind = side === 'applicant' ? 'Applicant' : 'Manufacturer';
   const directoryCompanies = (organizations.currentData ?? []).filter(org => !org.isArchived);
   const rows = directoryCompanies.filter(org => org.kind === 'Both' || org.kind === kind);
-  const directoryIdentifier = directoryQuery.trim();
+  const directoryIdentifier = directoryQuery?.trim() ?? '';
   const registryIdentifier = isRussianOrganizationIdentifier(directoryIdentifier) ? directoryIdentifier : undefined;
   const [inn, ogrn, kpp, companyName, country, address] = [current.inn, current.ogrn, current.kpp, current.name, current.country, current.address].map(value => value.trim());
   const matchingCard = directoryCompanies.find(org => {
@@ -73,6 +74,7 @@ export function DeclarationParty({ side, readOnly }: { side: 'applicant' | 'manu
       setValue('workspace.manufacturerAddressIdentifier', null, { shouldDirty: true });
   }
   function apply(party: Party, keepApplicantAddress = false) {
+    setDirectoryQuery(undefined);
     const previous = getValues(side);
     const previousPrintAddress = keepApplicantAddress ? getValues('workspace.printOverrides')?.[applicantAddressPrintKey] : undefined;
     if (side === 'manufacturer') {
@@ -80,7 +82,10 @@ export function DeclarationParty({ side, readOnly }: { side: 'applicant' | 'manu
       if (previous.country !== party.country) setValue('workspace.manufacturerCountryCode', null, { shouldDirty: true });
     }
     const previousFields = getValues('workspace.fgisFields');
-    if (previousFields && (previous.inn !== party.inn || previous.ogrn !== party.ogrn || previous.name !== party.name)) {
+    const identityChanged = previous.inn !== party.inn || previous.ogrn !== party.ogrn ||
+      previous.kpp !== party.kpp || previous.name !== party.name ||
+      (!party.inn && !party.ogrn && (previous.country !== party.country || previous.address !== party.address));
+    if (previousFields && identityChanged) {
       const next = replacePartyFields(previousFields, side);
       delete next.manufIsApplicant;
       setValue('workspace.fgisFields', next, { shouldDirty: true });
@@ -97,27 +102,25 @@ export function DeclarationParty({ side, readOnly }: { side: 'applicant' | 'manu
   function applyDirectoryCompany(org: Organization) {
     const { name, inn, ogrn, kpp, country, address, email, phone, signatory, position, shortName, legalForm, registrationDate, registrationAuthority, managerName, managerPosition } = org;
     apply({ name, inn, ogrn, kpp, country, address, email, phone, signatory, position, shortName, legalForm, registrationDate, registrationAuthority, managerName, managerPosition });
-    setDirectoryQuery('');
   }
 
   return <div className="builder-party">
     <div className="builder-source" role="group" aria-label="Источник реквизитов">
       {([['directory', 'Справочник'], ['registry', 'Реестр DaData'], ['manual', 'Вручную']] as const).map(([key, label]) => <Button key={key} type="button" size="small" aria-pressed={source === key} onClick={() => {
         if (source === key) return;
+        if (key === 'manual') setDirectoryQuery(undefined);
         setSearchRegistryOnOpen(false);
         setSource(key);
       }}>{label}</Button>)}
     </div>
     {source === 'directory' && <>
       {organizations.error && <Alert severity="error" action={<Button onClick={() => void organizations.refetch()}>Повторить</Button>}>Не удалось загрузить справочник компаний.</Alert>}
-      <Autocomplete disabled={readOnly} loading={organizations.isFetching && !organizations.currentData} options={rows} getOptionLabel={o => o.name} filterOptions={createFilterOptions({ stringify: (o: Organization) => `${o.name} ${o.shortName} ${o.inn} ${o.ogrn} ${o.kpp}` })}
-        clearOnBlur={false} inputValue={directoryQuery} onInputChange={(_, input, reason) => { if (reason === 'input' || reason === 'clear') setDirectoryQuery(input); }}
-        renderOption={({ key: _key, ...props }, org) => <li {...props} key={org.id}><div><strong>{org.name}</strong><Typography variant="body2" color="text.secondary">
-          {[org.inn && `ИНН ${org.inn}`, org.ogrn && `ОГРН ${org.ogrn}`, org.kpp && `КПП ${org.kpp}`].filter(Boolean).join(' · ') || org.country}
-        </Typography></div></li>}
-        value={null} onChange={(_, org) => { if (org) applyDirectoryCompany(org); }}
-        renderInput={params => <TextField {...params} label="Подставить из справочника" placeholder="Название, ИНН, ОГРН или КПП"/>} noOptionsText="В справочнике нет совпадений"/>
-      <p className="builder-context-note">Поиск по названию, ИНН, ОГРН или КПП. Контакты и подписант подставятся из сохранённой карточки.</p>
+      <DeclarationPartyDirectory
+        rows={rows} current={current} readOnly={readOnly}
+        matchesIdentity={!!matchingCard && !cardHasDifferentRole}
+        loading={organizations.isFetching && !organizations.currentData}
+        query={directoryQuery} onQuery={setDirectoryQuery} onApply={applyDirectoryCompany}
+      />
       <Button type="button" disabled={readOnly} onClick={() => {
         setSearchRegistryOnOpen(true);
         setSource('registry');
@@ -129,7 +132,6 @@ export function DeclarationParty({ side, readOnly }: { side: 'applicant' | 'manu
       disabled={readOnly} onClose={() => setSource('directory')}
       onApply={(party, origin) => {
         apply({ ...getValues(side), ...party }, origin?.keepDeclarationAddress);
-        setDirectoryQuery('');
         setSource('directory');
       }}/>}
     {source !== 'registry' && <details className="builder-requisites" open={source === 'manual' || showRequisites} onToggle={event => setShowRequisites(event.currentTarget.open)} key={source}><summary>Реквизиты и подписант</summary><div className="builder-field-stack">

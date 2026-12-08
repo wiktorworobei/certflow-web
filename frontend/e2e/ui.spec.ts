@@ -2129,9 +2129,18 @@ test('DaData result can be saved directly to the directory and reused by name IN
   }
   await expect(page.getByLabel('Телефон', { exact: true }).first()).toHaveValue('+7 999 1234567');
   expect(requests).toBe(1);
-  await page.getByRole('combobox', { name: 'Компания', exact: true }).selectOption('22222222-2222-4222-8222-222222222222');
+  await expect(selector).toHaveValue(lookupCandidate.name);
+  await page.getByRole('button', { name: 'Сохранить', exact: true }).click();
+  await expect(page.getByText('Декларация сохранена', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'К реестру деклараций', exact: true }).click();
+  await expect(page).toHaveURL(/#\/declarations$/);
+  const company = page.getByRole('combobox', { name: 'Компания', exact: true });
+  await company.selectOption('22222222-2222-4222-8222-222222222222');
+  await expect(company).toHaveValue('22222222-2222-4222-8222-222222222222');
   await page.getByRole('link', { name: 'Новая декларация' }).click(); await createDeclarationDraft(page); await openDeclarationPart(page, 'Заявитель');
-  await page.getByRole('combobox', { name: 'Подставить из справочника' }).first().fill(lookupCandidate.inn);
+  await expect(selector).toHaveValue('');
+  await selector.fill(lookupCandidate.inn);
+  await expect(page.getByText('В справочнике нет совпадений', { exact: true })).toBeVisible();
   await expect(page.getByRole('option', { name: /Тестовый заявитель/ })).toHaveCount(0);
 });
 
@@ -2824,4 +2833,74 @@ test('saves the source before applying chosen fields to editable declarations', 
     fields: ['applicant.phone', 'application.authorizedRepresentativeAgreementNumber'],
   });
   expect(requests).toEqual([transfer(firstRevision), transfer(firstRevision + 1)]);
+});
+
+test('Selected product codes are marked in the TN VED directory and removed individually', async ({
+  page,
+}) => {
+  await tnVedFixtures(page, true, 2, true);
+  const field = page.getByLabel('Код ТН ВЭД', { exact: true });
+  await field.fill('6201, 0101210000');
+  await page.getByRole('button', { name: 'Подобрать код ТН ВЭД', exact: true }).click();
+  const d = page.getByRole('dialog', { name: 'Подбор кода ТН ВЭД' });
+  const marked = d.getByRole('button', { name: /чистопородные племенные животные/ });
+  await expect(marked).toBeDisabled();
+  await expect(marked).toContainText('Уже в декларации');
+  await d.getByRole('button', { name: 'Отмена', exact: true }).click();
+  await page.getByRole('button', { name: 'Убрать код ТН ВЭД 6201' }).click();
+  await expect(field).toHaveValue('0101210000');
+});
+test('Selected product code is highlighted in the OKPD2 picker and can be removed', async ({
+  page,
+}) => {
+  await okpd2Fixtures(page);
+  const field = page.getByLabel('ОКПД2', { exact: true });
+  await field.fill('01.11.11.110');
+  await page.getByRole('button', { name: 'Подобрать код ОКПД2', exact: true }).click();
+  const d = page.getByRole('dialog', { name: 'Подбор кода ОКПД2' });
+  const marked = d.getByRole('button', { name: /01.11.11.110 Пшеница/ });
+  await expect(marked).toHaveAttribute('aria-pressed', 'true');
+  await expect(marked).toContainText('Сейчас в декларации');
+  await d.getByRole('button', { name: 'Отмена', exact: true }).click();
+  await page.getByRole('button', { name: 'Убрать код ОКПД2 01.11.11.110' }).click();
+  await expect(field).toHaveValue('');
+});
+test('Selected product GTIN is retained when reopening the catalog', async ({ page }) => {
+  await fixtures(page);
+  await page.route('**/catalog/permits/by-product', (route) =>
+    route.fulfill({ json: { documents: [], errors: [], retrievedAtUtc: '2026-10-29T10:00:00Z' } }),
+  );
+  await page.route('**/catalog/products/lookup?*', (route) =>
+    route.fulfill({
+      json: [
+        {
+          gtin: '05011846021161',
+          name: 'Масло «Тест»',
+          identification: '',
+          tnved: '',
+          okpd2: '',
+          storageConditions: '',
+          status: 'published',
+        },
+      ],
+    }),
+  );
+  await login(page);
+  await page.goto('/#/declarations/new');
+  await createDeclarationDraft(page);
+  await openDeclarationPart(page, 'Продукция');
+  await page.getByRole('button', { name: 'Выбрать товар из ЧЗ', exact: true }).click();
+  await page.getByLabel('GTIN для поиска в ЧЗ').fill('5011846021161');
+  await page.getByRole('button', { name: 'Найти в ЧЗ', exact: true }).click();
+  await page.getByRole('button', { name: 'Подставить данные товара' }).click();
+  await expect(page.getByRole('region', { name: 'Товар в декларации' })).toContainText(
+    'Масло «Тест»',
+  );
+  await page.getByRole('button', { name: 'Сменить товар из ЧЗ' }).click();
+  await expect(page.getByLabel('GTIN для поиска в ЧЗ')).toHaveValue('05011846021161');
+  await page.getByRole('button', { name: 'Найти в ЧЗ', exact: true }).click();
+  await expect(page.getByText('GTIN в декларации', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Закрыть', exact: true }).click();
+  await page.getByLabel('GTIN', { exact: true }).fill('');
+  await expect(page.getByRole('region', { name: 'Товар в декларации' })).toHaveCount(0);
 });
