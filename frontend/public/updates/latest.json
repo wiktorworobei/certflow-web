@@ -1,11 +1,11 @@
 {
-  "version": "3.1.17",
-  "notes": "ЗNAK подключается к новому серверу проекта. Установите обновление для работы с общей базой данных.",
-  "pub_date": "2026-12-07T15:49:38Z",
+  "version": "3.1.18",
+  "notes": "Обязательное обновление 3.1.18. В декларации теперь видны выбранные записи справочников. Дополнительные поля ФГИС открываются по разделам. Их можно проверить и применить отдельно от печатного документа.",
+  "pub_date": "2026-12-08T10:35:58Z",
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUNVV5UVhsZUNzVFZ4a3BaNzdsTEk3UC8rQjRXNTlvSk5qM2dDOW03eFN2RVFUaEd2d3loMjZVanovUDAvQ1ZHVGM1RHBabm81VE9jZHFmVlY2VzVNUlpRSFhPZEhuV3dvPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NjU4NTc4CWZpbGU6em5hay0zLjEuMTcteDY0LXNldHVwLmV4ZQl2ZXJzaW9uOjMuMS4xNwpIbGpad295L3RGa1Y4OU1QY29hc3BSMkNueHR4YkJEYjlDVzNVd3lBdnhaL2JhOStkaERaL2VkZVMwS1ZJbkJYVDJTellLR3RROEtCeDFreXUwUVBBZz09Cg==",
-      "url": "https://wiktorworobei.github.io/certflow-web/updates/znak-3.1.17-x64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUNVV5UVhsZUNzVFVobVp3WDlQek9ubExIWDNZUzJFUWFoNEIwMGN6eFZmYkYxcjRiNG5YNjdlZDJjWFhKaHhmZjZPTGczMWdzOTl6dHBQVVNiTFo2bkFWdmVlNWtqTXdVPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NzI2MTU4CWZpbGU6em5hay0zLjEuMTgteDY0LXNldHVwLmV4ZQl2ZXJzaW9uOjMuMS4xOApoMSt3UWM0cTRubkpLdSt5d3VwZUcyLzdmNzdNRHM4VEJsMWM4MTZJQS95c0N5K3Q2Ymtqd092TkVpRFJVVElWU0c2aWI3MnNlTTRLS0NYYWZOZFhEUT09Cg==",
+      "url": "https://wiktorworobei.github.io/certflow-web/updates/znak-3.1.18-x64-setup.exe"
     }
   }
 }
