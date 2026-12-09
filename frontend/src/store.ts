@@ -102,6 +102,16 @@ const sessionSlice = createSlice({
       state.authEpoch++;
       state.workspaceEpoch++;
     },
+    companiesLoaded(state, action: PayloadAction<CompanyRow[]>) {
+      if (
+        !state.user?.isProjectAdmin ||
+        !action.payload.some((c) => c.id === state.firmId && c.isActive)
+      )
+        return;
+      state.user.firms = action.payload
+        .filter((c) => c.isActive)
+        .map(({ id, name, inn }) => ({ id, name, inn, role: 'Admin' }));
+    },
     companyUpdated(state, action: PayloadAction<CompanyProfile>) {
       const company = state.user?.firms.find((f) => f.id === action.payload.id);
       if (company && state.firmId === company.id && state.user?.isProjectAdmin) {
@@ -122,7 +132,13 @@ const sessionSlice = createSlice({
   },
 });
 export type CompanyProfile = { id: string; name: string; inn: string };
-export const { authenticated, signedOut, selectFirm, companyUpdated } = sessionSlice.actions;
+export type CompanyRow = CompanyProfile & {
+  isMain: boolean;
+  isActive: boolean;
+  memberCount: number;
+};
+export const { authenticated, signedOut, selectFirm, companyUpdated, companiesLoaded } =
+  sessionSlice.actions;
 const rawBaseQuery = fetchBaseQuery({
   baseUrl: API_BASE_URL,
   credentials: 'include',
@@ -460,6 +476,19 @@ export const api = createApi({
       query: (id) => firmUrl(id, '/team/'),
       providesTags: ['Team'],
     }),
+    companies: b.query<CompanyRow[], string>({
+      query: (id) => firmUrl(id, '/companies'),
+      keepUnusedDataFor: 0,
+    }),
+    createCompany: b.mutation<CompanyRow, CompanyProfile>({
+      query: ({ id, ...body }) => ({ url: firmUrl(id, '/companies'), method: 'POST', body }),
+    }),
+    setCompanyActive: b.mutation<void, { firmId: string; id: string; active: boolean }>({
+      query: ({ firmId, id, active }) => ({
+        url: firmUrl(firmId, '/companies/' + id + (active ? '/restore' : '')),
+        method: active ? 'POST' : 'DELETE',
+      }),
+    }),
     companyProfile: b.query<CompanyProfile, string>({
       query: (id) => firmUrl(id, '/profile'),
       keepUnusedDataFor: 0,
@@ -498,6 +527,7 @@ export const api = createApi({
       TeamUser,
       {
         firmId: string;
+        targetFirmId?: string;
         userName: string;
         displayName: string;
         email: string;
@@ -505,7 +535,16 @@ export const api = createApi({
         role: string;
       }
     >({
-      query: ({ firmId, ...body }) => ({ url: firmUrl(firmId, '/team/'), method: 'POST', body }),
+      query: ({ firmId, targetFirmId, ...body }) => ({
+        url: firmUrl(
+          firmId,
+          targetFirmId && targetFirmId !== firmId
+            ? '/companies/' + targetFirmId + '/members'
+            : '/team/',
+        ),
+        method: 'POST',
+        body,
+      }),
       invalidatesTags: ['Team'],
     }),
     integrations: b.query<Integration[], string>({

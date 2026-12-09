@@ -118,6 +118,14 @@ export function Layout() {
   }, [page, currentModule]);
   const navClass = ({ isActive }: { isActive: boolean }) =>
     isActive ? 'nav-item active' : 'nav-item';
+  // Remove links to a specific company's records before mounting the next workspace.
+  const [pendingFirm, setPendingFirm] = useState<{ id: string; from: string }>();
+  useLayoutEffect(() => {
+    if (!pendingFirm || location.key === pendingFirm.from) return;
+    dispatch(selectFirm(pendingFirm.id));
+    setPendingFirm(undefined);
+  }, [pendingFirm, dispatch, location]);
+
   const companySelect = user && user.firms.length > 0 && (
     <Select
       native
@@ -126,15 +134,47 @@ export function Layout() {
       inputProps={{ 'aria-label': 'Компания' }}
       className={phone ? 'drawer-firm-select' : 'firm-select'}
       onChange={(event) => {
-        dispatch(selectFirm(event.target.value));
+        const nextId = event.target.value;
         setMobileOpen(false);
+        const params = new URLSearchParams(location.search);
+        const previous = params.toString();
         if (
-          pathname === '/team' ||
-          (pathname === '/settings' &&
-            new URLSearchParams(location.search).get('tab') === 'company')
-        )
-          return;
-        navigate(currentModule === '/crpt' ? markingHome : (currentModule ?? '/overview'));
+          pathname === '/crpt' &&
+          params.has('logisticsOperationId') &&
+          !params.has('documentTab')
+        ) {
+          params.set('documentTab', 'withdrawal');
+        }
+        for (const key of [
+          'accountId',
+          'batchId',
+          'dealId',
+          'declarationId',
+          'draftId',
+          'itemCode',
+          'logisticsOperationId',
+          'operationId',
+          'request',
+          'taskId',
+          'warehouseId',
+          'inn',
+          'kpp',
+        ]) {
+          params.delete(key);
+        }
+        const target =
+          pathname.startsWith('/declarations/') && pathname !== '/declarations/new'
+            ? '/declarations'
+            : location.pathname;
+        if (target !== location.pathname || previous !== params.toString()) {
+          setPendingFirm({ id: nextId, from: location.key });
+          navigate(
+            { pathname: target, search: params.toString(), hash: location.hash },
+            { replace: true },
+          );
+        } else {
+          dispatch(selectFirm(nextId));
+        }
       }}
     >
       {user.firms.map((f) => (
