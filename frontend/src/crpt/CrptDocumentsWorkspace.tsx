@@ -28,13 +28,19 @@ import {
 } from './CrptUtilisationHistory';
 import type { CrptEnvironment } from './environment';
 
-type Section = 'utilisation' | 'introduction' | 'withdrawal' | 'receipts' | 'registry' | 'special';
+const turnoverSections = {
+  introduction: 'Introduction',
+  withdrawal: 'Withdrawal',
+  direct: 'DirectDocument',
+  eaeu: 'Eaeu',
+} as const;
+type Section = 'utilisation' | keyof typeof turnoverSections | 'receipts' | 'registry' | 'special';
 
 type Props = {
   companyId: string;
   environment: CrptEnvironment;
   selectedThumbprint: string;
-  initialSection?: 'withdrawal' | 'introduction' | 'utilisation';
+  initialSection?: keyof typeof turnoverSections | 'utilisation';
   logisticsOperationId?: string;
   onUnsavedChange: (value: boolean) => void;
   onBusyChange: (value: boolean) => void;
@@ -42,7 +48,6 @@ type Props = {
 
 const noGroups: string[] = [];
 const automaticUtilisationGroups = new Set(['lp', 'shoes', 'perfumery', 'tires', 'electronics']);
-const specialUtilisationGroups = new Set(['beer', 'radio', 'chemistry', 'toys']);
 
 export function CrptDocumentsWorkspace({
   companyId,
@@ -71,7 +76,7 @@ export function CrptDocumentsWorkspace({
     () => groups.data?.filter((group) => !automaticUtilisationGroups.has(group)),
     [groups.data],
   );
-  const hasSpecialReports = groups.data?.some((group) => specialUtilisationGroups.has(group));
+  const hasSpecialReports = Boolean(groups.data?.length);
   const status = useQuery({
     queryKey: utilisationStatusKey(companyId, environment, report?.reportId),
     queryFn: async () => {
@@ -129,6 +134,8 @@ export function CrptDocumentsWorkspace({
         <Tab value="withdrawal" label="Вывод из оборота" disabled={busy || mutating} />
         <Tab value="receipts" label="Квитанции СУЗ" disabled={busy || mutating} />
         <Tab value="registry" label="Обработанные в ГИС МТ" disabled={busy || mutating} />
+        <Tab value="direct" label="Другие документы" disabled={busy || mutating} />
+        <Tab value="eaeu" label="ЕАЭС" disabled={busy || mutating} />
       </Tabs>
 
       {groups.isError &&
@@ -260,10 +267,13 @@ export function CrptDocumentsWorkspace({
           />
         </>
       )}
-      {(section === 'introduction' || section === 'withdrawal') && (
+      {(section === 'introduction' ||
+        section === 'withdrawal' ||
+        section === 'direct' ||
+        section === 'eaeu') && (
         <CrptTurnoverWorkspace
           key={section}
-          operation={section === 'introduction' ? 'Introduction' : 'Withdrawal'}
+          operation={turnoverSections[section]}
           companyId={companyId}
           environment={environment}
           selectedThumbprint={selectedThumbprint}

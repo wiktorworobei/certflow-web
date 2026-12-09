@@ -14,6 +14,7 @@ export const cardColumns = [
   'Характеристики JSON',
   'Упаковки JSON',
   'Изображения JSON',
+  'Тестовый GTIN',
 ];
 const escapeXml = (text: string) =>
   text
@@ -204,6 +205,7 @@ export function importCards(rows: string[][]): CatalogCardRequest[] {
         throw new Error(`Строка ${index + 1}: укажите GTIN.`);
       card = {
         requestId: crypto.randomUUID(),
+        ...(get('Тестовый GTIN').toLowerCase() === 'да' ? { sandboxTestGtin: true } : {}),
         gtin,
         name: get('Наименование'),
         brand: get('Бренд'),
@@ -236,7 +238,7 @@ export function importCards(rows: string[][]): CatalogCardRequest[] {
         !card.isSet ||
         !/^\d{8}$|^\d{12,14}$/.test(content) ||
         !/^\d+$/.test(get('Количество')) ||
-        Number(get('Количество')) < 1
+        Number(get('Количество')) > 2147483647
       )
         throw new Error(`Строка ${index + 1}: проверьте GTIN вложения и количество набора.`);
       const normalized = content.padStart(14, '0');
@@ -276,6 +278,7 @@ export function cardsToRows(cards: CatalogCardRequest[]) {
         i ? '' : JSON.stringify(card.attributes),
         i ? '' : JSON.stringify(card.identifiers ?? null),
         i ? '' : JSON.stringify(card.images ?? null),
+        card.sandboxTestGtin ? 'Да' : '',
       ]),
     ),
   ];
@@ -286,6 +289,7 @@ export function similarCard(card: CatalogCardRequest): CatalogCardRequest {
     ...structuredClone(card),
     requestId: crypto.randomUUID(),
     gtin: '',
+    sandboxTestGtin: false,
     identifiers: [],
     sendToModeration: false,
     attributes: card.attributes

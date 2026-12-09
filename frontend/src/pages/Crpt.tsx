@@ -39,12 +39,14 @@ import { CrptCatalogJournal } from '../crpt/CrptCatalogJournal';
 import { CrptCatalogWorkspace } from '../crpt/CrptCatalogWorkspace';
 import { CrptDocumentsWorkspace } from '../crpt/CrptDocumentsWorkspace';
 import { CrptSuzWorkspace } from '../crpt/CrptSuzWorkspace';
+import { CrptPackingWorkspace } from '../crpt/CrptPackingWorkspace';
+import { CrptTrueApiWorkspace } from '../crpt/CrptTrueApiWorkspace';
 import { api } from '../store';
 import type { Declaration, MarkingSettings } from '../types';
 import '../marking/marking.css';
 import '../crpt/crpt.css';
 
-type CrptService = 'catalog' | 'suz' | 'documents';
+type CrptService = 'catalog' | 'suz' | 'documents' | 'packing' | 'tools';
 type CrptNavigationTarget = CrptEnvironment | 'connection' | { to: string };
 
 export function Crpt() {
@@ -57,7 +59,12 @@ export function Crpt() {
     params.get('service') ??
     (params.has('documentTab') || params.has('logisticsOperationId') ? 'documents' : null);
   const service: CrptService =
-    serviceParam === 'suz' || serviceParam === 'documents' ? serviceParam : 'catalog';
+    serviceParam === 'suz' ||
+    serviceParam === 'documents' ||
+    serviceParam === 'packing' ||
+    serviceParam === 'tools'
+      ? serviceParam
+      : 'catalog';
   const connection = params.get('view') === 'connection';
   const journal = params.get('view') === 'journal';
   const { firmId, canEdit, isAdmin } = useWorkspace();
@@ -65,7 +72,10 @@ export function Crpt() {
   const logisticsOperationId = params.get('logisticsOperationId') ?? undefined;
   const documentTab = params.get('documentTab');
   const documentSection =
-    documentTab === 'withdrawal' || documentTab === 'introduction'
+    documentTab === 'withdrawal' ||
+    documentTab === 'introduction' ||
+    documentTab === 'direct' ||
+    documentTab === 'eaeu'
       ? documentTab
       : logisticsOperationId && !documentTab
         ? 'withdrawal'
@@ -125,6 +135,8 @@ export function Crpt() {
     ['catalog', 'Национальный каталог'],
     ['suz', 'Заказы кодов'],
     ['documents', 'Документы маркировки'],
+    ['packing', 'Упаковка'],
+    ['tools', 'Проверки и выгрузки'],
     ['journal', 'История событий'],
     ['connection', 'Подключение'],
   ] as const;
@@ -258,17 +270,31 @@ export function Crpt() {
                 workspaceTitle={
                   service === 'suz'
                     ? 'СУЗ · управление заказами'
-                    : service === 'documents'
-                      ? 'Документы маркировки'
+                    : service === 'packing'
+                      ? 'Упаковка и агрегация'
+                      : service === 'tools'
+                        ? 'Проверки и выгрузки'
+                        : service === 'documents'
+                          ? 'Документы маркировки'
+                          : undefined
+                }
+                workspaceEyebrow={
+                  service === 'documents'
+                    ? 'Честный знак · Документы'
+                    : service === 'tools' || service === 'packing'
+                      ? 'Честный знак · ГИС МТ'
                       : undefined
                 }
-                workspaceEyebrow={service === 'documents' ? 'Честный знак · Документы' : undefined}
                 workspaceDescription={
                   service === 'suz'
                     ? 'Заказ, получение и архив кодов маркировки.'
-                    : service === 'documents'
-                      ? 'Подготовка, подписание и проверка результатов обработки.'
-                      : undefined
+                    : service === 'packing'
+                      ? 'Наборы, транспортные упаковки и таможенные агрегаты.'
+                      : service === 'tools'
+                        ? 'Коды, документы, ЭДО и выгрузки ГИС МТ.'
+                        : service === 'documents'
+                          ? 'Подготовка, подписание и проверка результатов обработки.'
+                          : undefined
                 }
                 catalogWorkspace={(thumbprint) =>
                   service === 'catalog' && declaration.isLoading ? (
@@ -278,6 +304,19 @@ export function Crpt() {
                       companyId={firmId}
                       environment={environment}
                       selectedThumbprint={thumbprint}
+                      onUnsavedChange={setUnsaved}
+                    />
+                  ) : service === 'packing' ? (
+                    <CrptPackingWorkspace
+                      companyId={firmId}
+                      environment={environment}
+                      selectedThumbprint={thumbprint}
+                      onUnsavedChange={setUnsaved}
+                    />
+                  ) : service === 'tools' ? (
+                    <CrptTrueApiWorkspace
+                      companyId={firmId}
+                      environment={environment}
                       onUnsavedChange={setUnsaved}
                     />
                   ) : service === 'documents' ? (

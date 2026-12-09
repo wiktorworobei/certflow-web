@@ -14,7 +14,7 @@ import { catalogApiService } from '../marking/lib/honest-sign/catalogApiService'
 import { CatalogErrorDetails } from '../marking/components/honest-sign/CatalogErrorDetails';
 import { catalogKeys } from '../marking/hooks/use-honest-sign-catalog';
 import { captureCrptEnvironment, assertCrptEnvironment } from './environment';
-import { crptApi, type BulkResult } from './api';
+import { crptApi, type BatchFeedReceipt, type BulkResult } from './api';
 import { cardColumns, cardsToRows, exportSheet, importCards, readSheet } from './spreadsheet';
 
 export function CrptBatchPanel({
@@ -36,6 +36,44 @@ export function CrptBatchPanel({
   const [results, setResults] = useState<Record<string, BulkResult>>({});
   const [delivery, setDelivery] = useState<Record<string, { message: string; error?: Error }>>({});
   const [processed, setProcessed] = useState(0);
+  const [receipts, setReceipts] = useState<Record<string, BatchFeedReceipt | null>>({});
+  const applyReceipt = (receipt: BatchFeedReceipt) => {
+    setReceipts((current) => ({ ...current, [receipt.requestId]: receipt }));
+    const items = new Map(receipt.items.map((item) => [item.submissionId, item]));
+    setDelivery((current) => {
+      const next = { ...current };
+      for (const card of cards) {
+        const item = items.get(results[card.requestId]?.submission?.id ?? '');
+        if (!item) continue;
+        const message = item.errors
+          .map((error) => error.message || error.code)
+          .filter(Boolean)
+          .join(' · ');
+        next[card.requestId] = {
+          message:
+            message ||
+            (item.state === 'Accepted'
+              ? item.goodId
+                ? `Принято НК · ID ${item.goodId}`
+                : 'Принято НК · ожидает обработки'
+              : item.state === 'Rejected'
+                ? 'Отклонено НК'
+                : 'Проверьте квитанцию пакета'),
+        };
+      }
+      return next;
+    });
+  };
+  const refresh = useMutation({
+    mutationFn: async (id: string) => {
+      const scope = captureCrptEnvironment();
+      const receipt = await crptApi.batchFeedReceipt(id);
+      assertCrptEnvironment(scope);
+      if (!receipt) throw new Error('Квитанция в текущем контуре не найдена.');
+      applyReceipt(receipt);
+      await client.invalidateQueries({ queryKey: catalogKeys.all(companyId) });
+    },
+  });
   const save = useMutation({
     mutationFn: async () => {
       const scope = captureCrptEnvironment();
@@ -60,7 +98,34 @@ export function CrptBatchPanel({
       onBusyChange(true);
       setProcessed(0);
       try {
+        const grouped = cards.filter((card) => {
+          const row = results[card.requestId]?.submission;
+          return (
+            row?.state === 'Draft' && row.gtin && row.draftVersion && !delivery[card.requestId]
+          );
+        });
+        if (grouped.length > 1) {
+          const requestId = crypto.randomUUID();
+          const items = grouped.map((card) => {
+            const row = results[card.requestId].submission!;
+            return { submissionId: row.id, expectedVersion: row.draftVersion! };
+          });
+          setReceipts((current) => ({ ...current, [requestId]: null }));
+          try {
+            const receipt = await crptApi.batchFeed(requestId, items);
+            assertCrptEnvironment(scope);
+            applyReceipt(receipt);
+          } catch (error) {
+            assertCrptEnvironment(scope);
+            const receipt = await crptApi.batchFeedReceipt(requestId, false).catch(() => null);
+            assertCrptEnvironment(scope);
+            if (!receipt) throw error;
+            applyReceipt(receipt);
+          }
+          setProcessed(grouped.length);
+        }
         for (const card of cards) {
+          if (grouped.length > 1 && grouped.includes(card)) continue;
           assertCrptEnvironment(scope);
           const saved = results[card.requestId]?.submission;
           if (!saved || delivery[card.requestId]) continue;
@@ -96,7 +161,7 @@ export function CrptBatchPanel({
       }
     },
   });
-  const busy = save.isPending || send.isPending;
+  const busy = save.isPending || send.isPending || refresh.isPending;
   const remaining = cards.filter((card) => !results[card.requestId]?.submission).length;
   const toSend = cards.filter(
     (card) => results[card.requestId]?.submission && !delivery[card.requestId],
@@ -173,9 +238,28 @@ export function CrptBatchPanel({
         карточки оставьте GTIN пустым. Характеристики можно перенести из экспорта подготовленной
         карточки.
       </Alert>
-      {(error || save.isError || send.isError) && (
-        <Alert severity="error">{error || save.error?.message || send.error?.message}</Alert>
+      {(error || save.isError || send.isError || refresh.isError) && (
+        <Alert severity="error">
+          {error || save.error?.message || send.error?.message || refresh.error?.message}
+        </Alert>
       )}
+      {Object.entries(receipts).map(([id, receipt]) => (
+        <Alert
+          key={id}
+          severity={receipt?.unassignedErrors.length || !receipt ? 'warning' : 'info'}
+          action={
+            <Button disabled={busy} onClick={() => refresh.mutate(id)}>
+              Обновить
+            </Button>
+          }
+        >
+          Пакет {receipt?.feedId || id} ·{' '}
+          {receipt?.providerStatus || (receipt ? 'Получена квитанция' : 'Ожидаем квитанцию')}
+          {receipt?.unassignedErrors.map((entry, index) => (
+            <div key={index}>{entry.message || entry.code}</div>
+          ))}
+        </Alert>
+      ))}
       {busy && (
         <LinearProgress
           variant={send.isPending ? 'determinate' : 'indeterminate'}

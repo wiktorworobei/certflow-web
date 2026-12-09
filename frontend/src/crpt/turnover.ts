@@ -1,14 +1,14 @@
 import { toTrueApiInformationCode } from '../marking/lib/honest-sign/codeNormalization';
 import { parseCodesCheckText } from '../marking/lib/honest-sign/codesCheckFiles';
 
-export type TurnoverOperation = 'Introduction' | 'Withdrawal';
+export type TurnoverOperation = 'Introduction' | 'Withdrawal' | 'DirectDocument' | 'Eaeu';
 export type TurnoverType = { documentType: string; operation: TurnoverOperation };
 export type TurnoverState =
   'Prepared' | 'Sending' | 'Submitted' | 'Accepted' | 'Rejected' | 'OutcomeUnknown';
 export type TurnoverReceipt = {
   id: string;
   requestId?: string;
-  operation: TurnoverOperation | 'SuzReport';
+  operation: TurnoverOperation | 'SuzReport' | 'Packing';
   documentType: string;
   productGroup: string;
   participantInn: string;
@@ -65,6 +65,24 @@ export const turnoverNames: Record<string, string> = {
   FURS_FTS_INTRODUCE: 'Импорт меха с ФТС',
   LK_RECEIPT: 'Поэкземплярный вывод',
   LK_GTIN_RECEIPT: 'Объёмно-сортовой вывод',
+  LP_RETURN: 'Возврат в оборот',
+  LK_RECEIPT_CANCEL: 'Отмена вывода из оборота',
+  LK_GTIN_RECEIPT_CANCEL: 'Отмена вывода из оборота (ОСУ)',
+  LK_KM_CANCELLATION: 'Списание КиЗ',
+  WRITE_OFF: 'Списание кодов',
+  LK_REMARK: 'Перемаркировка',
+  CIS_INFORMATION_CHANGE: 'Корректировка сведений о кодах',
+  CIS_NOTICE: 'Уведомление о состоянии кодов',
+  REPORT_REWEIGHING: 'Отчёт о перевзвешивании',
+  CONNECT_TAP: 'Подключение кега к розливу',
+  ALCO_UTILISED: 'Отчёт о нанесении ФСМ',
+  FIXATION_CANCEL: 'Отмена отгрузки по УПД',
+  EAS_CROSSBORDER_EXPORT: 'Отгрузка в ЕАЭС',
+  LP_ACCEPT_GOODS: 'Приёмка из ЕАЭС',
+  EAS_GTIN_CROSSBORDER_EXPORT: 'Отгрузка в ЕАЭС (ОСУ)',
+  EAS_GTIN_CROSSBORDER_EXPORT_CSV: 'Отгрузка в ЕАЭС (ОСУ, CSV версии 2)',
+  EAS_GTIN_CROSSBORDER_ACCEPTANCE: 'Приёмка из ЕАЭС (ОСУ)',
+  LP_CANCEL_SHIPMENT: 'Отмена отгрузки в ЕАЭС',
 };
 const reasons: Record<string, string> = {
   BALANCE_CORRECTION: 'Корректировка остатков',
@@ -177,6 +195,26 @@ export function allowedTurnoverTypes(
   operation: TurnoverOperation,
 ) {
   const rule = caps?.productGroupRules?.find((item) => item.productGroup === group);
+  if (operation === 'DirectDocument' || operation === 'Eaeu') {
+    return (caps?.documentTypes ?? []).filter((item) => {
+      if (item.operation !== operation) return false;
+      if (item.documentType.startsWith('EAS_GTIN_')) return group === 'milk';
+      switch (item.documentType) {
+        case 'LK_KM_CANCELLATION':
+          return group === 'furs';
+        case 'CONNECT_TAP':
+          return group === 'beer';
+        case 'ALCO_UTILISED':
+          return group === 'alcohol';
+        case 'REPORT_REWEIGHING':
+          return group === 'milk' || group === 'meat';
+        case 'LK_GTIN_RECEIPT_CANCEL':
+          return rule?.supportsOsu !== false;
+        default:
+          return true;
+      }
+    });
+  }
   return (caps?.documentTypes ?? []).filter(
     (item) =>
       item.operation === operation &&
@@ -426,6 +464,7 @@ export function makeTurnoverDocument(
   metadata: Map<string, TurnoverCodeInfo>,
 ) {
   if (manualJson !== null) {
+    if (type === 'EAS_GTIN_CROSSBORDER_EXPORT_CSV') return manualJson;
     let value: unknown;
     try {
       value = JSON.parse(manualJson);

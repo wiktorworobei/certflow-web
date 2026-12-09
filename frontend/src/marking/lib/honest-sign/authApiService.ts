@@ -6,6 +6,7 @@ import { captureMarkingScope, assertMarkingScope } from '../workspace-scope';
 export type AppSessionResponse = {
     isAuthenticated: true;
     hasHonestSignSession: boolean;
+    isNationalCatalogSandbox?: boolean;
     certificateThumbprint: string | null;
     honestSignSessionExpiresAtUtc: string | null;
 };
@@ -56,7 +57,10 @@ export const authApiService = {
     async getHonestSignChallenge(personal = false): Promise<HonestSignChallengeResponse> {
         try {
             const response =
-                await apiClient.get<HonestSignChallengeResponse>(personal ? "/api/honest-sign/personal/challenge" : CHALLENGE_URL);
+                await apiClient.get<HonestSignChallengeResponse>(
+                    personal ? "/api/honest-sign/personal/challenge" : CHALLENGE_URL,
+                    { timeout: 310_000 },
+                );
             return response.data;
         } catch (error) {
             throw toHttpError(
@@ -73,6 +77,7 @@ export const authApiService = {
             const response = await apiClient.post<AppSessionResponse>(
                 settings ? "/api/honest-sign/personal/connect" : SIGN_IN_URL,
                 settings ? {settings,auth:payload} : payload,
+                { timeout: 610_000 },
             );
             return response.data;
         } catch (error) {
@@ -91,6 +96,7 @@ export const authApiService = {
             thumbprint,
             message: clientChallenge.data,
         });
+        assertMarkingScope(scope);
         const bearerChallenge = await this.getHonestSignChallenge(!!settings);
         assertMarkingScope(scope);
         const bearerSignature = await cryptoProSignatureService.signAttached({

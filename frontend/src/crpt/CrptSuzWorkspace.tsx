@@ -60,6 +60,8 @@ import {
 import { suzApi } from './suzApi';
 import type { CrptEnvironment } from './environment';
 import { SuzCatalogProductPicker } from './SuzCatalogProductPicker';
+import { CrptSuzResources } from './CrptSuzResources';
+import { SuzMultiDownload } from './SuzMultiDownload';
 
 const fmt = (n: number | null | undefined) => (n == null ? '—' : n.toLocaleString('ru'));
 const date = (s: string | null) => (s ? new Date(s).toLocaleString('ru-RU') : '—');
@@ -101,6 +103,7 @@ export function CrptSuzWorkspace({
     null,
   );
   const [codeGtin, setCodeGtin] = useState('');
+  const [multiOrder, setMultiOrder] = useState<SuzOrder | null>(null);
   const [quantity, setCodesQuantity] = useState('100');
   const [blocks, setBlocks] = useState<
     { blockId: string; quantity?: number; blockDateTime?: number }[]
@@ -226,7 +229,11 @@ export function CrptSuzWorkspace({
   };
   const saveCsv = (receipt: SuzReceipt) => {
     if (receipt.codes?.length)
-      downloadFile(`ЗNAK-${receipt.id}.csv`, codesCsv(receipt.codes), 'text/csv;charset=utf-8');
+      downloadFile(
+        `${receipt.gtin || 'ЗNAK-' + receipt.id}.csv`,
+        codesCsv(receipt.codes),
+        'text/csv;charset=utf-8',
+      );
   };
   const prepareBatch = async () => {
     const scope = captureMarkingScope();
@@ -253,7 +260,6 @@ export function CrptSuzWorkspace({
       const proof = await cryptoProSignatureService.signDetached({
         thumbprint: selectedThumbprint,
         message: receipt.body,
-        cadesType: 'bes',
       });
       assertMarkingScope(scope);
       const result = await suzApi.sign(
@@ -338,7 +344,13 @@ export function CrptSuzWorkspace({
       </div>
       <Tabs
         value={tab}
-        onChange={(_, value: string) => setTab(value)}
+        onChange={(_, value: string) => {
+          if (!busy) {
+            setTab(value);
+            setError('');
+            setMessage('');
+          }
+        }}
         variant="scrollable"
         scrollButtons="auto"
         aria-label="Разделы СУЗ"
@@ -349,6 +361,7 @@ export function CrptSuzWorkspace({
         <Tab value="code-check" label="Проверка кодов" />
         <Tab value="merge" label="Объединение файлов" />
         <Tab value="history" label="Журнал СУЗ" />
+        <Tab value="resources" label="Инструменты СУЗ" />
         <Tab value="help" label="Статусы и правила" />
       </Tabs>
       {busy && <LinearProgress />}
@@ -361,6 +374,25 @@ export function CrptSuzWorkspace({
         <Alert severity="success" onClose={() => setMessage('')}>
           {message}
         </Alert>
+      )}
+      {tab === 'resources' && (
+        <CrptSuzResources
+          groups={groups.data ?? []}
+          environment={environment}
+          thumbprint={selectedThumbprint}
+          busy={busy}
+          run={run}
+          error={error}
+        />
+      )}
+      {multiOrder && (
+        <SuzMultiDownload
+          order={multiOrder}
+          busy={busy}
+          run={run}
+          error={error}
+          onClose={() => setMultiOrder(null)}
+        />
       )}
       {tab === 'orders' && (
         <section className="crpt-panel">
@@ -520,11 +552,16 @@ export function CrptSuzWorkspace({
                     onExpand={() => setExpanded(expanded === order.orderId ? null : order.orderId)}
                     busy={busy}
                     onCodes={() => startCodes(order)}
+                    onMulti={() => {
+                      setError('');
+                      setMultiOrder(order);
+                    }}
                     onRecover={() => startCodes(order, true)}
-                    onClose={() =>
+                    onClose={(gtin) =>
                       run(async () => {
                         const receipt = await suzApi.prepare(crypto.randomUUID(), 'Close', {
                           orderId: order.orderId,
+                          ...(gtin ? { gtin } : {}),
                         });
                         setReview([receipt]);
                         setPreparationTotal(1);
@@ -655,8 +692,16 @@ export function CrptSuzWorkspace({
                       label="Добавить также единицы из состава набора"
                     />
                     <p>
-                      {catalogItem.contents.map((x) => `${x.gtin} × ${x.quantity}`).join(' · ')}
+                      {catalogItem.contents
+                        .map((x) => `${x.gtin} × ${x.quantity || 'переменное количество'}`)
+                        .join(' · ')}
                     </p>
+                    {includeContents && catalogItem.contents.some((item) => item.quantity === 0) && (
+                      <Alert severity="info">
+                        Для печатных плат с переменным количеством укажите общее число кодов в строке
+                        заказа после добавления из каталога.
+                      </Alert>
+                    )}
                   </>
                 )}
                 <Button
@@ -689,7 +734,7 @@ export function CrptSuzWorkspace({
                             ...blankSuzRow(base.group),
                             gtin: item.gtin,
                             name: `Состав набора ${catalogItem.gtin}`,
-                            quantity: String(qty),
+                            quantity: qty ? String(qty) : '',
                           });
                         }
                       setRows((prev) => [...prev, ...added]);
@@ -927,6 +972,16 @@ export function CrptSuzWorkspace({
                     disabled={busy}
                     onChange={(e) => update(row.id, { production: e.target.value })}
                     inputProps={{ maxLength: 256 }}
+                  />
+                  <TextField
+                    multiline
+                    maxRows={4}
+                    size="small"
+                    label="Свои серийные номера"
+                    value={row.serials ?? ''}
+                    disabled={busy}
+                    onChange={(e) => update(row.id, { serials: e.target.value })}
+                    helperText="По одному в строке. Оставьте пустым для генерации оператором."
                   />
                 </div>
                 {index === 0 && rows.length > 1 && (
@@ -1459,7 +1514,11 @@ export function CrptSuzWorkspace({
                     downloadAttempt.current = null;
                     saveCsv(result);
                     setCodesDialog(null);
-                    setMessage(`Сохранено кодов: ${result.codesCount}.`);
+                    if (!block && result.codesCount !== payload.quantity)
+                      setError(
+                        `СУЗ выдала ${result.codesCount} из ${payload.quantity} кодов. Полученный блок сохранён. Проверьте остаток заказа.`,
+                      );
+                    else setMessage(`Сохранено кодов: ${result.codesCount}.`);
                   } else setError(result.message ?? 'Проверьте журнал и список выданных блоков.');
                 })
               }
@@ -1482,6 +1541,7 @@ export function CrptSuzWorkspace({
             Кодов: {fmt(openedDocument?.codesCount)}
           </p>
           {openedDocument?.message && <Alert severity="warning">{openedDocument.message}</Alert>}
+          {error && <Alert severity="error">{error}</Alert>}
           <p className="crpt-mono">
             {openedDocument?.blockId ?? openedDocument?.orderId ?? openedDocument?.id}
           </p>
@@ -1505,6 +1565,20 @@ export function CrptSuzWorkspace({
         </DialogContent>
         <DialogActions>
           <Button onClick={() => setOpenedDocument(null)}>Закрыть</Button>
+          {openedDocument?.orderId && !!openedDocument.codesCount && (
+            <Button
+              disabled={busy}
+              onClick={() =>
+                run(async () => {
+                  const response = await suzApi.converter(openedDocument.orderId!);
+                  setOpenedDocument(null);
+                  setMessage(`Передано в конвертер кодов заказа: ${response.codesCount}.`);
+                })
+              }
+            >
+              Передать коды заказа в конвертер
+            </Button>
+          )}
           <Button
             disabled={!openedDocument?.codes?.length}
             onClick={() => openedDocument && saveCsv(openedDocument)}
@@ -1524,6 +1598,7 @@ function OrderRows({
   onSelect,
   onExpand,
   onCodes,
+  onMulti,
   onRecover,
   onClose,
   busy,
@@ -1534,8 +1609,9 @@ function OrderRows({
   onSelect: () => void;
   onExpand: () => void;
   onCodes: () => void;
+  onMulti: () => void;
   onRecover: () => void;
-  onClose: () => void;
+  onClose: (gtin?: string) => void;
   busy: boolean;
 }) {
   const exhausted = isSuzOrderExhausted(order);
@@ -1581,6 +1657,11 @@ function OrderRows({
             <Button size="small" disabled={busy || !receivable} onClick={onCodes}>
               Получить коды
             </Button>
+            {getSuzReceivingProducts(order).length > 1 && (
+              <Button size="small" disabled={busy} onClick={onMulti}>
+                Несколько GTIN
+              </Button>
+            )}
             {!receivable && recoverable && (
               <Button size="small" disabled={busy} onClick={onRecover}>
                 Восстановить выданный блок
@@ -1589,7 +1670,7 @@ function OrderRows({
             <Button
               size="small"
               disabled={busy || ['CLOSED', 'DECLINED'].includes(order.status)}
-              onClick={onClose}
+              onClick={() => onClose()}
             >
               Закрыть заказ
             </Button>
@@ -1622,6 +1703,14 @@ function OrderRows({
                     )}
                     {p.expiredAtUtc && <span>Срок: {date(p.expiredAtUtc)}</span>}
                     {p.rejectionReason && <Alert severity="error">{p.rejectionReason}</Alert>}
+                    {order.products.length > 1 &&
+                      p.gtin &&
+                      order.status === 'READY' &&
+                      p.status === 'ACTIVE' && (
+                        <Button disabled={busy} size="small" onClick={() => onClose(p.gtin!)}>
+                          Закрыть позицию
+                        </Button>
+                      )}
                   </div>
                 );
               })}

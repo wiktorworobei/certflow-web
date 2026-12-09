@@ -13,6 +13,8 @@ export type CatalogProductGroup = { code: number; name: string };
 export type CatalogProductStatusFilter = "draft" | "archived" | "published";
 export type CatalogProductFilters = {
     status?: CatalogProductStatusFilter;
+    search?: string;
+    detailedStatus?: string;
     fromDate: string;
     toDate: string;
 };
@@ -102,6 +104,7 @@ export type CatalogEditorState = {
 
 export type CatalogCardRequest = {
     requestId: string;
+    sandboxTestGtin?: boolean;
     editorState?: CatalogEditorState | null;
     categoryId: number;
     gtin: string;

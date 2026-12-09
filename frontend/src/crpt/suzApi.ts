@@ -8,7 +8,56 @@ async function request<T>(fn: () => Promise<{ data: T }>): Promise<T> {
   }
 }
 const base = '/api/honest-sign/suz';
+export type SuzAction = { action?: string; state: string | null; providerSuccess: boolean | null };
+export type SuzDraft = {
+  documentId: string;
+  documentType: string;
+  status: string;
+  productGroup: string;
+  payloadHash: string | null;
+  signingContent: string;
+  lastAction: SuzAction | null;
+};
 export const suzApi = {
+  resources: (resource: string, params: Record<string, string | number>) =>
+    request(() => apiClient.get<unknown>(`${base}/resources/${resource}`, { params })),
+  draft: (id: string) =>
+    request(() =>
+      apiClient.get<SuzDraft>(`${base}/drafts/${id}/action`, {
+        params: { includeSigningContent: true },
+      }),
+    ),
+  signDraft: (id: string, payloadHash: string, signature: string) =>
+    request(() =>
+      apiClient.post<SuzAction>(`${base}/drafts/${id}/sign`, { payloadHash, signature }),
+    ),
+  deleteDraft: (id: string, payloadHash: string) =>
+    request(() => apiClient.delete<SuzAction>(`${base}/drafts/${id}`, { params: { payloadHash } })),
+  revocation: (id: string) =>
+    request(() => apiClient.get<SuzAction>(`${base}/connections/${id}/revocation`)),
+  revoke: (connectionId: string, confirmation: string, position: number, limit: number) =>
+    request(() =>
+      apiClient.post<SuzAction>(`${base}/connections/revoke`, {
+        connectionId,
+        confirmation,
+        position,
+        limit,
+      }),
+    ),
+  recovery: () =>
+    request(() =>
+      apiClient.post<unknown>(`${base}/orders/emergency-recovery`, { fullDataLossConfirmed: true }),
+    ),
+  orderProducts: (orderId: string) =>
+    request(() =>
+      apiClient.get<unknown>('/api/honest-sign/orders/products', { params: { orderId } }),
+    ),
+  converter: (orderId: string) =>
+    request(() =>
+      apiClient.post<{ codesCount: number }>(
+        `/api/honest-sign/orders/${encodeURIComponent(orderId)}/converter`,
+      ),
+    ),
   catalogItem: (gtin: string, subaccount: boolean) =>
     request(() =>
       apiClient.get<SuzCatalogItem>(`${base}/catalog-product`, { params: { gtin, subaccount } }),

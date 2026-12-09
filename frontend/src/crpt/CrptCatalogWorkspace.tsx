@@ -74,6 +74,7 @@ import {
 import { cryptoProSignatureService } from '../marking/lib/honest-sign/cryptoProSignatureService';
 import { CrptBatchPanel } from './CrptBatchPanel';
 import { CrptAccessPanel } from './CrptAccessPanel';
+import { CrptCatalogReferences } from './CrptCatalogReferences';
 import { assertCrptEnvironment, captureCrptEnvironment, type CrptEnvironment } from './environment';
 import { exportSheet, cardsToRows, similarCard } from './spreadsheet';
 import { crptApi } from './api';
@@ -121,6 +122,10 @@ export function CrptCatalogWorkspace({
   const [search, setSearch] = useState('');
   const [detailStatus, setDetailStatus] = useState('all');
   const [gtinSearch, setGtinSearch] = useState('');
+  const searchByGtin = search
+    .trim()
+    .split(/[\s,;]+/)
+    .every((x) => /^\d{8}$|^\d{12,14}$/.test(x));
   const signingOnly = detailStatus === 'notsigned';
   const signingList = signingOnly && !gtinSearch;
   const lookup = useQuery({
@@ -299,6 +304,84 @@ export function CrptCatalogWorkspace({
       const scope = captureCrptEnvironment();
       setOutcomes([]);
       onDialogDone();
+      if (kind === 'Sign' && selected.length > 1) {
+        for (let offset = 0; offset < selected.length; offset += 10) {
+          const rows = selected.slice(offset, offset + 10);
+          const requestId = crypto.randomUUID();
+          try {
+            const ids: string[] = [];
+            for (const row of rows) {
+              assertCrptEnvironment(scope);
+              ids.push((await track(row)).id);
+            }
+            assertCrptEnvironment(scope);
+            const preparations = await crptApi.prepareSignBatch(ids);
+            const items = [];
+            for (const submissionId of ids) {
+              assertCrptEnvironment(scope);
+              const data = preparations.find((item) => item.submissionId === submissionId)?.data;
+              if (
+                !data ||
+                !data.publicationAgreement ||
+                data.certificateThumbprint.replace(/[^a-f0-9]/gi, '').toUpperCase() !==
+                  selectedThumbprint.replace(/[^a-f0-9]/gi, '').toUpperCase()
+              )
+                throw new Error('Проверьте состав пакета и сертификат сессии.');
+              const proof = await cryptoProSignatureService.signDetached({
+                thumbprint: selectedThumbprint,
+                message: data.xml,
+                cadesType: 'bes',
+              });
+              items.push({
+                submissionId,
+                preparationId: data.preparationId,
+                xml: data.xml,
+                payloadHash: data.payloadHash,
+                publicationAgreement: data.publicationAgreement,
+                signature: cryptoProSignatureService.normalizeDetachedSignature(proof.pkcs7),
+              });
+            }
+            assertCrptEnvironment(scope);
+            const receipt = await crptApi
+              .signBatch(requestId, selectedThumbprint, items)
+              .catch(async (error) => {
+                assertCrptEnvironment(scope);
+                const stored = await crptApi.signBatchReceipt(requestId).catch(() => null);
+                if (!stored) throw error;
+                return stored;
+              });
+            assertCrptEnvironment(scope);
+            setOutcomes((value) => [
+              ...value,
+              ...rows.map((row, index) => {
+                const result = receipt.items.find((item) => item.submissionId === ids[index]);
+                return {
+                  gtin: row.gtin,
+                  message:
+                    result?.state === 'Accepted'
+                      ? 'Подпись принята НК'
+                      : result?.error || `Требуется сверка пакета ${requestId}`,
+                  error: result?.state !== 'Accepted',
+                };
+              }),
+            ]);
+          } catch (error) {
+            assertCrptEnvironment(scope);
+            setOutcomes((value) => [
+              ...value,
+              {
+                gtin: rows.map((row) => row.gtin).join(', '),
+                message: error instanceof Error ? error.message : 'Ошибка подписи пакета',
+                error: true,
+                failure: error instanceof Error ? error : undefined,
+              },
+            ]);
+            break;
+          }
+        }
+        await refresh();
+        return;
+      }
       for (const row of selected) {
         assertCrptEnvironment(scope);
         try {
@@ -469,6 +552,7 @@ export function CrptCatalogWorkspace({
         <Tab value="batch" label={`Массовое создание${batch.length ? ` · ${batch.length}` : ''}`} />
         <Tab value="permits" label="Разрешительные документы" />
         <Tab value="access" label="Субаккаунты" />
+        <Tab value="references" label="Справочники НК" />
         <Tab value="deletion" label="Удаление карточек" />
       </Tabs>
       {tab === 'products' && (
@@ -628,6 +712,7 @@ export function CrptCatalogWorkspace({
                 value={detailStatus}
                 onChange={(e) => {
                   setDetailStatus(e.target.value);
+                  setPage(1);
                   clearSelection();
                 }}
               >
@@ -647,12 +732,16 @@ export function CrptCatalogWorkspace({
                 onChange={(e) => {
                   setSearch(e.target.value);
                   if (gtinSearch) setGtinSearch('');
+                  if (filters.search) {
+                    setFilters((value) => ({ ...value, search: undefined }));
+                    setPage(1);
+                  }
                   clearSelection();
                 }}
                 helperText={
                   signingList
                     ? 'Название и бренд — среди загруженных карточек. GTIN можно искать по всему НК.'
-                    : 'Название и бренд — на странице. GTIN можно искать по всему НК.'
+                    : 'Введите название, бренд или GTIN и нажмите «Найти» для поиска по всему каталогу.'
                 }
                 InputProps={{
                   startAdornment: <SearchRounded fontSize="small" sx={{ mr: 1, opacity: 0.5 }} />,
@@ -660,20 +749,16 @@ export function CrptCatalogWorkspace({
               />
               <Button
                 disabled={
-                  locked ||
-                  lookup.isFetching ||
-                  !search.trim() ||
-                  !search
-                    .trim()
-                    .split(/[\s,;]+/)
-                    .every((x) => /^\d{8}$|^\d{12,14}$/.test(x))
+                  locked || lookup.isFetching || !search.trim() || (signingList && !searchByGtin)
                 }
                 onClick={() => {
-                  setGtinSearch(search.trim());
+                  if (searchByGtin) setGtinSearch(search.trim());
+                  else setFilters((value) => ({ ...value, search: search.trim() }));
+                  setPage(1);
                   clearSelection();
                 }}
               >
-                Найти GTIN в НК
+                {searchByGtin || !search.trim() ? 'Найти GTIN в НК' : 'Найти в НК'}
               </Button>
               <TextField
                 size="small"
@@ -705,13 +790,17 @@ export function CrptCatalogWorkspace({
                 aria-label={signingList ? 'Поиск карточек для подписания' : undefined}
               />
             )}
-            {gtinSearch && (
+            {(gtinSearch || filters.search) && (
               <Alert severity="info">
-                Поиск указанных GTIN по всему каталогу.{' '}
+                {gtinSearch
+                  ? 'Поиск указанных GTIN по всему каталогу.'
+                  : 'Поиск по всему каталогу за выбранный период.'}{' '}
                 <Button
                   size="small"
                   onClick={() => {
                     setGtinSearch('');
+                    setFilters((value) => ({ ...value, search: undefined }));
+                    setPage(1);
                     setSearch('');
                   }}
                 >
@@ -1006,7 +1095,7 @@ export function CrptCatalogWorkspace({
           </div>
         </>
       )}
-      {tab === 'batch' && (
+      <div hidden={tab !== 'batch'}>
         <CrptBatchPanel
           companyId={companyId}
           cards={batch}
@@ -1014,7 +1103,8 @@ export function CrptCatalogWorkspace({
           onAdd={() => startEditor({ title: 'Добавить карточку в пакет', batch: true })}
           onBusyChange={setChildBusy}
         />
-      )}
+      </div>
+      {tab === 'references' && <CrptCatalogReferences selected={selected} />}
       {tab === 'permits' && (
         <div className="crpt-panel">
           <CatalogPermitsPanel companyId={companyId} />

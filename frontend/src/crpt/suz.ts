@@ -13,6 +13,7 @@ export type SuzRow = {
   name: string;
   producer: string;
   production: string;
+  serials?: string;
 };
 export type SuzReceipt = {
   id: string;
@@ -168,6 +169,7 @@ export const suzColumns = [
   'Наименование',
   'ИНН производителя',
   'Производственный заказ',
+  'Серийные номера',
 ];
 export const blankSuzRow = (group = ''): SuzRow => ({
   id: crypto.randomUUID(),
@@ -196,6 +198,7 @@ export function suzRowsToSheet(rows: SuzRow[]) {
       x.name,
       x.producer,
       x.production,
+      x.serials ?? '',
     ]),
   ];
 }
@@ -219,6 +222,7 @@ export function importSuzRows(sheet: string[][]): SuzRow[] {
       name: get('Наименование'),
       producer: get('ИНН производителя'),
       production: get('Производственный заказ'),
+      serials: get('Серийные номера'),
     };
   });
   buildSuzOrders(result);
@@ -235,6 +239,7 @@ export type SuzBatchOrder = {
       cisType: string;
       templateId: number;
       serialNumberType: string;
+      serialNumbers?: string[];
       attributes?: { producer: string };
     }[];
   };
@@ -270,6 +275,28 @@ export function buildSuzOrders(rows: SuzRow[]): SuzBatchOrder[] {
       error('выберите шаблон кода по товарной группе.');
     if (row.producer && !/^[0-9]{10}([0-9]{2})?$/.test(row.producer))
       error('ИНН производителя — 10 или 12 цифр.');
+    if (row.group === 'radio' && row.cis === 'SET' && !['36', '37'].includes(row.template))
+      error('для набора радиоэлектроники выберите шаблон 36 или 37.');
+    if (row.group === 'lp' && row.cis === 'BUNDLE' && row.template !== '10')
+      error('для комплекта лёгкой промышленности выберите шаблон 10.');
+    if (
+      row.release === 'REAPPLY' &&
+      (!['toys', 'chemistry', 'radio'].includes(row.group) ||
+        row.cis !== 'UNIT' ||
+        row.payment !== '1')
+    )
+      error(
+        'REAPPLY доступен для единиц игрушек, бытовой химии и радиоэлектроники с оплатой по эмиссии.',
+      );
+    if (row.serials) {
+      const serials = row.serials.split(/\r?\n/).filter(Boolean);
+      if (
+        serials.length !== Number(row.quantity) ||
+        new Set(serials).size !== serials.length ||
+        serials.some((item) => !item.trim() || item.length > 128)
+      )
+        error('укажите по одному уникальному серийному номеру на каждый код.');
+    }
     if (
       row.production.length > 256 ||
       /[\x00-\x1f]/.test(row.production) ||
@@ -299,7 +326,8 @@ export function buildSuzOrders(rows: SuzRow[]): SuzBatchOrder[] {
           quantity: Number(x.quantity),
           cisType: x.cis,
           templateId: Number(x.template),
-          serialNumberType: 'OPERATOR',
+          serialNumberType: x.serials ? 'SELF_MADE' : 'OPERATOR',
+          ...(x.serials ? { serialNumbers: x.serials.split(/\r?\n/).filter(Boolean) } : {}),
           ...(x.producer ? { attributes: { producer: x.producer } } : {}),
         })),
       },

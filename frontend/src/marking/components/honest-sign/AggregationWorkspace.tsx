@@ -24,6 +24,7 @@ import {
     SSCC_PRODUCT_GROUPS,
 } from "@marking/lib/honest-sign/aggregationApiService";
 import { cryptoProSignatureService } from "@marking/lib/honest-sign/cryptoProSignatureService";
+import { assertMarkingScope, captureMarkingScope } from "@marking/lib/workspace-scope";
 
 type Props = {
     companyId: string;
@@ -70,10 +71,13 @@ export function AggregationWorkspace({
             const draft = prepare.data;
             if (!draft?.payload || !physical || !rights || !selectedThumbprint)
                 throw new Error(t("honestSign.aggregation.confirmFirst"));
+            const scope = captureMarkingScope();
             const signature = await cryptoProSignatureService.signDetached({
                 thumbprint: selectedThumbprint,
                 message: draft.payload,
+                cadesType: "bes",
             });
+            assertMarkingScope(scope);
             return aggregationApiService.submit(draft, signature.pkcs7);
         },
         onSettled: invalidate,

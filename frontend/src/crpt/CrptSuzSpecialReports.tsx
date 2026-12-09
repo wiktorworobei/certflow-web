@@ -31,8 +31,59 @@ const kinds = {
     label: 'Нанесение после расформирования набора',
     groups: ['chemistry', 'radio', 'toys'],
   },
+  DROPOUT: { label: 'Отбраковка кодов', groups: null },
+  AGGREGATION: { label: 'Агрегация в СУЗ', groups: null },
+  SURPLUS_POSTING: { label: 'Принятие КИ к учёту', groups: ['beer'] },
+};
+const dropoutReasons = {
+  DEFECT: 'Брак',
+  EXPIRY: 'Истёк срок годности',
+  QA_SAMPLES: 'Лабораторные образцы',
+  PRODUCT_RECALL: 'Отзыв с рынка',
+  COMPLAINTS: 'Рекламации',
+  PRODUCT_TESTING: 'Тестирование продукта',
+  DEMO_SAMPLES: 'Демонстрационные образцы',
+  OTHER: 'Другие причины',
+  DAMAGE_LOSS: 'Утрата товаров',
+  DESTRUCTION: 'Уничтожение товаров',
+  LIQUIDATION: 'Ликвидация предприятия',
+  CONFISCATION: 'Конфискация товаров',
+  OWN_USE_EXCISE: 'Собственные нужды с уплатой акциза',
 };
 type Kind = keyof typeof kinds;
+const emptyUnit = () => ({ id: crypto.randomUUID(), parent: '', codes: '', capacity: '' });
+type Unit = ReturnType<typeof emptyUnit>;
+
+function buildAggregationUnits(units: Unit[]) {
+  const parents = new Set<string>();
+  const contents = new Set<string>();
+  const result = units.map(({ parent, codes, capacity }, index) => {
+    const serial = parent.trim();
+    if (!serial || parents.has(serial))
+      throw new Error(`Укажите уникальный код агрегата в строке ${index + 1}.`);
+    parents.add(serial);
+    const values = readCodes(codes);
+    const max = capacity ? Number(capacity) : values.length;
+    if (!Number.isInteger(max) || max < values.length || max > 2147483647)
+      throw new Error(`Вместимость агрегата ${serial} должна быть не меньше числа вложений.`);
+    for (const code of values) {
+      if (contents.has(code)) throw new Error('Вложенный код повторяется в отчёте.');
+      if (code.includes('\x1e')) throw new Error('Каждое вложение укажите отдельной строкой.');
+      contents.add(code);
+    }
+    return {
+      unitSerialNumber: serial,
+      aggregationType: 'AGGREGATION',
+      aggregatedItemsCount: values.length,
+      aggregationUnitCapacity: max,
+      sntins: values,
+    };
+  });
+  if (contents.size > 30_000) throw new Error('В одном отчёте допускается до 30 000 вложений.');
+  if (result.some((unit) => contents.has(unit.unitSerialNumber)))
+    throw new Error('Код агрегата встречается среди вложений отчёта.');
+  return result;
+}
 type SpecialReceipt = Omit<TurnoverReceipt, 'operation'> & { operation: 'SuzReport' };
 type Props = {
   companyId: string;
@@ -50,7 +101,7 @@ const labels: Record<string, string> = {
   OutcomeUnknown: 'Результат отправки неизвестен',
 };
 const allowed = (kind: Kind, productGroups: string[]) =>
-  kinds[kind].groups.filter((group) => productGroups.includes(group));
+  kinds[kind].groups?.filter((group) => productGroups.includes(group)) ?? productGroups;
 function readCodes(text: string) {
   const codes = text
     .trim()
@@ -96,10 +147,21 @@ export function CrptSuzSpecialReports({
   const [oldCodes, setOldCodes] = useState('');
   const [inn, setInn] = useState('');
   const [locationValue, setLocation] = useState('');
+  const [reason, setReason] = useState('DEFECT');
+  const [units, setUnits] = useState(() => [emptyUnit()]);
+  const updateUnit = (id: string, patch: Partial<Unit>) =>
+    setUnits((current) => current.map((unit) => (unit.id === id ? { ...unit, ...patch } : unit)));
+  const [primaryName, setPrimaryName] = useState('');
+  const [primaryNumber, setPrimaryNumber] = useState('');
+  const [primaryDate, setPrimaryDate] = useState('');
+  const [attributesJson, setAttributesJson] = useState('');
+  const paired = kind !== 'DROPOUT' && kind !== 'AGGREGATION' && kind !== 'SURPLUS_POSTING';
   const [page, setPage] = useState(1);
   const [receipt, setReceipt] = useState<SpecialReceipt | null>(null);
   const [confirmed, setConfirmed] = useState(false);
-  const prepareAttempt = useRef<{ body: string; requestId: string } | null>(null);
+  const prepareAttempt = useRef<{ body: string; requestId: string; timestamp: string } | null>(
+    null,
+  );
   const journalKey = ['crpt-suz-special', companyId, environment];
   const journal = useQuery({
     queryKey: [...journalKey, page],
@@ -114,7 +176,17 @@ export function CrptSuzSpecialReports({
     queryFn: ({ signal }) => turnoverApi.capabilities(signal),
   });
   const effectiveInn = inn || capabilities.data?.participantInn || '';
-  const dirty = Boolean(newCodes || oldCodes || locationValue || inn);
+  const dirty = Boolean(
+    newCodes ||
+    oldCodes ||
+    locationValue ||
+    inn ||
+    units.some((unit) => unit.parent || unit.codes || unit.capacity) ||
+    primaryName ||
+    primaryNumber ||
+    primaryDate ||
+    attributesJson,
+  );
   useEffect(() => onUnsavedChange(dirty), [onUnsavedChange, dirty]);
 
   const task = useMutation({
@@ -123,23 +195,29 @@ export function CrptSuzSpecialReports({
     ) => {
       const scope = captureMarkingScope();
       if (action.type === 'prepare') {
-        const newRows = readCodes(newCodes);
-        const oldRows = readCodes(oldCodes);
+        const newRows = kind === 'AGGREGATION' ? [] : readCodes(newCodes);
+        const oldRows = paired ? readCodes(oldCodes) : [];
         if (
           !group ||
-          !newRows.length ||
+          (kind !== 'AGGREGATION' && !newRows.length) ||
           newRows.length > 30_000 ||
-          newRows.length !== oldRows.length
+          (paired && newRows.length !== oldRows.length)
         )
           throw new Error(
-            'Укажите товарную группу и одинаковое количество новых и исходных кодов. В отчёте допустимо до 30 000 пар.',
+            paired
+              ? 'Укажите товарную группу и одинаковое количество новых и исходных кодов. В отчёте допустимо до 30 000 пар.'
+              : 'Укажите товарную группу и от 1 до 30 000 кодов.',
           );
         if ([...newRows, ...oldRows].some((code) => code.includes('\x1e')))
           throw new Error('Введите исходные и новые коды в отдельные поля.');
-        const participantRequired = kind === 'RESORT' || kind === 'SPLITMARK';
+        const participantRequired =
+          kind === 'RESORT' ||
+          kind === 'SPLITMARK' ||
+          kind === 'AGGREGATION' ||
+          kind === 'SURPLUS_POSTING';
         if (participantRequired && !/^(?:\d{10}|\d{12})$/.test(effectiveInn.trim()))
           throw new Error('Укажите ИНН участника.');
-        if (kind === 'RESORT' && !locationValue.trim())
+        if ((kind === 'RESORT' || kind === 'SURPLUS_POSTING') && !locationValue.trim())
           throw new Error('Укажите КПП или идентификатор ФИАС.');
         const attributes = participantRequired
           ? {
@@ -151,14 +229,56 @@ export function CrptSuzSpecialReports({
                 : {}),
             }
           : undefined;
-        const documentJson = JSON.stringify({
-          productGroup: group,
-          utilisationType: kind,
-          sntins: newRows.map((code, index) => `${code}\x1e${oldRows[index]}`),
-          ...(attributes && { attributes }),
-        });
-        if (prepareAttempt.current?.body !== documentJson)
-          prepareAttempt.current = { body: documentJson, requestId: crypto.randomUUID() };
+        let body: Record<string, unknown> = {};
+        if (paired) {
+          body = {
+            productGroup: group,
+            utilisationType: kind,
+            sntins: newRows.map((code, index) => `${code}\x1e${oldRows[index]}`),
+            ...(attributes && { attributes }),
+          };
+        }
+        if (kind === 'DROPOUT')
+          body = { productGroup: group, dropoutReason: reason, sntins: newRows };
+        if (kind === 'AGGREGATION') {
+          body = {
+            productGroup: group,
+            participantId: effectiveInn.trim(),
+            aggregationUnits: buildAggregationUnits(units),
+          };
+        }
+        if ((kind === 'DROPOUT' || kind === 'AGGREGATION') && attributesJson.trim()) {
+          try {
+            body.attributes = JSON.parse(attributesJson);
+          } catch {
+            throw new Error('Проверьте JSON дополнительных атрибутов.');
+          }
+        }
+        if (kind === 'SURPLUS_POSTING') {
+          if (!primaryName.trim() || !primaryNumber.trim() || !primaryDate)
+            throw new Error('Заполните реквизиты первичного документа.');
+          body = {
+            documentType: kind,
+            documentVersion: '1.0',
+            participantInn: effectiveInn.trim(),
+            ...(effectiveInn.trim().length === 10
+              ? { participantKpp: locationValue.trim() }
+              : { participantFias: locationValue.trim() }),
+            primaryDocumentCustomName: primaryName.trim(),
+            primaryDocumentDate: primaryDate,
+            primaryDocumentNumber: primaryNumber.trim(),
+            codes: newRows,
+          };
+        }
+        const key = JSON.stringify(body);
+        if (prepareAttempt.current?.body !== key)
+          prepareAttempt.current = {
+            body: key,
+            requestId: crypto.randomUUID(),
+            timestamp: new Date().toISOString(),
+          };
+        if (kind === 'SURPLUS_POSTING') body.documentDate = prepareAttempt.current.timestamp;
+        const documentJson = JSON.stringify(body);
         try {
           return (
             await apiClient.post<SpecialReceipt>(
@@ -215,6 +335,12 @@ export function CrptSuzSpecialReports({
         setOldCodes('');
         setLocation('');
         setInn('');
+        setUnits([emptyUnit()]);
+        setPrimaryName('');
+        setPrimaryNumber('');
+        setPrimaryDate('');
+        setAttributesJson('');
+        prepareAttempt.current = null;
       }
       void client.invalidateQueries({ queryKey: journalKey });
       void client.invalidateQueries({ queryKey: utilisationHistoryKey(companyId, environment) });
@@ -227,8 +353,11 @@ export function CrptSuzSpecialReports({
     <section className="crpt-panel">
       <div className="crpt-panel-heading">
         <div>
-          <h2>Особые отчёты о нанесении</h2>
-          <p>Вставьте по одному коду на строку. Строки с одинаковыми номерами образуют пару.</p>
+          <h2>Особые отчёты СУЗ</h2>
+          <p>
+            Вставьте по одному коду на строку.
+            {paired && ' Строки с одинаковыми номерами образуют пару.'}
+          </p>
         </div>
       </div>
       <div className="crpt-suz-fields">
@@ -268,7 +397,26 @@ export function CrptSuzSpecialReports({
             </MenuItem>
           ))}
         </TextField>
-        {(kind === 'RESORT' || kind === 'SPLITMARK') && (
+        {kind === 'DROPOUT' && (
+          <TextField
+            select
+            size="small"
+            label="Причина выбытия"
+            value={reason}
+            disabled={busy}
+            onChange={(event) => setReason(event.target.value)}
+          >
+            {Object.entries(dropoutReasons).map(([id, name]) => (
+              <MenuItem key={id} value={id}>
+                {name}
+              </MenuItem>
+            ))}
+          </TextField>
+        )}
+        {(kind === 'RESORT' ||
+          kind === 'SPLITMARK' ||
+          kind === 'AGGREGATION' ||
+          kind === 'SURPLUS_POSTING') && (
           <TextField
             size="small"
             label="ИНН участника"
@@ -277,7 +425,7 @@ export function CrptSuzSpecialReports({
             onChange={(event) => setInn(event.target.value)}
           />
         )}
-        {kind === 'RESORT' && (
+        {(kind === 'RESORT' || kind === 'SURPLUS_POSTING') && (
           <TextField
             size="small"
             label={effectiveInn.length === 12 ? 'Идентификатор ФИАС' : 'КПП'}
@@ -286,30 +434,121 @@ export function CrptSuzSpecialReports({
             onChange={(event) => setLocation(event.target.value)}
           />
         )}
+        {kind === 'SURPLUS_POSTING' && (
+          <>
+            <TextField
+              size="small"
+              label="Название первичного документа"
+              value={primaryName}
+              disabled={busy}
+              onChange={(event) => setPrimaryName(event.target.value)}
+            />
+            <TextField
+              size="small"
+              label="Номер первичного документа"
+              value={primaryNumber}
+              disabled={busy}
+              onChange={(event) => setPrimaryNumber(event.target.value)}
+            />
+            <TextField
+              size="small"
+              type="date"
+              InputLabelProps={{ shrink: true }}
+              label="Дата первичного документа"
+              value={primaryDate}
+              disabled={busy}
+              onChange={(event) => setPrimaryDate(event.target.value)}
+            />
+          </>
+        )}
       </div>
+      {kind === 'AGGREGATION' && (
+        <>
+          {units.map((unit, index) => (
+            <div className="crpt-suz-dialog-fields" key={unit.id}>
+              <TextField
+                size="small"
+                label={`Код агрегата ${index + 1}`}
+                value={unit.parent}
+                disabled={busy}
+                onChange={(event) => updateUnit(unit.id, { parent: event.target.value })}
+              />
+              <TextField
+                size="small"
+                label={`Вместимость агрегата ${index + 1}`}
+                value={unit.capacity}
+                disabled={busy}
+                inputProps={{ inputMode: 'numeric' }}
+                helperText="По умолчанию равна числу вложений"
+                onChange={(event) => updateUnit(unit.id, { capacity: event.target.value })}
+              />
+              <TextField
+                multiline
+                minRows={3}
+                maxRows={8}
+                label={`Коды вложений агрегата ${index + 1}`}
+                value={unit.codes}
+                disabled={busy}
+                onChange={(event) => updateUnit(unit.id, { codes: event.target.value })}
+              />
+              {units.length > 1 && (
+                <Button
+                  disabled={busy}
+                  onClick={() =>
+                    setUnits((current) => current.filter((entry) => entry.id !== unit.id))
+                  }
+                >
+                  Убрать агрегат {index + 1}
+                </Button>
+              )}
+            </div>
+          ))}
+          <Button
+            disabled={busy || units.length >= 30_000}
+            onClick={() => setUnits((current) => [...current, emptyUnit()])}
+          >
+            Добавить агрегат
+          </Button>
+        </>
+      )}
       <div className="crpt-suz-dialog-fields">
-        <TextField
-          multiline
-          minRows={3}
-          maxRows={8}
-          label="Новые полные коды маркировки"
-          value={newCodes}
-          disabled={busy}
-          onChange={(event) => setNewCodes(event.target.value)}
-        />
-        <TextField
-          multiline
-          minRows={3}
-          maxRows={8}
-          label={
-            kind === 'RESORT' || kind === 'DIVISIONMARK'
-              ? 'Исходные полные коды маркировки'
-              : 'Исходные коды идентификации'
-          }
-          value={oldCodes}
-          disabled={busy}
-          onChange={(event) => setOldCodes(event.target.value)}
-        />
+        {kind !== 'AGGREGATION' && (
+          <TextField
+            multiline
+            minRows={3}
+            maxRows={8}
+            label={paired ? 'Новые полные коды маркировки' : 'Полные коды маркировки'}
+            value={newCodes}
+            disabled={busy}
+            onChange={(event) => setNewCodes(event.target.value)}
+          />
+        )}
+        {paired && (
+          <TextField
+            multiline
+            minRows={3}
+            maxRows={8}
+            label={
+              kind === 'RESORT' || kind === 'DIVISIONMARK'
+                ? 'Исходные полные коды маркировки'
+                : 'Исходные коды идентификации'
+            }
+            value={oldCodes}
+            disabled={busy}
+            onChange={(event) => setOldCodes(event.target.value)}
+          />
+        )}
+        {(kind === 'DROPOUT' || kind === 'AGGREGATION') && (
+          <TextField
+            multiline
+            minRows={3}
+            maxRows={8}
+            label="Дополнительные атрибуты (JSON)"
+            value={attributesJson}
+            disabled={busy}
+            onChange={(event) => setAttributesJson(event.target.value)}
+          />
+        )}
       </div>
       {!group && (
         <Alert severity="info">Для подключённых товарных групп этот вид отчёта недоступен.</Alert>
@@ -317,7 +556,14 @@ export function CrptSuzSpecialReports({
       {task.isError && !receipt && <Alert severity="error">{task.error.message}</Alert>}
       <Button
         variant="contained"
-        disabled={busy || !group || !newCodes.trim() || !oldCodes.trim()}
+        disabled={
+          busy ||
+          !group ||
+          (kind === 'AGGREGATION'
+            ? units.some((unit) => !unit.parent.trim() || !unit.codes.trim())
+            : !newCodes.trim()) ||
+          (paired && !oldCodes.trim())
+        }
         onClick={() => task.mutate({ type: 'prepare' })}
       >
         Подготовить отчёт
@@ -340,7 +586,7 @@ export function CrptSuzSpecialReports({
                 <tr>
                   <th>Отчёт</th>
                   <th>Группа</th>
-                  <th>Пар кодов</th>
+                  <th>Кодов или пар</th>
                   <th>Состояние</th>
                   <th>Действия</th>
                 </tr>

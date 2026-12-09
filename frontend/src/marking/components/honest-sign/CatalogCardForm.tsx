@@ -33,12 +33,14 @@ import { Skeleton } from "@marking/components/ui/skeleton";
 import {
     useCatalogAttributes,
     useCatalogCategories,
+    useCatalogSubmissionHistorySession,
     catalogKeys,
 } from "@marking/hooks/use-honest-sign-catalog";
 import { catalogApiService } from "@marking/lib/honest-sign/catalogApiService";
 import {
     buildCatalogCardRequest,
     catalogGtinError,
+    generateSandboxCatalogGtin,
     catalogLayerCompletion,
     createCatalogFormSchema,
     emptyCatalogForm,
@@ -184,6 +186,8 @@ export function CatalogCardForm({
         resumeEditorState?.step === 2 && Boolean(initialValues.photoUrl || initialValues.images.length),
     );
     const [gtinVisited, setGtinVisited] = useState(false);
+    const [testGtin, setTestGtin] = useState(initialCard?.sandboxTestGtin ? initialCard.gtin : "");
+    const session = useCatalogSubmissionHistorySession(companyId, !readOnly);
     const [savedStep, setSavedStep] = useState<number>(resumeEditorState?.step ?? 0);
     const [step, setStep] = useState(savedStep);
     const wizard = !readOnly && (!submissionId || Boolean(resumeEditorState));
@@ -403,6 +407,7 @@ export function CatalogCardForm({
     const submit = async (request: CatalogCardRequest, send = false) => {
         const scope = captureMarkingScope();
         if (inFlight.current || readOnly) return;
+        if (testGtin && request.gtin === testGtin) request = { ...request, sandboxTestGtin: true };
         if (onStage && !request.editorState) {
             if (duplicateGtin || gtinLookup.isWaiting) return;
             onStage(request);
@@ -772,6 +777,21 @@ export function CatalogCardForm({
                                     }
                                 />
                             )}
+                        {field === "gtin" && existingGtin && !identityLocked &&
+                            session.data?.isNationalCatalogSandbox && productGroupCode &&
+                            ![3, 12, 16].includes(productGroupCode) && (
+                                <Button type="button" variant="outline" size="sm" disabled={locked}
+                                    onClick={() => {
+                                        const generated = generateSandboxCatalogGtin();
+                                        setTestGtin(generated);
+                                        form.setValue("gtin", generated, { shouldDirty: true, shouldValidate: true });
+                                    }}>
+                                    {t("honestSign.catalog.testGtin")}
+                                </Button>
+                            )}
+                        {field === "gtin" && testGtin && gtin === testGtin && (
+                            <p className="text-xs text-muted-foreground">{t("honestSign.catalog.testGtinHelp")}</p>
+                        )}
                         {field === "brand" && (
                             <CatalogBrandLookup
                                 companyId={companyId}

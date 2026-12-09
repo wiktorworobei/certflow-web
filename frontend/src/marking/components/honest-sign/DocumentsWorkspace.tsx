@@ -642,7 +642,6 @@ function SingleDocumentsWorkspace({
             const signature = await cryptoProSignatureService.signDetached({
                 thumbprint: selectedThumbprint,
                 message: JSON.stringify(body),
-                cadesType: scope.crpt.environment ? "bes" : undefined,
             });
             if (!mountedRef.current) return;
             assertMarkingScope(scope);

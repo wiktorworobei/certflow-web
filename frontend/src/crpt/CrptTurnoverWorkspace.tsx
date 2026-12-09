@@ -88,6 +88,12 @@ const journalSortOptions: Record<TurnoverJournalSort, string> = {
 };
 const titleOf = (type: string) => turnoverNames[type] ?? type;
 const groupName = (group: string) => PRODUCT_GROUP_LABELS[group] ?? group;
+const operationTitles = {
+  Introduction: ['Ввод в оборот', 'Журнал ввода в оборот'],
+  Withdrawal: ['Вывод из оборота', 'Журнал вывода из оборота'],
+  DirectDocument: ['Другие документы', 'Журнал других документов'],
+  Eaeu: ['Отгрузка и приёмка в ЕАЭС', 'Журнал ЕАЭС'],
+};
 const normaliseThumbprint = (value: string) => value.replace(/[^a-f0-9]/gi, '').toUpperCase();
 const receiptErrors: Record<string, string> = {
   'error.honest_sign_turnover_outcome_unknown':
@@ -259,6 +265,7 @@ export function CrptTurnoverWorkspace({
   );
   const selectedType = eligibleTypes.some((item) => item.documentType === type) ? type : '';
   const structured = hasStructuredTurnover(selectedType, group);
+  const csv = selectedType === 'EAS_GTIN_CROSSBORDER_EXPORT_CSV';
   const jsonMode = useJson || !structured;
   const metadataNeeded = needsTurnoverMetadata(selectedType, group) && !jsonMode;
   const dirty =
@@ -373,6 +380,7 @@ export function CrptTurnoverWorkspace({
           documentJson,
         },
         fromLogistics ? logisticsOperationId : undefined,
+        operation,
       );
       assertScope(scope);
       return result;
@@ -503,7 +511,7 @@ export function CrptTurnoverWorkspace({
     <section className="crpt-panel">
       <div className="crpt-panel-heading">
         <div>
-          <h2>{operation === 'Introduction' ? 'Ввод в оборот' : 'Вывод из оборота'}</h2>
+          <h2>{operationTitles[operation][0]}</h2>
           {caps && <p>ИНН участника {caps.participantInn}</p>}
         </div>
       </div>
@@ -616,7 +624,7 @@ export function CrptTurnoverWorkspace({
               )}
               {jsonMode ? (
                 <TextField
-                  label="JSON документа"
+                  label={csv ? 'CSV документа' : 'JSON документа'}
                   value={manualJson}
                   onChange={(event) => {
                     setManualJson(event.target.value);
@@ -626,7 +634,11 @@ export function CrptTurnoverWorkspace({
                   fullWidth
                   multiline
                   minRows={8}
-                  helperText="Передайте тело выбранного документа. Для вложенных упаковок укажите состав в JSON."
+                  helperText={
+                    csv
+                      ? 'Загрузите исходный CSV версии 2 в UTF-8. Подпись сохранит порядок строк и разделители.'
+                      : 'Передайте тело выбранного документа. Для вложенных упаковок укажите состав в JSON.'
+                  }
                 />
               ) : (
                 <>
@@ -692,10 +704,14 @@ export function CrptTurnoverWorkspace({
               <div className="crpt-toolbar">
                 {!fromLogistics && (
                   <Button component="label" variant="outlined" disabled={busy}>
-                    {jsonMode ? 'Загрузить JSON' : 'Загрузить CSV или TXT'}
+                    {csv ? 'Загрузить CSV' : jsonMode ? 'Загрузить JSON' : 'Загрузить CSV или TXT'}
                     <input
                       type="file"
-                      accept={jsonMode ? '.json,application/json' : '.csv,.txt,text/csv,text/plain'}
+                      accept={
+                        jsonMode && !csv
+                          ? '.json,application/json'
+                          : '.csv,.txt,text/csv,text/plain'
+                      }
                       className="sr-only"
                       disabled={busy}
                       onChange={(event) => {
@@ -741,12 +757,7 @@ export function CrptTurnoverWorkspace({
           <TurnoverError error={prepare.error} />
         </form>
       ) : (
-        <section
-          className="space-y-3 pt-4"
-          aria-label={
-            operation === 'Introduction' ? 'Журнал ввода в оборот' : 'Журнал вывода из оборота'
-          }
-        >
+        <section className="space-y-3 pt-4" aria-label={operationTitles[operation][1]}>
           <form
             className="space-y-3"
             aria-label="Фильтры журнала"
@@ -1036,7 +1047,13 @@ export function CrptTurnoverWorkspace({
                       onClick={() => setPreview((value) => !value)}
                       aria-expanded={preview}
                     >
-                      {preview ? 'Скрыть JSON' : 'Показать JSON для подписи'}
+                      {receipt.documentType.endsWith('_CSV')
+                        ? preview
+                          ? 'Скрыть CSV'
+                          : 'Показать CSV для подписи'
+                        : preview
+                          ? 'Скрыть JSON'
+                          : 'Показать JSON для подписи'}
                     </Button>
                     {preview && (
                       <pre className="max-h-56 overflow-auto rounded-md bg-muted p-3 text-xs">

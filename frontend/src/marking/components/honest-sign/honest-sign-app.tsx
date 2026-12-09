@@ -39,7 +39,7 @@ function HonestSignWorkspace({ companyId, catalogOnly = false, catalogWorkspace,
     const { t } = useTranslation();
     const [journalOpen, setJournalOpen] = useState(false);
     const app = useMarkingApp(companyId, catalogOnly);
-    const connectivity = useHonestSignConnectivity(companyId, app.isAuthorized && !catalogOnly && !journalOpen);
+    const connectivity = useHonestSignConnectivity(companyId, app.isAuthorized && !journalOpen);
     const openJournal = !catalogOnly && (
         <Button variant="outline" size="sm" onClick={() => setJournalOpen(true)}>
             <History className="size-4" aria-hidden="true" />
@@ -110,7 +110,7 @@ function HonestSignWorkspace({ companyId, catalogOnly = false, catalogWorkspace,
                                 />
                                 {t("honestSign.connected")}
                             </Badge>
-                            {!catalogOnly && <Badge
+                            <Badge
                                 variant="outline"
                                 className="gap-1 bg-background/70"
                             >
@@ -137,7 +137,7 @@ function HonestSignWorkspace({ companyId, catalogOnly = false, catalogWorkspace,
                                       : t(
                                             "honestSign.connectivity.unavailable",
                                         )}
-                            </Badge>}
+                            </Badge>
                         </div>
                         <p className="mt-1 text-sm text-muted-foreground">
                             {catalogOnly ? workspaceDescription ?? 'Описание товара, характеристики, модерация и подписание карточки.' : t("honestSign.description")}

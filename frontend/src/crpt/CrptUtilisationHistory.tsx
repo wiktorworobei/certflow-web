@@ -59,6 +59,9 @@ const kindLabels: Record<string, string> = {
   DIVISIONMARK: 'Нанесение после разделения',
   REMARK: 'Перемаркировка',
   SPLITMARK: 'Нанесение после расформирования набора',
+  DROPOUT: 'Отбраковка кодов',
+  AGGREGATION: 'Агрегация в СУЗ',
+  SURPLUS_POSTING: 'Принятие КИ к учёту',
 };
 const statusLabels: Record<string, string> = {
   SUCCESS: 'Выполнен',

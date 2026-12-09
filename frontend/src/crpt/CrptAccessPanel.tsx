@@ -4,6 +4,7 @@ import { Alert, Button, Checkbox, FormControlLabel, MenuItem, TextField } from '
 import { RefreshRounded, VerifiedOutlined } from '@mui/icons-material';
 import { cryptoProSignatureService } from '../marking/lib/honest-sign/cryptoProSignatureService';
 import { crptApi, type AccessPreparation } from './api';
+import { CrptAccessHistory } from './CrptAccessHistory';
 import { captureCrptEnvironment, assertCrptEnvironment } from './environment';
 
 export function CrptAccessPanel({
@@ -16,6 +17,8 @@ export function CrptAccessPanel({
   onBusyChange: (busy: boolean) => void;
 }) {
   const [received, setReceived] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [historyBusy, setHistoryBusy] = useState(false);
   const [filter, setFilter] = useState('');
   const [applied, setApplied] = useState('');
   const [page, setPage] = useState(1);
@@ -91,6 +94,25 @@ export function CrptAccessPanel({
   const list = received
     ? (accounts.data?.linked_gtins ?? [])
     : (accounts.data?.linked_accounts ?? []);
+  if (historyOpen)
+    return (
+      <>
+        <Button disabled={historyBusy} onClick={() => setHistoryOpen(false)}>
+          К документам доступа
+        </Button>
+        <CrptAccessHistory
+          selectedThumbprint={selectedThumbprint}
+          onBusyChange={(value) => {
+            setHistoryBusy(value);
+            onBusyChange(value);
+          }}
+          onChanged={() => {
+            reset();
+            void accounts.refetch();
+          }}
+        />
+      </>
+    );
   return (
     <div className="crpt-access-grid">
       <section className="crpt-panel">
@@ -99,6 +121,9 @@ export function CrptAccessPanel({
             <h2>Доступ к карточкам</h2>
             <p>Полный доступ или выбранные коды товаров для другой компании.</p>
           </div>
+          <Button disabled={busy} onClick={() => setHistoryOpen(true)}>
+            История и пакетная подпись
+          </Button>
         </div>
         <Alert severity="info">
           Субаккаунт сможет использовать коды товаров для заказа маркировки и ввода в оборот.

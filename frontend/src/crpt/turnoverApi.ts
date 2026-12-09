@@ -2,6 +2,7 @@ import { apiClient, toHttpError } from '../marking/lib/honest-sign/httpClient';
 import type {
   TurnoverCapabilities,
   TurnoverCodeInfo,
+  TurnoverOperation,
   TurnoverReceipt,
   TurnoverState,
 } from './turnover';
@@ -71,13 +72,31 @@ export const turnoverApi = {
   prepare: (
     body: { requestId: string; productGroup: string; documentType: string; documentJson: string },
     logisticsOperationId?: string,
-  ) =>
-    request(() =>
+    operation?: TurnoverOperation,
+  ) => {
+    if (operation === 'DirectDocument') {
+      const { documentType, ...payload } = body;
+      return request(() =>
+        apiClient.post<TurnoverReceipt>(
+          '/api/honest-sign/direct-documents/prepare',
+          { ...payload, kind: documentType },
+          { timeout },
+        ),
+      );
+    }
+    if (operation === 'Eaeu')
+      return request(() =>
+        apiClient.post<TurnoverReceipt>('/api/honest-sign/true-api/eaeu/prepare', body, {
+          timeout,
+        }),
+      );
+    return request(() =>
       apiClient.post<TurnoverReceipt>(`${base}/prepare`, body, {
         timeout,
         params: logisticsOperationId ? { logisticsOperationId } : undefined,
       }),
-    ),
+    );
+  },
   submit: (
     id: string,
     body: { payloadHash: string; signature: string; certificateThumbprint: string },

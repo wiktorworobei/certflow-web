@@ -287,6 +287,14 @@ export function catalogFailureRecoveryNotice(
     return gtinConflict ? "conflictReceiptFound" : "unknownAfterError";
 }
 
+export function generateSandboxCatalogGtin() {
+    const digits = crypto.getRandomValues(new Uint8Array(10));
+    const base = "046" + Array.from(digits, (digit) => digit % 10).join("");
+    const sum = Array.from(base).reduce((total, digit, index) =>
+        total + Number(digit) * (index % 2 === 0 ? 3 : 1), 0);
+    return base + ((10 - sum % 10) % 10);
+}
+
 export function catalogGtinError(value: string) {
     if (!value) return "gtinRequired";
     if (!/^\d+$/.test(value)) return "gtinDigits";
@@ -695,7 +703,7 @@ export function createCatalogFormSchema(
                         ["setGtins", index, "gtin"],
                         "setComponentTypeInvalid",
                     );
-                if (!positiveInteger(item.quantity))
+                if (item.quantity !== "0" && !positiveInteger(item.quantity))
                     issue(["setGtins", index, "quantity"]);
                 if (
                     values.gtin &&

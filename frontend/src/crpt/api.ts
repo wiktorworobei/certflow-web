@@ -3,6 +3,10 @@ import type {
   CatalogCardRequest,
   CatalogSubmission,
   CatalogProduct,
+  CatalogFeedMessage,
+  CatalogOperation,
+  CatalogSigningData,
+  CatalogSignRequest,
 } from '../marking/lib/honest-sign/catalogTypes';
 
 const root = '/api/honest-sign/catalog';
@@ -27,6 +31,23 @@ export type BulkResult = {
   submission: CatalogSubmission | null;
   error: string | null;
 };
+export type BatchFeedReceipt = {
+  requestId: string;
+  feedId: string | null;
+  providerStatus: string | null;
+  items: {
+    submissionId: string;
+    gtin: string;
+    goodId: number | null;
+    state: string;
+    errors: CatalogFeedMessage[];
+  }[];
+  unassignedErrors: CatalogFeedMessage[];
+};
+type BatchSignature = Omit<CatalogSignRequest, 'requestId' | 'certificateThumbprint'> & {
+  submissionId: string;
+};
+type BatchSignReceipt = { requestId: string; items: CatalogOperation[] };
 export type Account = {
   account_inn?: string;
   account_name?: string;
@@ -37,6 +58,38 @@ export type Account = {
   gtin?: string;
 };
 export const crptApi = {
+  batchFeed: (requestId: string, items: { submissionId: string; expectedVersion: string }[]) =>
+    call(() =>
+      apiClient.post<BatchFeedReceipt>(
+        `${root}/feed/batch`,
+        { requestId, items },
+        { timeout: 120000 },
+      ),
+    ),
+  batchFeedReceipt: (requestId: string, refresh = true) =>
+    call(() =>
+      apiClient.get<BatchFeedReceipt | null>(`${root}/feed/batch/${requestId}`, {
+        params: { refresh },
+      }),
+    ),
+  prepareSignBatch: (submissionIds: string[]) =>
+    call(() =>
+      apiClient.post<{ submissionId: string; data: CatalogSigningData }[]>(
+        `${root}/sign/batch/prepare`,
+        { submissionIds, publicationAgreement: true },
+        { timeout: 310000 },
+      ),
+    ),
+  signBatch: (requestId: string, certificateThumbprint: string, items: BatchSignature[]) =>
+    call(() =>
+      apiClient.post<BatchSignReceipt>(
+        `${root}/sign/batch`,
+        { requestId, certificateThumbprint, items },
+        { timeout: 310000 },
+      ),
+    ),
+  signBatchReceipt: (requestId: string) =>
+    call(() => apiClient.get<BatchSignReceipt | null>(`${root}/sign/batch/${requestId}`)),
   search: (gtins: string, signal?: AbortSignal) =>
     call(() => apiClient.get<CatalogProduct[]>(`${root}/search`, { params: { gtins }, signal })),
   bulkDrafts: (cards: CatalogCardRequest[]) =>

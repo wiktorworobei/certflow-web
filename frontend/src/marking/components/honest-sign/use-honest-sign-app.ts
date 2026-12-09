@@ -230,7 +230,8 @@ export function useMarkingApp(companyId: string, catalogOnly = false) {
     ) => {
         invalidateCodesView();
         clearOrdersFilters(companyId);
-        const queries = { queryKey: [...honestSignKeys.all, companyId] };
+        // CrptScope owns a dedicated cache for this company and environment.
+        const queries = catalogOnly ? {} : { queryKey: [...honestSignKeys.all, companyId] };
         void queryClient.cancelQueries(queries);
         queryClient.removeQueries(queries);
         useUtilisationReportsStore.getState().clearReports(companyId);

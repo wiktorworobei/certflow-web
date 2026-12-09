@@ -343,7 +343,6 @@ export function UtilisationBatchWorkspace({
                         {
                             thumbprint: selectedThumbprint,
                             message: payloadJson,
-                            cadesType: scope.crpt.environment ? "bes" : undefined,
                         },
                     );
                     if (!mounted.current) return;
