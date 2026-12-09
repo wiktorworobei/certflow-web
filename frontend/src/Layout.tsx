@@ -128,6 +128,12 @@ export function Layout() {
       onChange={(event) => {
         dispatch(selectFirm(event.target.value));
         setMobileOpen(false);
+        if (
+          pathname === '/team' ||
+          (pathname === '/settings' &&
+            new URLSearchParams(location.search).get('tab') === 'company')
+        )
+          return;
         navigate(currentModule === '/crpt' ? markingHome : (currentModule ?? '/overview'));
       }}
     >

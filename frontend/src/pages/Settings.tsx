@@ -1,3 +1,4 @@
+import { CompanyEditButton, CompanySettings } from './CompanyEditor';
 import { TeamEditor } from './TeamEditor';
 import type { TeamUser } from '../types';
 import { useState } from 'react';
@@ -18,7 +19,7 @@ import { DesktopSessions } from '../DesktopSessions';
 export function Team() {
   const { firmId, firm, isAdmin, user } = useWorkspace(); const notify = useNotify();
   const [editing, edit] = useState<{ member: TeamUser; firmId: string } | null>(null);
-  const { data, isLoading, error, refetch } = api.useTeamQuery(firmId, { skip: !isAdmin });
+  const { currentData: data, isFetching: isLoading, error, refetch } = api.useTeamQuery(firmId, { skip: !isAdmin });
   const [create, { isLoading: creating }] = api.useCreateUserMutation();
   const [open, setOpen] = useState(false); const [formError, setFormError] = useState('');
   const blank = { userName: '', displayName: '', email: '', password: '', role: 'Manager' as Role };
@@ -29,7 +30,7 @@ export function Team() {
     catch (e) { setFormError(errorMessage(e)); }
   }
   if (!isAdmin) return <Alert severity="warning">Управление участниками доступно администратору компании.</Alert>;
-  return <><PageTitle eyebrow="СОВМЕСТНАЯ РАБОТА" title="Команда" subtitle={`Компания «${firm?.name}»${user?.isProjectAdmin ? " · Выберите другую компанию в верхней панели, чтобы открыть её команду." : " · Настройте доступ участников."}`}><Button variant="contained" startIcon={<AddRounded/>} onClick={() => { setForm(blank); setFormError(''); setOpen(true); }}>Добавить участника</Button></PageTitle>
+  return <><PageTitle eyebrow="СОВМЕСТНАЯ РАБОТА" title="Команда" subtitle={`Компания «${firm?.name}»${user?.isProjectAdmin ? " · Выберите другую компанию в верхней панели, чтобы открыть её команду." : " · Настройте доступ участников."}`}><CompanyEditButton key={firmId}/><Button variant="contained" startIcon={<AddRounded/>} onClick={() => { setForm(blank); setFormError(''); setOpen(true); }}>Добавить участника</Button></PageTitle>
     <Paper className="table-card">{isLoading ? <Loading/> : error ? <div style={{ padding: 24 }}><ErrorState error={error} retry={refetch}/></div> : !data?.length ? <EmptyState title="Участников пока нет"/> : <TableContainer className="responsive-table team-table"><Table aria-label="Участники команды"><TableHead><TableRow><TableCell>УЧАСТНИК</TableCell><TableCell>ЛОГИН</TableCell><TableCell>ЭЛЕКТРОННАЯ ПОЧТА</TableCell><TableCell>РОЛЬ</TableCell><TableCell align="right">ДЕЙСТВИЯ</TableCell></TableRow></TableHead><TableBody>{data.map(user => <TableRow key={user.id}><TableCell className="responsive-table-title"><div className="document-name"><Avatar sx={{ width: 36, height: 36, bgcolor: 'var(--accent-soft)', color: 'var(--accent-text)', fontSize: 14 }}>{user.displayName.slice(0, 1).toUpperCase()}</Avatar><strong>{user.displayName}</strong></div></TableCell><TableCell data-label="Логин">{user.userName}</TableCell><TableCell data-label="Электронная почта">{user.email || '—'}</TableCell><TableCell data-label="Роль"><Chip label={user.isProjectAdmin ? "Администратор проекта" : user.role === "Admin" ? "Администратор компании" : roleLabels[user.role]} size="small" variant="outlined" sx={{ fontSize: 12, borderColor: 'var(--border)' }}/></TableCell><TableCell align="right" data-label="Действия"><Button size="small" variant="outlined" aria-label={`Редактировать · ${user.displayName}`} onClick={()=>edit({member:user,firmId})}>Редактировать</Button></TableCell></TableRow>)}</TableBody></Table></TableContainer>}</Paper>
     {editing && editing.firmId === firmId && <TeamEditor member={editing.member} close={()=>edit(null)}/>}
     <DesktopSessions firmId={firmId} key={user?.id + ':' + firmId}/>
@@ -41,7 +42,7 @@ export function Team() {
 export function Settings() {
   const { user, firm } = useWorkspace(); const notify = useNotify();
   const [params, setParams] = useSearchParams();
-  const selected = params.get('tab'); const tab = selected === 'appearance' || selected === 'profile' ? selected : 'integrations';
+  const selected = params.get('tab'); const tab = selected === 'company' && user?.isProjectAdmin ? 'company' : selected === 'appearance' || selected === 'profile' ? selected : 'integrations';
   const [currentPassword, setCurrent] = useState(''); const [newPassword, setNew] = useState(''); const [confirm, setConfirm] = useState(''); const [error, setError] = useState(''); const [busy, setBusy] = useState(false);
   async function change(event: React.FormEvent) {
     event.preventDefault(); setError('');
@@ -51,9 +52,10 @@ export function Settings() {
     catch (e) { setError(errorMessage(e)); } finally { setBusy(false); }
   }
   return <><PageTitle eyebrow="ПОД ВАШ РИТМ РАБОТЫ" title="Настройки" subtitle="Подключения, оформление и ваш профиль."/>
-    <Paper className="settings-tabs"><Tabs value={tab} onChange={(_, value) => setParams({ tab: value })} variant="scrollable" scrollButtons="auto" allowScrollButtonsMobile aria-label="Разделы настроек"><Tab id="settings-integrations" aria-controls="settings-panel" value="integrations" label="Интеграции"/><Tab id="settings-appearance" aria-controls="settings-panel" value="appearance" label="Оформление"/><Tab id="settings-profile" aria-controls="settings-panel" value="profile" label="Профиль и безопасность"/></Tabs></Paper>
+    <Paper className="settings-tabs"><Tabs value={tab} onChange={(_, value) => setParams({ tab: value })} variant="scrollable" scrollButtons="auto" allowScrollButtonsMobile aria-label="Разделы настроек"><Tab id="settings-integrations" aria-controls="settings-panel" value="integrations" label="Интеграции"/>{user?.isProjectAdmin && <Tab id="settings-company" aria-controls="settings-panel" value="company" label="Компания"/>}<Tab id="settings-appearance" aria-controls="settings-panel" value="appearance" label="Оформление"/><Tab id="settings-profile" aria-controls="settings-panel" value="profile" label="Профиль и безопасность"/></Tabs></Paper>
     <div id="settings-panel" role="tabpanel" aria-labelledby={`settings-${tab}`}>
     {tab === 'integrations' && <IntegrationConnections/>}
+    {tab === 'company' && <CompanySettings/>}
     {tab === 'appearance' && <AppearanceSettings/>}
     {tab === 'profile' && <div className="settings-grid"><Section title="Профиль"><div className="settings-profile"><Avatar className="profile-avatar" sx={{ width: 56, height: 56, fontSize: 23 }}>{user?.displayName.slice(0, 1).toUpperCase()}</Avatar><div><Typography variant="h6">{user?.displayName}</Typography><Typography color="text.secondary">{user?.userName}</Typography></div></div><dl className="profile-details"><dt>Электронная почта</dt><dd>{user?.email || 'Не указана'}</dd><dt>Компания</dt><dd>{firm?.name}</dd><dt>Права доступа</dt><dd>{firm ? roleLabels[firm.role] : '—'}</dd></dl><div className="settings-firm"><CorporateFareOutlined/><div><strong>Данные вашей компании</strong><p>Документы и справочники доступны её участникам.</p></div></div></Section>
       <Section title="Изменить пароль" subtitle="После изменения потребуется повторный вход на всех устройствах."><form onSubmit={change}><TextField type="password" label="Текущий пароль" autoComplete="current-password" required value={currentPassword} onChange={e => setCurrent(e.target.value)} sx={{ mb: 2.5 }}/><TextField type="password" label="Новый пароль" autoComplete="new-password" required value={newPassword} inputProps={{ minLength: 10, maxLength: 200 }} helperText="От 10 символов, буква, цифра и специальный символ" onChange={e => setNew(e.target.value)} sx={{ mb: 2.5 }}/><TextField type="password" label="Повторите новый пароль" autoComplete="new-password" required value={confirm} onChange={e => setConfirm(e.target.value)} sx={{ mb: 2.5 }}/>{error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}<Button variant="contained" type="submit" disabled={busy}>{busy ? 'Сохраняем…' : 'Изменить пароль'}</Button></form></Section>

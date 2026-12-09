@@ -102,6 +102,13 @@ const sessionSlice = createSlice({
       state.authEpoch++;
       state.workspaceEpoch++;
     },
+    companyUpdated(state, action: PayloadAction<CompanyProfile>) {
+      const company = state.user?.firms.find((f) => f.id === action.payload.id);
+      if (company && state.firmId === company.id && state.user?.isProjectAdmin) {
+        company.name = action.payload.name;
+        company.inn = action.payload.inn;
+      }
+    },
     selectFirm(state, action: PayloadAction<string>) {
       if (
         state.user?.firms.some((firm) => firm.id === action.payload) &&
@@ -114,7 +121,8 @@ const sessionSlice = createSlice({
     },
   },
 });
-export const { authenticated, signedOut, selectFirm } = sessionSlice.actions;
+export type CompanyProfile = { id: string; name: string; inn: string };
+export const { authenticated, signedOut, selectFirm, companyUpdated } = sessionSlice.actions;
 const rawBaseQuery = fetchBaseQuery({
   baseUrl: API_BASE_URL,
   credentials: 'include',
@@ -451,6 +459,13 @@ export const api = createApi({
     team: b.query<TeamUser[], string>({
       query: (id) => firmUrl(id, '/team/'),
       providesTags: ['Team'],
+    }),
+    companyProfile: b.query<CompanyProfile, string>({
+      query: (id) => firmUrl(id, '/profile'),
+      keepUnusedDataFor: 0,
+    }),
+    updateCompany: b.mutation<CompanyProfile, CompanyProfile & { original: CompanyProfile }>({
+      query: ({ id, ...body }) => ({ url: firmUrl(id, '/profile'), method: 'PUT', body }),
     }),
     updateMember: b.mutation<
       TeamUser,
