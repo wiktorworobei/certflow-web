@@ -223,3 +223,55 @@ test('A project administrator stays in the primary company', async ({page}) => {
   await expect(dialog.getByRole('button',{name:'Перевести участника'})).toHaveCount(0);
   expect(changes).toEqual([]);
 });
+
+for (const project of [true, false]) test('Member removal, cancel and restore, project admin = ' + project, async ({page}) => {
+  await workspace(page, project);
+  const target = project ? second : first;
+  const root = '/api/firms/' + target + '/team/';
+  const calls: string[] = [];
+  let removed = false;
+  await page.route('**/api/firms/*/team/**', async route => {
+    const req = route.request();
+    const path = new URL(req.url()).pathname;
+    if (req.method() === 'GET') {
+      return route.fulfill({ json: path === root + (removed ? 'removed' : '') ? [teammate] : [] });
+    }
+    calls.push(req.method() + ' ' + path);
+    removed = req.method() === 'DELETE';
+    return route.fulfill({ status: 204 });
+  });
+  await page.goto('/#/team');
+  if (project) await page.getByRole('combobox', {name:'Компания',exact:true}).selectOption(second);
+  const button = page.getByRole('button', {name:'Удалить · Тестовый участник'});
+  await button.click();
+  const confirm = page.getByRole('dialog');
+  await expect(confirm).toContainText(project ? 'Пример' : 'Реформат');
+  await expect(confirm).toContainText(teammate.userName);
+  await confirm.getByRole('button', {name:'Отмена'}).click();
+  await expect(confirm).toHaveCount(0);
+  expect(calls).toEqual([]);
+  await button.click();
+  await confirm.getByRole('button', {name:'Удалить участника'}).click();
+  await expect(page.getByText('Участников пока нет')).toBeVisible();
+  await page.getByRole('tab', {name:'Удалённые'}).click();
+  await expect(page.getByRole('button', {name:'Редактировать · Тестовый участник'})).toHaveCount(0);
+  await page.getByRole('button', {name:'Восстановить · Тестовый участник'}).click();
+  await confirm.getByRole('button', {name:'Восстановить доступ'}).click();
+  await expect(page.getByText('Удалённых участников нет')).toBeVisible();
+  await page.getByRole('tab', {name:'Активные'}).click();
+  await expect(button).toBeVisible();
+  expect(calls).toEqual(['DELETE ' + root + teammate.id, 'POST ' + root + teammate.id + '/restore']);
+});
+
+test('Local administrators cannot edit project administrators or remove themselves', async ({page}) => {
+  await workspace(page,false);
+  await page.route('**/api/firms/*/team/**', route => route.fulfill({ json: [
+    {...teammate, role:'Admin', isProjectAdmin:true},
+    {...teammate, role:'Admin', id:'22222222-2222-4222-8222-222222222222', displayName:'Мой профиль'},
+  ] }));
+  await page.goto('/#/team');
+  await expect(page.getByText('Только для администратора проекта')).toBeVisible();
+  await expect(page.getByRole('button',{name:'Редактировать · Мой профиль'})).toBeVisible();
+  await expect(page.getByRole('button',{name:/^Удалить · /})).toHaveCount(0);
+  await expect(page.getByRole('button',{name:'Редактировать · Тестовый участник'})).toHaveCount(0);
+});

@@ -1,25 +1,23 @@
 import { CompanyEditButton, CompanySettings } from './CompanyEditor';
-import { TeamEditor } from './TeamEditor';
-import type { TeamUser } from '../types';
+import { TeamDirectory } from './TeamDirectory';
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Alert, Avatar, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, Grid, MenuItem, Paper, Tab, Tabs, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField, Typography } from '@mui/material';
+import { Alert, Avatar, Button, Dialog, DialogActions, DialogContent, DialogTitle, Grid, MenuItem, Paper, Tab, Tabs, TextField, Typography } from '@mui/material';
 import { AddRounded } from '@mui/icons-material';
 import { VerifiedUserOutlined } from '@mui/icons-material';
 import { CorporateFareOutlined } from '@mui/icons-material';
 import { api, authRequest } from '../store';
 import { signOutEverywhereInBrowser } from '../workspaceAccess';
-import { EmptyState, ErrorState, Loading, PageTitle, Section, useNotify, useWorkspace } from '../common';
+import { PageTitle, Section, useNotify, useWorkspace } from '../common';
 import { errorMessage, roleLabels, type Role } from '../types';
 import { AppearanceSettings } from '../AppearanceSettings';
 import { IntegrationConnections } from '../IntegrationConnections';
 import { CertificateSettings } from '../CertificateSettings';
-import { DesktopSessions } from '../DesktopSessions';
 
 export function Team() {
   const { firmId, firm, isAdmin, user } = useWorkspace(); const notify = useNotify();
-  const [editing, edit] = useState<{ member: TeamUser; firmId: string } | null>(null);
-  const { currentData: data, isFetching: isLoading, error, refetch } = api.useTeamQuery(firmId, { skip: !isAdmin });
+  const [teamParams, setTeamParams] = useSearchParams();
+  const removed = teamParams.get('tab') === 'removed';
   const [create, { isLoading: creating }] = api.useCreateUserMutation();
   const [open, setOpen] = useState(false); const [formError, setFormError] = useState('');
   const blank = { targetFirmId: firmId, userName: '', displayName: '', email: '', password: '', role: 'Manager' as Role };
@@ -32,6 +30,7 @@ export function Team() {
     try {
       await create({ firmId, ...form, targetFirmId }).unwrap();
       setOpen(false);
+      if (removed && targetFirmId === firmId) setTeamParams({});
       setForm(blank);
       notify(`Участник добавлен в компанию «${target.name}»`);
     }
@@ -39,10 +38,8 @@ export function Team() {
   }
   if (!isAdmin) return <Alert severity="warning">Управление участниками доступно администратору компании.</Alert>;
   return <><PageTitle eyebrow="СОВМЕСТНАЯ РАБОТА" title="Команда" subtitle={`Компания «${firm?.name}»${user?.isProjectAdmin ? " · Выберите другую компанию в верхней панели, чтобы открыть её команду." : " · Настройте доступ участников."}`}>{user?.isProjectAdmin && <Button component={Link} to="/settings?tab=company">Компании</Button>}<CompanyEditButton key={firmId}/><Button variant="contained" startIcon={<AddRounded/>} onClick={() => { setForm(blank); setFormError(''); setOpen(true); }}>Добавить участника</Button></PageTitle>
-    <Paper className="table-card">{isLoading ? <Loading/> : error ? <div style={{ padding: 24 }}><ErrorState error={error} retry={refetch}/></div> : !data?.length ? <EmptyState title="Участников пока нет"/> : <TableContainer className="responsive-table team-table"><Table aria-label="Участники команды"><TableHead><TableRow><TableCell>УЧАСТНИК</TableCell><TableCell>ЛОГИН</TableCell><TableCell>ЭЛЕКТРОННАЯ ПОЧТА</TableCell><TableCell>РОЛЬ</TableCell><TableCell align="right">ДЕЙСТВИЯ</TableCell></TableRow></TableHead><TableBody>{data.map(user => <TableRow key={user.id}><TableCell className="responsive-table-title"><div className="document-name"><Avatar sx={{ width: 36, height: 36, bgcolor: 'var(--accent-soft)', color: 'var(--accent-text)', fontSize: 14 }}>{user.displayName.slice(0, 1).toUpperCase()}</Avatar><strong>{user.displayName}</strong></div></TableCell><TableCell data-label="Логин">{user.userName}</TableCell><TableCell data-label="Электронная почта">{user.email || '—'}</TableCell><TableCell data-label="Роль"><Chip label={user.isProjectAdmin ? "Администратор проекта" : user.role === "Admin" ? "Администратор компании" : roleLabels[user.role]} size="small" variant="outlined" sx={{ fontSize: 12, borderColor: 'var(--border)' }}/></TableCell><TableCell align="right" data-label="Действия"><Button size="small" variant="outlined" aria-label={`Редактировать · ${user.displayName}`} onClick={()=>edit({member:user,firmId})}>Редактировать</Button></TableCell></TableRow>)}</TableBody></Table></TableContainer>}</Paper>
-    {editing && editing.firmId === firmId && <TeamEditor member={editing.member} close={()=>edit(null)}/>}
-    <DesktopSessions firmId={firmId} key={user?.id + ':' + firmId}/>
-    <div className="role-grid">{([['Admin', 'Документы, справочники и добавление участников'], ['Manager', 'Создание, изменение, согласование и выгрузка документов'], ['Viewer', 'Просмотр документов и скачивание файлов']] as const).map(([role, description]) => <div key={role}><VerifiedUserOutlined fontSize="small"/><div><strong>{roleLabels[role]}</strong><p>{description}</p></div></div>)}</div>
+    <TeamDirectory key={firmId} removed={removed} onTab={showRemoved=>setTeamParams(showRemoved ? {tab:'removed'} : {})}/>
+    <div className="role-grid">{([['Admin', 'Документы, справочники и управление участниками компании'], ['Manager', 'Создание, изменение, согласование и выгрузка документов'], ['Viewer', 'Просмотр документов и скачивание файлов']] as const).map(([role, description]) => <div key={role}><VerifiedUserOutlined fontSize="small"/><div><strong>{roleLabels[role]}</strong><p>{description}</p></div></div>)}</div>
     <Dialog open={open} onClose={() => !creating && setOpen(false)} maxWidth="sm" fullWidth><form onSubmit={submit}><DialogTitle>Новый участник</DialogTitle><DialogContent sx={{ pt: '12px !important' }}><Grid container spacing={2.5}><Grid item xs={12}>
       <TextField select required fullWidth label="Компания" value={form.targetFirmId}
         disabled={!user?.isProjectAdmin || creating}

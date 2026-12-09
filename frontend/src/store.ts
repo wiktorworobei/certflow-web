@@ -476,6 +476,18 @@ export const api = createApi({
       query: (id) => firmUrl(id, '/team/'),
       providesTags: ['Team'],
     }),
+    removedTeam: b.query<TeamUser[], string>({
+      query: (id) => firmUrl(id, '/team/removed'),
+      keepUnusedDataFor: 0,
+      providesTags: ['Team'],
+    }),
+    setMemberActive: b.mutation<void, { firmId: string; id: string; active: boolean }>({
+      query: ({ firmId, id, active }) => ({
+        url: firmUrl(firmId, `/team/${id}${active ? '/restore' : ''}`),
+        method: active ? 'POST' : 'DELETE',
+      }),
+      invalidatesTags: ['Team'],
+    }),
     companies: b.query<CompanyRow[], string>({
       query: (id) => firmUrl(id, '/companies'),
       keepUnusedDataFor: 0,
