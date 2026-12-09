@@ -239,7 +239,7 @@ test('CRPT opens company connection settings from sign-in and saves them only in
   });
 
   await page.goto('/#/crpt?service=catalog');
-  await page.getByRole('button', { name: 'Настроить подключение', exact: true }).click();
+  await page.getByRole('button', { name: 'Настройки компании', exact: true }).click();
   await expect(page).toHaveURL(/view=connection/);
   await expect(page.getByText(/Реквизиты сохраняются для компании «Тестовая компания CRPT»/)).toBeVisible();
   const omsId = page.getByRole('textbox', { name: /^OMS ID/ });
@@ -344,4 +344,40 @@ test('CRPT imports Excel-compatible CSV and saves drafts without publishing', as
   await page.evaluate(() => window.scrollTo(0, 0)); await page.screenshot({ path: '../artifacts/screenshots/crpt-batch.png', fullPage: true });
   await page.getByRole('tab', { name: 'Удаление карточек', exact: true }).click();
   await expect(page.getByRole('link', { name: 'Открыть песочницу ЧЗ', exact: true })).toHaveAttribute('href', 'https://markirovka.sandbox.crptech.ru/');
+});
+
+test('Personal SUZ setup uses the selected certificate and company defaults', async ({page})=>{
+  await crptFixtures(page,false);
+  await installCertificatePluginFixture(page);
+  const personal = '**/crpt/production/honest-sign/personal';
+  const omsId='56789012-1111-4111-8111-111111111111';
+  await page.route(personal,route=>route.fulfill({json:{configured:false,canRegister:false,profile:'Production',participantInn:'1234567890',omsId}}));
+  await page.goto('/#/crpt?service=catalog&environment=production');
+  await page.getByRole('combobox',{name:'Сертификат',exact:true}).selectOption(thumbprint);
+  await expect(page.getByLabel('OMS ID',{exact:true})).toHaveValue(omsId);
+  await expect(page.getByLabel('ИНН участника',{exact:true})).toHaveValue('1234567890');
+  await expect(page.getByText('Подписать и создать устройство')).toHaveCount(0);
+  await page.getByLabel('Connection ID',{exact:true}).fill('55555555-5555-4555-8555-555555555555');
+  await expect(page.getByRole('button',{name:'Войти и сохранить подключение'})).toBeEnabled();
+});
+
+test('Team editor saves a personal override only for the selected member and contour',async({page})=>{
+  await crptFixtures(page);
+  const id='abcd1234-1111-4111-8111-111111111111';
+  await page.route('**/team/',route=>route.fulfill({json:[{id,userName:'tester',displayName:'Специалист',role:'Manager',email:''}]}));
+  const path='/api/firms/'+firmId+'/crpt/production/honest-sign/personal/users/'+id;
+  const defaults={participantInn:'1234567890',omsId:firmId,connectionId:submissionId};
+  let saved: unknown;
+  await page.route('**'+path,route=>{
+    if(route.request().method()==='PUT') saved=route.request().postDataJSON();
+    return route.fulfill({json:{personal:!!saved,...(saved||defaults)}});
+  });
+  await page.goto('/#/team');
+  await page.getByRole('button',{name:'Редактировать · Специалист'}).click();
+  await page.getByRole('tab',{name:'Честный знак'}).click();
+  const dialog=page.getByRole('dialog');
+  await dialog.getByLabel(/^Connection ID/).fill(id);
+  await dialog.getByRole('button',{name:'Сохранить для пользователя'}).click();
+  await expect(dialog.getByText('Личное подключение')).toBeVisible();
+  expect(saved).toEqual({...defaults, connectionId:id});
 });
