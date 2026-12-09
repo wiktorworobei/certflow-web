@@ -6,7 +6,7 @@ export type Status = 'Draft' | 'InReview' | 'Ready' | 'Registered' | 'Suspended'
 export type ArchiveAction = 'archive' | 'purge' | 'restore';
 export type Role = 'Admin' | 'Manager' | 'Viewer';
 export interface Firm { id: string; name: string; inn: string; role: Role }
-export interface Profile { id: string; userName: string; displayName: string; email: string; firms: Firm[] }
+export interface Profile { homeFirmId?: string; isProjectAdmin?: boolean; id: string; userName: string; displayName: string; email: string; firms: Firm[] }
 export interface AuthResponse { accessToken: string; expiresAt: string; user: Profile }
 export interface Party { name: string; inn: string; ogrn: string; kpp: string; country: string; address: string; email: string; phone: string; signatory: string; position: string; shortName: string; legalForm: string; registrationDate: string | null; registrationAuthority: string; managerName: string; managerPosition: string }
 export interface ShippingDocument { name: string; number: string; date: string | null }
@@ -31,7 +31,7 @@ export type LaboratoryRecordKind = 'Laboratory' | 'CertificationBody' | 'Inspect
 export interface LaboratoryRegistryRecord { key: string; rowNumber: number; recordKind: LaboratoryRecordKind; country: string; nationalId: string; name: string; registryStatus: string; accreditationStatus: string; accreditationNumber: string; registeredAt: string | null; validUntil: string | null; legalAddress: string; activityAddress: string; headName: string; phone: string; scope: string; registryUrl: string }
 export interface Laboratory { id: string; firmId: string; name: string; accreditationNumber: string; address: string; details?: LaboratoryDetails; recordKind?: LaboratoryRecordKind; country?: string; accreditationStatus?: string; revision?: string; registrySource?: { fileName: string; sha256: string; importedAtUtc: string; original: LaboratoryRegistryRecord } | null; manuallyEditedFields?: string[]; manuallyEditedAt?: string | null; manuallyEditedBy?: string }
 export interface LaboratoryFilters { firmId: string; search?: string; country?: string; recordKind?: LaboratoryRecordKind | 'All'; status?: string; page?: number; pageSize?: number }
-export interface TeamUser { id: string; userName: string; displayName: string; email: string; role: Role }
+export interface TeamUser { isProjectAdmin?: boolean; id: string; userName: string; displayName: string; email: string; role: Role }
 export interface Integration { id: string; name: string; status: 'NotConfigured' | 'Configured'; description: string }
 export interface OrganizationCandidate { name: string; inn: string; ogrn: string; kpp: string; address: string; type: string; branchType: string; status: string; managerName: string; managerPosition: string; dataInvalid: boolean; shortName: string; legalForm: string; registrationDate: string | null; registrationAuthority: string; standardizedAddress: string; phone?: string; email?: string }
 export interface OrganizationLookupResult { items: OrganizationCandidate[]; retrievedAt: string; fromCache: boolean }

@@ -10,6 +10,7 @@ export type AppSessionResponse = {
     honestSignSessionExpiresAtUtc: string | null;
 };
 
+export type PersonalSetup = { omsId:string; participantInn:string; connectionId:string };
 export type CompleteHonestSignPayload = {
     uuid: string;
     data: string;
@@ -52,10 +53,10 @@ export const authApiService = {
         }
     },
 
-    async getHonestSignChallenge(): Promise<HonestSignChallengeResponse> {
+    async getHonestSignChallenge(personal = false): Promise<HonestSignChallengeResponse> {
         try {
             const response =
-                await apiClient.get<HonestSignChallengeResponse>(CHALLENGE_URL);
+                await apiClient.get<HonestSignChallengeResponse>(personal ? "/api/honest-sign/personal/challenge" : CHALLENGE_URL);
             return response.data;
         } catch (error) {
             throw toHttpError(
@@ -66,12 +67,12 @@ export const authApiService = {
     },
 
     async completeHonestSign(
-        payload: CompleteHonestSignPayload,
+        payload: CompleteHonestSignPayload, settings?: PersonalSetup,
     ): Promise<AppSessionResponse> {
         try {
             const response = await apiClient.post<AppSessionResponse>(
-                SIGN_IN_URL,
-                payload,
+                settings ? "/api/honest-sign/personal/connect" : SIGN_IN_URL,
+                settings ? {settings,auth:payload} : payload,
             );
             return response.data;
         } catch (error) {
@@ -82,15 +83,15 @@ export const authApiService = {
         }
     },
 
-    async signAndSendAuthKey(thumbprint: string): Promise<AppSessionResponse> {
+    async signAndSendAuthKey(thumbprint: string, settings?: PersonalSetup): Promise<AppSessionResponse> {
         const scope = captureMarkingScope();
-        const clientChallenge = await this.getHonestSignChallenge();
+        const clientChallenge = await this.getHonestSignChallenge(!!settings);
         assertMarkingScope(scope);
         const clientSignature = await cryptoProSignatureService.signAttached({
             thumbprint,
             message: clientChallenge.data,
         });
-        const bearerChallenge = await this.getHonestSignChallenge();
+        const bearerChallenge = await this.getHonestSignChallenge(!!settings);
         assertMarkingScope(scope);
         const bearerSignature = await cryptoProSignatureService.signAttached({
             thumbprint,
@@ -104,6 +105,6 @@ export const authApiService = {
             bearerUuid: bearerChallenge.uuid,
             bearerData: normalizeCmsSignature(bearerSignature),
             certificateThumbprint: thumbprint,
-        });
+        },settings);
     },
 };

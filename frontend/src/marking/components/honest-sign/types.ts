@@ -79,6 +79,7 @@ export type BreadcrumbItem = {
 };
 
 export type CertificateOption = {
+    subjectName?: string;
     label: string;
     value: string;
 };

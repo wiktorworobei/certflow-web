@@ -159,6 +159,10 @@ const baseQuery: BaseQueryFn<string | FetchArgs, unknown, FetchBaseQueryError> =
   return current() ? result : stale();
 };
 const firmUrl = (firmId: string, path: string) => `/firms/${firmId}${path}`;
+type MemberTarget = { firmId: string; id: string; environment: 'sandbox' | 'production' };
+type MemberSettings = { omsId: string; connectionId: string; participantInn: string };
+const memberUrl = ({ firmId, id, environment }: MemberTarget) =>
+  firmUrl(firmId, `/crpt/${environment}/honest-sign/personal/users/${id}`);
 export const api = createApi({
   reducerPath: 'api',
   baseQuery,
@@ -447,6 +451,33 @@ export const api = createApi({
     team: b.query<TeamUser[], string>({
       query: (id) => firmUrl(id, '/team/'),
       providesTags: ['Team'],
+    }),
+    updateMember: b.mutation<
+      TeamUser,
+      { firmId: string; id: string; displayName: string; email: string; role: string }
+    >({
+      query: ({ firmId, id, ...body }) => ({
+        url: firmUrl(firmId, `/team/${id}`),
+        method: 'PUT',
+        body,
+      }),
+      invalidatesTags: ['Team'],
+    }),
+    memberConnection: b.query<MemberSettings & { personal: boolean }, MemberTarget>({
+      query: memberUrl,
+      keepUnusedDataFor: 0,
+      providesTags: ['PersonalIntegrations'],
+    }),
+    saveMemberConnection: b.mutation<
+      MemberSettings,
+      MemberTarget & { settings: MemberSettings | null }
+    >({
+      query: ({ settings, ...target }) => ({
+        url: memberUrl(target),
+        method: settings ? 'PUT' : 'DELETE',
+        body: settings ?? undefined,
+      }),
+      invalidatesTags: ['PersonalIntegrations', 'Marking', 'Integrations'],
     }),
     createUser: b.mutation<
       TeamUser,

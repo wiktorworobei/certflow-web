@@ -17,6 +17,7 @@ import {
 } from "@marking/components/honest-sign/utils";
 import { honestSignKeys } from "@marking/hooks/use-honest-sign";
 import {
+    type PersonalSetup,
     type AppSessionResponse,
     authApiService,
 } from "@marking/lib/honest-sign/authApiService";
@@ -823,6 +824,7 @@ export function useMarkingApp(companyId: string, catalogOnly = false) {
             certificates.map((cert) => ({
                 label: cert.name || cert.subjectName || cert.thumbprint,
                 value: cert.thumbprint,
+                subjectName: cert.subjectName,
             })),
         [certificates],
     );
@@ -1140,7 +1142,7 @@ export function useMarkingApp(companyId: string, catalogOnly = false) {
         }
     };
 
-    const onConnectHonestSign = async () => {
+    const onConnectHonestSign = async (settings?: PersonalSetup) => {
         if (!selectedThumbprint) {
             updateStatus(
                 t("honestSign.messages.certificateRequired"),
@@ -1154,7 +1156,7 @@ export function useMarkingApp(companyId: string, catalogOnly = false) {
 
         try {
             const honestSignSession =
-                await authApiService.signAndSendAuthKey(selectedThumbprint);
+                await authApiService.signAndSendAuthKey(selectedThumbprint,settings);
             applyServerSession(honestSignSession);
             if (honestSignSession.hasHonestSignSession) {
                 updateStatus(t("honestSign.messages.connected"), "success");

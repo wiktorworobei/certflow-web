@@ -1,3 +1,7 @@
+import { useState } from "react";
+import { PersonalSetupPanel } from "./PersonalSetupPanel";
+import { captureCrptEnvironment } from "../../../crpt/environment";
+import type { PersonalSetup } from "@marking/lib/honest-sign/authApiService";
 import { BadgeCheck, KeyRound, RefreshCw, Settings2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Notice } from "@marking/components/honest-sign/ui/notice";
@@ -28,7 +32,7 @@ type CertificateLoginProps = {
     statusVariant: StatusVariant;
     onCertificateChange: (thumbprint: string) => void;
     onReload: () => void;
-    onConnect: () => void;
+    onConnect: (settings?:PersonalSetup) => Promise<void>;
     onConfigureConnection?: () => void;
 };
 
@@ -45,6 +49,7 @@ export function CertificateLogin({
     onConfigureConnection,
 }: CertificateLoginProps) {
     const { t } = useTranslation();
+    const [busy, setBusy] = useState(false);
     const hasCertificates = certificates.length > 0;
 
     return (
@@ -90,7 +95,7 @@ export function CertificateLogin({
                             }
                             disabled={
                                 loadingCertificates ||
-                                connecting ||
+                                connecting || busy ||
                                 !hasCertificates
                             }
                         >
@@ -114,7 +119,7 @@ export function CertificateLogin({
                         <Button
                             variant="outline"
                             onClick={onReload}
-                            disabled={loadingCertificates || connecting}
+                            disabled={loadingCertificates || connecting || busy}
                         >
                             <RefreshCw
                                 className={cn(
@@ -126,10 +131,10 @@ export function CertificateLogin({
                             {t("honestSign.certificateLogin.reload")}
                         </Button>
                         <Button
-                            onClick={onConnect}
+                            onClick={() => void onConnect()}
                             disabled={
                                 loadingCertificates ||
-                                connecting ||
+                                connecting || busy ||
                                 !selectedThumbprint
                             }
                         >
@@ -144,15 +149,19 @@ export function CertificateLogin({
                             {statusMessage}
                         </Notice>
                     ) : null}
+                    {captureCrptEnvironment().environment && (
+                        <PersonalSetupPanel key={selectedThumbprint} connecting={connecting} onConnect={onConnect} onBusy={setBusy}
+                          selected={certificates.find(c => c.value === selectedThumbprint)}/>
+                    )}
                     {onConfigureConnection && (
                         <Button
                             type="button"
                             variant="outline"
                             onClick={onConfigureConnection}
-                            disabled={connecting}
+                            disabled={connecting || busy}
                         >
                             <Settings2 className="size-4" aria-hidden="true" />
-                            {t("honestSign.certificateLogin.configureConnection")}
+                            Настройки компании
                         </Button>
                     )}
                 </CardContent>

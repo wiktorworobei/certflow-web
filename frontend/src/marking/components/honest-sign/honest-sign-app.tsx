@@ -83,7 +83,7 @@ function HonestSignWorkspace({ companyId, catalogOnly = false, catalogWorkspace,
                 statusVariant={app.statusVariant}
                 onCertificateChange={app.handleSelectedThumbprintChange}
                 onReload={app.handleReloadCertificates}
-                onConnect={() => void app.onConnectHonestSign()}
+                onConnect={app.onConnectHonestSign}
                 onConfigureConnection={onConfigureConnection}
               />
             </>
