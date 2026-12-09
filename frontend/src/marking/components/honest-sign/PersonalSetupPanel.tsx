@@ -49,8 +49,6 @@ export function PersonalSetupPanel({
   const [working, setWorking] = useState(false);
   const [address, setAddress] = useState('');
   const [connectionId, setConnection] = useState('');
-  const [omsId, setOms] = useState('');
-  const [inn, setInn] = useState('');
   const alive = useRef(false);
   const certificate = certificateInn(selected?.subjectName);
   useEffect(() => {
@@ -62,8 +60,6 @@ export function PersonalSetupPanel({
         if (controller.signal.aborted) return;
         setInfo(data);
         setRegister(data.canRegister);
-        setOms(data.omsId ?? '');
-        setInn(data.participantInn || certificate);
         setOpen(!data.configured);
       })
       .catch((e) => {
@@ -74,8 +70,14 @@ export function PersonalSetupPanel({
       alive.current = false;
       controller.abort();
     };
-  }, [certificate]);
+  }, []);
   if (!info) return error ? <Alert severity="warning">{error}</Alert> : null;
+  if (!info.participantInn || !info.omsId)
+    return (
+      <Alert severity="warning">
+        Сначала укажите ИНН и OMS ID в настройках подключения компании. Это может сделать администратор.
+      </Alert>
+    );
   if (info.personal)
     return (
       <Alert severity="success">
@@ -84,11 +86,7 @@ export function PersonalSetupPanel({
     );
   const busy = connecting || working;
   const mismatch = !!certificate && !!info.participantInn && certificate !== info.participantInn;
-  const valid =
-    !!selected &&
-    !!omsId.trim() &&
-    /^\d{10}(\d{2})?$/.test(inn.trim()) &&
-    (register ? !!address.trim() : !!connectionId.trim());
+  const valid = !!selected && (register ? !!address.trim() : !!connectionId.trim());
   async function submit() {
     if (!selected || !info || !valid || busy) return;
     setError('');
@@ -96,13 +94,8 @@ export function PersonalSetupPanel({
     onBusy(true);
     const scope = captureMarkingScope();
     try {
-      const settings = {
-        omsId: omsId.trim(),
-        participantInn: inn.trim(),
-        connectionId: connectionId.trim(),
-      };
       if (!register) {
-        await onConnect(settings);
+        await onConnect({ connectionId: connectionId.trim() });
         return;
       }
       const payload = JSON.stringify({ address: address.trim(), name: info.deviceName });
@@ -114,12 +107,7 @@ export function PersonalSetupPanel({
       );
       assertMarkingScope(scope);
       if (!alive.current) return;
-      await apiClient.post(endpoint + '/register', {
-        omsId: settings.omsId,
-        participantInn: settings.participantInn,
-        payload,
-        signature,
-      });
+      await apiClient.post(endpoint + '/register', { payload, signature });
       assertMarkingScope(scope);
       if (!alive.current) return;
       setInfo({ ...info, personal: true, configured: true });
@@ -177,33 +165,15 @@ export function PersonalSetupPanel({
               автоматически.
             </Typography>
           )}
-          <TextField
-            size="small"
-            label="ИНН участника"
-            value={inn}
-            disabled={busy || !!info.participantInn}
-            onChange={(e) => setInn(e.target.value)}
-            helperText={
-              info.participantInn
-                ? 'Из настроек компании'
-                : certificate && inn === certificate
-                  ? 'Из выбранного сертификата'
-                  : '10 или 12 цифр'
-            }
-          />
+          <Typography variant="body2" sx={{ overflowWrap: 'anywhere' }}>
+            ИНН компании — {info.participantInn}<br />
+            OMS ID компании — {info.omsId}
+          </Typography>
           {mismatch && (
             <Alert severity="warning">
               ИНН в сертификате отличается от ИНН компании. Проверьте полномочия представителя.
             </Alert>
           )}
-          <TextField
-            size="small"
-            label="OMS ID"
-            value={omsId}
-            disabled={busy || !!info.omsId}
-            onChange={(e) => setOms(e.target.value)}
-            helperText={info.omsId ? 'Из настроек компании' : 'Указан над списком устройств в СУЗ'}
-          />
           {register ? (
             <>
               <TextField
@@ -226,7 +196,7 @@ export function PersonalSetupPanel({
               value={connectionId}
               disabled={busy}
               onChange={(e) => setConnection(e.target.value)}
-              helperText="Столбец «Идентификатор соединения» в СУЗ"
+              helperText="Личный идентификатор соединения из раздела «Устройства» СУЗ заменит общий для вашей учётной записи."
             />
           )}
           {error && <Alert severity="error">{error}</Alert>}

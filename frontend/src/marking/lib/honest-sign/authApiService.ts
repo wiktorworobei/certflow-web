@@ -11,7 +11,7 @@ export type AppSessionResponse = {
     honestSignSessionExpiresAtUtc: string | null;
 };
 
-export type PersonalSetup = { omsId:string; participantInn:string; connectionId:string };
+export type PersonalSetup = { connectionId: string };
 export type CompleteHonestSignPayload = {
     uuid: string;
     data: string;

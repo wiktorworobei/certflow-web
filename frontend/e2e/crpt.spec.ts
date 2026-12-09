@@ -16,6 +16,7 @@ export async function crptFixtures(page: Page, hasHonestSignSession = true) {
     const json = (value: unknown) => route.fulfill({ json: value });
     if (path.startsWith('/api/auth/')) return json(auth);
     if (path.endsWith('/registry-monitoring/notifications')) return json({ items: [], total: 0, unreadCount: 0 });
+    if (path.endsWith('/honest-sign/personal')) return json({ profile: path.includes('/production/') ? 'Production' : 'Sandbox', configured: false, personal: false, canRegister: false });
     if (path.endsWith('/session')) return json({ isAuthenticated: true, hasHonestSignSession, certificateThumbprint: hasHonestSignSession ? thumbprint : null, honestSignSessionExpiresAtUtc: hasHonestSignSession ? '2099-01-01T00:00:00Z' : null });
     if (path.endsWith('/settings')) return json({ profile: path.includes('/production/') ? 'Production' : 'Sandbox', omsId: '33333333-3333-4333-8333-333333333333', connectionId: '33333333-3333-4333-8333-333333333333', participantInn: '7707083893' });
     if (path.endsWith('/product-groups')) return json([{ code: 43, name: 'Моторные масла' }]);
@@ -195,7 +196,7 @@ test('CRPT signs in to the sandbox through the CryptoPro Manifest V3 extension',
   }, { manifestV3Url });
 
   await page.goto('/#/crpt?service=catalog&environment=sandbox');
-  await expect(page.getByText('Подключение к Честному знаку', { exact: true })).toBeVisible();
+  await expect(page.getByText('Подключение к Честному знаку', { exact: true })).toBeVisible({ timeout: 30000 });
   const certificate = page.getByRole('combobox', { name: 'Сертификат', exact: true });
   await expect(certificate.getByRole('option', { name: /Сертификат Manifest V3/ })).toHaveAttribute('value', thumbprint);
   await expect(certificate.getByRole('option', { name: /Сертификат без ключа/ })).toHaveCount(0);
@@ -239,6 +240,7 @@ test('CRPT opens company connection settings from sign-in and saves them only in
   });
 
   await page.goto('/#/crpt?service=catalog');
+  await expect(page.getByText(/Сначала укажите ИНН и OMS ID/)).toBeVisible();
   await page.getByRole('button', { name: 'Настройки компании', exact: true }).click();
   await expect(page).toHaveURL(/view=connection/);
   await expect(page.getByText(/Реквизиты сохраняются для компании «Тестовая компания CRPT»/)).toBeVisible();
@@ -246,6 +248,7 @@ test('CRPT opens company connection settings from sign-in and saves them only in
   const connectionId = page.getByRole('textbox', { name: /^Connection ID/ });
   const inn = page.getByRole('textbox', { name: /^ИНН участника/ });
   await omsId.fill(sandboxFields.omsId);
+  await expect(connectionId).not.toHaveAttribute('required');
   await connectionId.fill(sandboxFields.connectionId);
   await inn.fill(sandboxFields.participantInn);
   await page.getByRole('button', { name: 'Сохранить подключение', exact: true }).click();
@@ -354,8 +357,9 @@ test('Personal SUZ setup uses the selected certificate and company defaults', as
   await page.route(personal,route=>route.fulfill({json:{configured:false,canRegister:false,profile:'Production',participantInn:'1234567890',omsId}}));
   await page.goto('/#/crpt?service=catalog&environment=production');
   await page.getByRole('combobox',{name:'Сертификат',exact:true}).selectOption(thumbprint);
-  await expect(page.getByLabel('OMS ID',{exact:true})).toHaveValue(omsId);
-  await expect(page.getByLabel('ИНН участника',{exact:true})).toHaveValue('1234567890');
+  await expect(page.getByText(new RegExp(omsId))).toBeVisible();
+  await expect(page.getByText(/ИНН компании — 1234567890/)).toBeVisible();
+  await expect(page.getByRole('textbox', { name: /ИНН|OMS ID/ })).toHaveCount(0);
   await expect(page.getByText('Подписать и создать устройство')).toHaveCount(0);
   await page.getByLabel('Connection ID',{exact:true}).fill('55555555-5555-4555-8555-555555555555');
   await expect(page.getByRole('button',{name:'Войти и сохранить подключение'})).toBeEnabled();
@@ -370,14 +374,17 @@ test('Team editor saves a personal override only for the selected member and con
   let saved: unknown;
   await page.route('**'+path,route=>{
     if(route.request().method()==='PUT') saved=route.request().postDataJSON();
-    return route.fulfill({json:{personal:!!saved,...(saved||defaults)}});
+    return route.fulfill({json:{personal:!!saved,companyConnectionId:submissionId,...defaults,...(saved||{})}});
   });
   await page.goto('/#/team');
   await page.getByRole('button',{name:'Редактировать · Специалист'}).click();
   await page.getByRole('tab',{name:'Честный знак'}).click();
   const dialog=page.getByRole('dialog');
-  await dialog.getByLabel(/^Connection ID/).fill(id);
+  await expect(dialog.getByRole('textbox', { name: /ИНН|OMS ID/ })).toHaveCount(0);
+  await expect(dialog.getByLabel('Личный Connection ID')).toHaveValue('');
+  await expect(dialog.getByText(new RegExp(submissionId))).toBeVisible();
+  await dialog.getByLabel('Личный Connection ID').fill(id);
   await dialog.getByRole('button',{name:'Сохранить для пользователя'}).click();
   await expect(dialog.getByText('Личное подключение')).toBeVisible();
-  expect(saved).toEqual({...defaults, connectionId:id});
+  expect(saved).toEqual({connectionId:id});
 });

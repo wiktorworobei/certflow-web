@@ -189,24 +189,20 @@ function MemberConnection({
     refetch,
   } = api.useMemberConnectionQuery(args, { refetchOnMountOrArgChange: true });
   const [save] = api.useSaveMemberConnectionMutation();
-  const [draft, setDraft] = useState<{
-    omsId: string;
-    connectionId: string;
-    participantInn: string;
-  } | null>(null);
+  const [draft, setDraft] = useState<string | null>(null);
   const [confirm, setConfirm] = useState(false);
   const [message, setMessage] = useState('');
   const notify = useNotify();
-  const fields = draft ?? data;
+  const connectionId = draft ?? (data?.personal ? data.connectionId : '');
+  const companyReady = !!data?.omsId && !!data.participantInn;
   async function apply(reset: boolean) {
-    if (!fields || busy) return;
+    if (!data || busy) return;
     setBusy(true);
     setMessage('');
     try {
-      const { omsId, connectionId, participantInn } = fields;
       await save({
         ...args,
-        settings: reset ? null : { omsId, connectionId, participantInn },
+        settings: reset ? null : { connectionId: connectionId.trim() },
       }).unwrap();
       setDraft(null);
       setConfirm(false);
@@ -238,7 +234,7 @@ function MemberConnection({
         <Alert severity="error" action={<Button onClick={refetch}>Повторить</Button>}>
           {errorMessage(error)}
         </Alert>
-      ) : isFetching || !fields ? (
+      ) : isFetching || !data ? (
         <Typography>Загружаем настройки…</Typography>
       ) : (
         <>
@@ -255,33 +251,29 @@ function MemberConnection({
               }
             />
           </Box>
-          <Typography variant="body2" color="text.secondary">
-            Сохранение изменит подключение только этого пользователя. Для входа он сам выберет свой
-            сертификат.
-          </Typography>
-          {(['participantInn', 'omsId', 'connectionId'] as const).map((key) => (
-            <TextField
-              key={key}
-              required
-              label={
-                { participantInn: 'ИНН участника', omsId: 'OMS ID', connectionId: 'Connection ID' }[
-                  key
-                ]
-              }
-              value={fields[key]}
-              disabled={busy}
-              autoComplete="off"
-              onChange={(e) => {
-                setMessage('');
-                setConfirm(false);
-                setDraft({ ...fields, [key]: e.target.value });
-              }}
-            />
-          ))}
-          <Typography variant="caption" color="text.secondary">
-            В СУЗ откройте «Устройства». OMS ID указан над списком, Connection ID — в столбце
-            «Идентификатор соединения».
-          </Typography>
+          {companyReady ? (
+            <Typography variant="body2" color="text.secondary" sx={{ overflowWrap: 'anywhere' }}>
+              ИНН компании — {data.participantInn}<br />
+              OMS ID компании — {data.omsId}<br />
+              Общий Connection ID — {data.companyConnectionId || 'не задан'}
+            </Typography>
+          ) : (
+            <Alert severity="warning">
+              Сначала укажите ИНН и OMS ID компании в разделе «Честный знак» → «Подключение».
+            </Alert>
+          )}
+          <TextField
+            label="Личный Connection ID"
+            value={connectionId}
+            disabled={busy || !companyReady}
+            autoComplete="off"
+            onChange={(e) => {
+              setMessage('');
+              setConfirm(false);
+              setDraft(e.target.value);
+            }}
+            helperText="Личный Connection ID имеет приоритет над общим для этой компании и контура."
+          />
           {message && <Alert severity="error">{message}</Alert>}
           {confirm ? (
             <Alert severity="warning">
@@ -299,12 +291,7 @@ function MemberConnection({
             <Stack spacing={1}>
               <Button
                 variant="contained"
-                disabled={
-                  busy ||
-                  !fields.omsId.trim() ||
-                  !fields.connectionId.trim() ||
-                  !fields.participantInn.trim()
-                }
+                disabled={busy || !companyReady || !connectionId.trim() || draft === null}
                 onClick={() => apply(false)}
               >
                 Сохранить для пользователя

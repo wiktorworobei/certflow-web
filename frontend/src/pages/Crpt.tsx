@@ -488,8 +488,8 @@ function CrptConnection({
         Подключение · {environment === 'sandbox' ? 'песочница ЧЗ' : 'рабочий контур'}
       </h2>
       <p>
-        Реквизиты сохраняются для компании «{firm?.name}» в выбранном контуре. OMS ID и Connection
-        ID доступны в разделе «Устройства» СУЗ.
+        Реквизиты сохраняются для компании «{firm?.name}» в выбранном контуре. ИНН и OMS ID общие для
+        всех сотрудников. Идентификаторы можно найти в разделе «Устройства» СУЗ.
       </p>
       {fields ? (
         <form
@@ -501,7 +501,10 @@ function CrptConnection({
           {connectionKeys.map((key) => (
             <TextField
               key={key}
-              required
+              required={key !== 'connectionId'}
+              helperText={key === 'connectionId'
+                ? 'Необязательно. Общий Connection ID используется, если у сотрудника нет личного.'
+                : undefined}
               fullWidth
               size="small"
               label={connectionFields[key]}

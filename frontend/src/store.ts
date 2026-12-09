@@ -526,14 +526,14 @@ export const api = createApi({
       }),
       invalidatesTags: ['Team'],
     }),
-    memberConnection: b.query<MemberSettings & { personal: boolean }, MemberTarget>({
+    memberConnection: b.query<MemberSettings & { personal: boolean; companyConnectionId: string }, MemberTarget>({
       query: memberUrl,
       keepUnusedDataFor: 0,
       providesTags: ['PersonalIntegrations'],
     }),
     saveMemberConnection: b.mutation<
       MemberSettings,
-      MemberTarget & { settings: MemberSettings | null }
+      MemberTarget & { settings: Pick<MemberSettings, 'connectionId'> | null }
     >({
       query: ({ settings, ...target }) => ({
         url: memberUrl(target),
