@@ -24,19 +24,29 @@ import type { CrptEnvironment } from '../crpt/environment';
 export function TeamEditor({ member, close }: { member: TeamUser; close: () => void }) {
   const { firm, firmId, user } = useWorkspace();
   const [tab, setTab] = useState('profile');
+  const [targetFirmId, setTargetFirmId] = useState(firmId);
   const [profile, setProfile] = useState({
     displayName: member.displayName,
     email: member.email ?? '',
     role: member.role,
   });
-  const [update, { isLoading: saving, error }] = api.useUpdateMemberMutation();
+  const [update, { isLoading: saving, error, reset }] = api.useUpdateMemberMutation();
   const [busy, setBusy] = useState(false);
   const notify = useNotify();
   const main = member.isProjectAdmin;
+  const canTransfer = !!user?.isProjectAdmin && !main && member.id !== user.id;
+  const moving = canTransfer && targetFirmId !== firmId;
+  const destination = user?.firms.find((c) => c.id === targetFirmId);
   async function submit() {
+    if (busy || saving || (moving && !destination)) return;
     try {
-      await update({ firmId, id: member.id, ...profile }).unwrap();
-      notify('Профиль сохранён');
+      await update({
+        firmId,
+        id: member.id,
+        ...profile,
+        ...(moving ? { targetFirmId } : {}),
+      }).unwrap();
+      notify(moving ? `Участник переведён в компанию «${destination?.name}»` : 'Профиль сохранён');
       close();
     } catch {
       /* The mutation exposes the error below. */
@@ -57,13 +67,37 @@ export function TeamEditor({ member, close }: { member: TeamUser; close: () => v
           onChange={(_, v) => setTab(v)}
         >
           <Tab value="profile" label="Профиль и доступ" disabled={saving || busy} />
-          <Tab value="chz" label="Честный знак" disabled={saving || busy} />
+          <Tab value="chz" label="Честный знак" disabled={saving || busy || moving} />
         </Tabs>
       )}
       <DialogContent>
         <Stack spacing={2.5} sx={{ pt: 1, display: tab === 'profile' ? 'flex' : 'none' }}>
           <TextField
+            select
+            fullWidth
+            label="Компания"
+            disabled={!canTransfer || saving}
+            value={canTransfer ? targetFirmId : firmId}
+            onChange={(event) => {
+              setTargetFirmId(event.target.value);
+              reset();
+            }}
+            helperText={
+              main ? 'Администраторы проекта закреплены за основной компанией.' : undefined
+            }
+          >
+            {user?.firms
+              .filter((c) => canTransfer || c.id === firmId)
+              .map((c) => (
+                <MenuItem key={c.id} value={c.id}>
+                  {c.name}
+                  {c.inn ? ' · ' + c.inn : ''}
+                </MenuItem>
+              ))}
+          </TextField>
+          <TextField
             required
+            disabled={saving}
             label="Имя и фамилия"
             value={profile.displayName}
             inputProps={{ maxLength: 150 }}
@@ -71,6 +105,7 @@ export function TeamEditor({ member, close }: { member: TeamUser; close: () => v
           />
           <TextField
             type="email"
+            disabled={saving}
             label="Электронная почта"
             value={profile.email}
             inputProps={{ maxLength: 200 }}
@@ -79,7 +114,7 @@ export function TeamEditor({ member, close }: { member: TeamUser; close: () => v
           <TextField
             select
             label="Роль"
-            disabled={main || member.id === user?.id}
+            disabled={saving || main || member.id === user?.id}
             value={profile.role}
             onChange={(e) => setProfile({ ...profile, role: e.target.value as Role })}
           >
@@ -100,6 +135,19 @@ export function TeamEditor({ member, close }: { member: TeamUser; close: () => v
                 : 'Администратор управляет пользователями только этой компании.'}
             </Alert>
           )}
+          {moving && (
+            <Alert severity="warning" sx={{ overflowWrap: 'anywhere' }}>
+              {destination ? (
+                <>
+                  Участник потеряет доступ к компании «{firm?.name}» и после повторного входа сможет
+                  работать только в компании «{destination.name}». Все его сеансы завершатся.
+                  Документы и настройки Честного знака останутся в прежней компании.
+                </>
+              ) : (
+                'Компания больше недоступна. Выберите другую компанию.'
+              )}
+            </Alert>
+          )}
           {error && <Alert severity="error">{errorMessage(error)}</Alert>}
         </Stack>
         {tab === 'chz' && <MemberConnection id={member.id} busy={busy} setBusy={setBusy} />}
@@ -111,10 +159,10 @@ export function TeamEditor({ member, close }: { member: TeamUser; close: () => v
         {tab === 'profile' && (
           <Button
             variant="contained"
-            disabled={saving || !profile.displayName.trim()}
+            disabled={saving || !profile.displayName.trim() || (moving && !destination)}
             onClick={submit}
           >
-            Сохранить профиль
+            {moving ? 'Перевести участника' : 'Сохранить профиль'}
           </Button>
         )}
       </DialogActions>

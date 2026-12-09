@@ -152,3 +152,74 @@ test('Switching firms keeps the current route and tab, removing company-specific
   await expect(page).toHaveURL(/settings[?]tab=profile$/);
   await expect(page.getByRole('tab',{name:/Профиль/})).toHaveAttribute('aria-selected','true');
 });
+
+const teammate = {
+  id: '55555555-5555-4555-8555-555555555555',
+  userName: 'team.member',
+  displayName: 'Тестовый участник',
+  email: 'member@example.org',
+  role: 'Manager',
+  isProjectAdmin: false,
+};
+
+async function editTeammate(page: Page, project: boolean, protectedMember = false) {
+  await workspace(page, project);
+  let current = first;
+  let editedName = teammate.displayName;
+  const changes: Record<string, string>[] = [];
+  await page.route('**/api/firms/*/team/**', async (route) => {
+    const req = route.request();
+    const path = new URL(req.url()).pathname;
+    if (req.method() === 'PUT') {
+      expect(path).toBe('/api/firms/' + first + '/team/' + teammate.id);
+      const data = req.postDataJSON();
+      changes.push(data);
+      current = data.targetFirmId ?? current;
+      editedName = data.displayName;
+      return route.fulfill({ json: { ...teammate, ...data } });
+    }
+    const row = protectedMember ? { ...teammate, role: 'Admin', isProjectAdmin: true } : teammate;
+    return route.fulfill({ json: path.includes(current) ? [{ ...row, displayName: editedName }] : [] });
+  });
+  await page.goto('/#/team');
+  const edit = page.getByRole('button', { name: 'Редактировать · Тестовый участник' });
+  await edit.click();
+  const dialog = page.getByRole('dialog');
+  const company = dialog.getByRole('combobox', { name: /^Компания/ });
+  return { changes, edit, dialog, company };
+}
+
+test('Moving an existing member refreshes both teams without switching the admin workspace', async ({page}) => {
+  const {changes, edit, dialog, company} = await editTeammate(page, true);
+  await expect(company).toContainText('Реформат');
+  await company.click();
+  await page.getByRole('option', {name:'Пример'}).click();
+  await expect(dialog.getByText(/Все его сеансы завершатся/)).toBeVisible();
+  await expect(dialog.getByRole('tab', {name:'Честный знак'})).toBeDisabled();
+  await dialog.getByLabel(/^Имя и фамилия/).fill('Новый профиль');
+  await dialog.getByRole('button', {name:'Перевести участника'}).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(edit).toHaveCount(0);
+  expect(changes).toEqual([{displayName:'Новый профиль',email:teammate.email,role:'Manager',targetFirmId:second}]);
+  const selected = page.getByRole('combobox', {name:'Компания',exact:true});
+  await expect(selected).toHaveValue(first);
+  await selected.selectOption(second);
+  await expect(page.getByRole('button', { name: 'Редактировать · Новый профиль' })).toBeVisible();
+});
+
+test('Local admin can edit a profile only within the assigned company', async ({page}) => {
+  const {changes, dialog, company} = await editTeammate(page, false);
+  await expect(company).toBeDisabled();
+  await dialog.getByLabel(/^Имя и фамилия/).fill('Обновлённое имя');
+  await dialog.getByRole('button', {name:'Сохранить профиль'}).click();
+  await expect(dialog).toHaveCount(0);
+  expect(changes).toEqual([{displayName:'Обновлённое имя',email:teammate.email,role:'Manager'}]);
+});
+
+test('A project administrator stays in the primary company', async ({page}) => {
+  const {changes, dialog, company} = await editTeammate(page, true, true);
+  await expect(company).toBeDisabled();
+  await expect(dialog.getByRole('combobox',{name:/^Роль/})).toBeDisabled();
+  await expect(dialog.getByRole('button',{name:'Перевести участника'})).toHaveCount(0);
+  expect(changes).toEqual([]);
+});

@@ -498,7 +498,14 @@ export const api = createApi({
     }),
     updateMember: b.mutation<
       TeamUser,
-      { firmId: string; id: string; displayName: string; email: string; role: string }
+      {
+        firmId: string;
+        id: string;
+        displayName: string;
+        email: string;
+        role: string;
+        targetFirmId?: string;
+      }
     >({
       query: ({ firmId, id, ...body }) => ({
         url: firmUrl(firmId, `/team/${id}`),
