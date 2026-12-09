@@ -18,7 +18,6 @@ import { SendOutlined, FactCheckOutlined } from '@mui/icons-material';
 import { useWorkspace } from '../common';
 import { isDesktop } from '../desktopRuntime';
 import { fgisApi } from '../fgisApi';
-import { fgisCabinetCardUrl } from '../fgisTransfer';
 import { api, store } from '../store';
 import { pendingDraft, receiptKeyFor } from './ClaimReview';
 import { errorMessage, type Declaration, type SaveDeclaration } from '../types';
@@ -685,19 +684,10 @@ export function SendProjectDraft({
                   {sentId && (
                     <Typography>
                       {unlinked && <>Повторите только привязку ID к проекту. </>}Сверьте сведения в
-                      реестре и перейдите в кабинет ФГИС для подписания. Черновик ещё не подписан и
+                      реестре. Черновик ещё не подписан и
                       не зарегистрирован.
                     </Typography>
                   )}
-                  <Button
-                    component="a"
-                    href={fgisCabinetCardUrl(sentId) ?? 'https://srd.fsa.gov.ru/srd'}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    variant="outlined"
-                  >
-                    Открыть кабинет ФГИС
-                  </Button>
                 </>
               ) : (
                 <>

@@ -214,7 +214,7 @@ export function FgisMethods({ token, busy, setBusy, onLogin }: Props) {
           {write && !canEdit ? (
             <span>У вас есть доступ только к чтению.</span>
           ) : (
-            !token && <span>Для отправки укажите токен на вкладке «Вход».</span>
+            !token && <span>Нажмите «Указать токен», чтобы подключить СРД.</span>
           )}
         </div>
         <div ref={response} aria-live="polite">

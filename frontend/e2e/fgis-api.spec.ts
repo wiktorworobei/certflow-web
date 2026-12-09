@@ -1,6 +1,7 @@
 import { expect, test, type Page, type Request, type Route } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { unzipSync } from 'fflate';
+import { desktopVersion } from '../src/desktopRelease';
 
 const firmId = '11111111-1111-4111-8111-111111111111';
 const root = `/api/firms/${firmId}/fgis/declarations`;
@@ -44,6 +45,7 @@ test('при истечении сеанса запоздалое продлен
     } });
   });
   await page.goto('/#/certification/fgis');
+  await tokenSettings(page);
   await page.getByLabel('Bearer-токен').fill(token);
   await page.clock.fastForward(94_000);
   await expect.poll(() => refreshes).toBe(2);
@@ -214,7 +216,13 @@ async function openFgis(
   const login = page.getByRole('tab', { name: 'Вход', exact: true });
   if (linkedDraftId !== undefined) await login.click();
   await expect(login).toHaveAttribute('aria-selected', 'true', { timeout: 30_000 });
+  await tokenSettings(page);
   return requests;
+}
+
+async function tokenSettings(page: Page) {
+  await page.getByRole('tab', { name: 'Методы API' }).click();
+  await page.getByRole('button', { name: /^(Указать|Сменить) токен$/ }).click();
 }
 
 async function enterToken(page: Page) {
@@ -271,7 +279,7 @@ test('3.1.13 предупреждает за 10 минут и блокирует
   await expect(open).toBeDisabled();
   await expect(check).toBeDisabled();
   await input.press('Enter');
-  await expect(page.getByRole('tab', { name: 'Вход', exact: true })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('tab', { name: 'Методы API', exact: true })).toHaveAttribute('aria-selected', 'true');
   expect(requests).toHaveLength(0);
 });
 
@@ -284,7 +292,7 @@ test('3.1.13 проверяет подключение только по кно�
   expect(requests).toHaveLength(0);
   await check.click();
   await expect(page.getByText(/ФГИС доступна\. Токен принят\. Через сервер ЗNAK · HTTP 200/)).toBeVisible();
-  await expect(page.getByRole('tab', { name: 'Вход', exact: true })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('tab', { name: 'Методы API', exact: true })).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByRole('table', { name: 'Декларации ФГИС' })).toHaveCount(0);
   expect(requests).toHaveLength(1);
   checkRequest(requests[0], 'POST', 'get');
@@ -322,7 +330,7 @@ test('3.1.13 обновляет токен того же кабинета без
   await expect(id).toHaveValue(String(declarationId));
   await expect(body).toHaveValue(edited);
   await expect(run).toBeEnabled();
-  await page.getByRole('tab', { name: 'Вход', exact: true }).click();
+  await tokenSettings(page);
   await expect(page.getByLabel('Bearer-токен')).toHaveValue(next);
   expect(requests).toHaveLength(0);
 });
@@ -403,7 +411,7 @@ test('приложение для Windows скачивается без токе
   const link = page.getByRole('link', { name: 'Скачать приложение для Windows' });
   await expect(page.getByRole('button', { name: 'Открыть редактор JSON' })).toHaveCount(0);
   const filename = 'znak-fgis-windows-x64.zip';
-  await expect(link).toHaveAttribute('href', '/' + filename + '?v=3.1.17');
+  await expect(link).toHaveAttribute('href', '/' + filename + '?v=' + desktopVersion);
   const pending = page.waitForEvent('download');
   await link.click();
   const download = await pending;
@@ -423,86 +431,34 @@ test('после входа в ЗNAK видны методы ФГИС без т�
   page,
 }) => {
   const requests = await openFgis(page);
-  const portal = 'https://srd.fsa.gov.ru/srd';
-  const passwordLogin = page.getByRole('link', { name: 'Войти в ФГИС по паролю' });
-  await expect(passwordLogin).toHaveAttribute('href', portal);
-  await expect(passwordLogin).toHaveAttribute('target', '_blank');
-  await expect(passwordLogin).toHaveAttribute('rel', 'noopener noreferrer');
-  await expect(page.getByLabel('Пароль', { exact: true })).toHaveCount(0);
-  await page.getByRole('tab', { name: 'По сертификату' }).click();
-  await expect(page.getByRole('link', { name: 'Войти в ФГИС по сертификату' })).toHaveAttribute(
-    'href',
-    'https://srd.fsa.gov.ru/landing/',
-  );
-  await expect(page.getByRole('link', { name: 'Открыть список в кабинете' })).toHaveAttribute('href', portal);
-  await page.getByLabel('ID декларации в кабинете').fill('23456');
-  await expect(page.getByRole('link', { name: 'Открыть декларацию в кабинете' })).toHaveAttribute('href', portal + '/view/23456');
   await expect(page.getByLabel('Bearer-токен')).toHaveValue('');
-  await page.getByRole('tab', { name: 'Логин и пароль' }).click();
+  await page.getByRole('tab', { name: 'Вход', exact: true }).click();
+  await expect(page.getByLabel('Пароль Госуслуг')).toBeVisible();
+  await expect(page.locator('.fgis-page a[href*="fsa.gov.ru"]')).toHaveCount(0);
+  await expect(page.getByRole('tab', { name: 'По сертификату' })).toHaveCount(0);
   await page.getByRole('tab', { name: 'Методы API' }).click();
   await expect(page.getByRole('button', { name: 'Выполнить запрос' })).toBeDisabled();
-  await page.getByRole('tab', { name: 'Вход', exact: true }).click();
+  await tokenSettings(page);
   await enterToken(page);
   await expect(page.getByRole('button', { name: 'Выполнить запрос' })).toBeEnabled();
   await page.reload();
   await expect(page.getByRole('button', { name: 'Выполнить запрос' })).toBeDisabled();
-  await page.getByRole('tab', { name: 'Вход', exact: true }).click();
+  await tokenSettings(page);
   await expect(page.getByLabel('Bearer-токен')).toHaveValue('');
   expect(requests).toHaveLength(0);
 });
 
-test('вход через MAX открывает кабинет и не передаёт токен SFD в СРД', async ({ page }) => {
+test('настройки API не принимают токен сеанса Госуслуг за токен СРД', async ({ page }) => {
   const requests = await openFgis(page);
-  await expect(page.getByRole('region', { name: 'Тестовый вход через MAX' })).toHaveCount(0);
-  await expect(page.getByRole('button', {name:'Получить тестовый код'})).toHaveCount(0);
-  await page.getByText('Код MAX не подошёл или не пришёл').click();
-  await expect(page.getByText(/Проверьте число оставшихся попыток/)).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Проверить открытую декларацию' })).toBeVisible();
-  await page.getByLabel('ID декларации в кабинете').fill('34567');
-  await expect(page.getByRole('link', { name: 'Открыть декларацию в кабинете' }))
-    .toHaveAttribute('href', 'https://srd.fsa.gov.ru/srd/view/34567');
   const payload = Buffer.from(JSON.stringify({ sub: 'token', sessionId: 'test', jti: 'local' })).toString('base64url');
   const token = page.getByLabel('Bearer-токен');
   await token.fill('Bearer test.' + payload + '.sample');
   await expect(page.getByText(/Это токен сеанса Госуслуг/)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Открыть декларации', exact: true })).toBeDisabled();
   await token.press('Enter');
-  await expect(page.getByRole('tab', { name: 'Вход', exact: true })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('tab', { name: 'Методы API', exact: true })).toHaveAttribute('aria-selected', 'true');
   await token.fill('opaque-srd');
   await expect(page.getByRole('button', { name: 'Открыть декларации', exact: true })).toBeEnabled();
-  expect(requests).toHaveLength(0);
-});
-
-test('проверка открытой карточки после входа через ЕСИА не создаёт сессию API', async ({ page }) => {
-  const requests = await openFgis(page);
-  await page.evaluate(() => {
-    window.addEventListener('message', (event) => {
-      const { channel, action, requestId, tabId } = event.data ?? {};
-      if (event.source !== window || channel !== 'znaq-fgis-request') return;
-      const response = action === 'status'
-        ? { version: 1, tabs: [{ id: 6, title: 'Реестр' }, { id: 8, title: 'Декларация' }] }
-        : action === 'inspect'
-          ? { version: 1, inspection: tabId === 8
-            ? { page: 'view', documentId: '23456', status: 'Черновик' }
-            : { page: 'list' } }
-          : undefined;
-      if (response) window.postMessage({channel: 'znaq-fgis-response',requestId,response},location.origin);
-    });
-  });
-  await page.getByRole('tab', { name: 'По сертификату' }).click();
-  await page.getByRole('button', { name: 'Проверить открытую декларацию' }).click();
-  const tab = page.getByRole('combobox', {name:'Вкладка ФГИС'});
-  const check = page.getByRole('button',{name:'Проверить выбранную вкладку'});
-  await tab.click();
-  await page.getByRole('option',{name:'1. Реестр'}).click();
-  await check.click();
-  await expect(page.getByText(/Не удалось прочитать статус/)).toBeVisible();
-  await tab.click();
-  await page.getByRole('option',{name:'2. Декларация'}).click();
-  await check.click();
-  await expect(page.getByText('Декларация ID 23456 · Черновик')).toBeVisible();
-  await expect(page.getByLabel('Bearer-токен')).toHaveValue('');
-  await expect(page.getByRole('button', {name:'Открыть декларации', exact:true})).toBeDisabled();
   expect(requests).toHaveLength(0);
 });
 
@@ -584,7 +540,7 @@ test('Viewer в методах API получает список по POST бе�
 
 test('вход по токену принимает заголовок целиком и не повторяет Bearer', async ({ page }) => {
   const requests = await openFgis(page);
-  await expect(page.getByRole('heading', { name: 'Вход по токену ФГИС' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Доступ к API СРД' })).toBeVisible();
   await expect(page.getByLabel(/session-cookie/)).toHaveCount(0);
   const input = page.getByLabel('Bearer-токен');
   await input.fill('Bearer invalid token');
@@ -595,7 +551,7 @@ test('вход по токену принимает заголовок цели�
   checkRequest(requests[0], 'POST', 'get');
   await page.getByRole('button', { name: 'Очистить токен' }).click();
   await expect(page.getByRole('table')).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Указать токен' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Войти во ФГИС' })).toBeVisible();
 });
 
 test('создание и редактирование во ФГИС требуют подтверждения, ответ без тела показывает статус', async ({
@@ -1006,10 +962,7 @@ test('карточка по ID показывает разделы ФГИС, в�
   for (const [index, name] of names.entries()) {
     await expect(tabs.nth(index)).toHaveAccessibleName(name);
   }
-  await expect(dialog.getByRole('link', { name: 'Открыть в ФГИС для подписи' })).toHaveAttribute(
-    'href',
-    `https://srd.fsa.gov.ru/srd/view/${otherId}`,
-  );
+  await expect(dialog.locator('a[href*="fsa.gov.ru"]')).toHaveCount(0);
   const panel = dialog.getByRole('tabpanel');
   await sections.select('Заявитель');
   await expect(panel).toContainText(declaration.applicant.fullName);

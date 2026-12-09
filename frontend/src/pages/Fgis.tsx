@@ -22,14 +22,12 @@ import {
   FileDownloadOutlined,
   KeyOutlined,
   LoginRounded,
-  OpenInNewRounded,
   VpnKeyOffOutlined,
 } from '@mui/icons-material';
 import { Registry } from './Registry';
 import { PageTitle } from '../common';
-import { CabinetAfterLogin, CabinetButton, CertificateCabinet } from '../fgis/CertificateCabinet';
 import { tokenFormatIssue } from '../fgis/tokenExpiry';
-import { srdRegistry } from '../fgis/cabinet';
+import { DesktopEsiaLogin } from '../fgis/DesktopEsiaLogin';
 import { useSearchParams } from 'react-router-dom';
 import { SessionCookieField, useFgisSession } from '../fgis/FgisSession';
 import { validSessionCookie } from '../fgis/sessionCookie';
@@ -145,75 +143,6 @@ function ExtensionSetup() {
   );
 }
 
-function SignIn({ draftId }: { draftId: string }) {
-  const [signature, setSignature] = useState(false);
-  return (
-    <section className="fgis-access-section">
-      <Typography variant="h5" component="h2">
-        Вход в личный кабинет
-      </Typography>
-      <p>
-        {isDesktop
-          ? signature
-            ? 'Для работы с сертификатом откроется системный браузер.'
-            : 'Кабинет Росаккредитации откроется в отдельном окне ЗNAK.'
-          : 'Вход откроется в новой вкладке на сайте Росаккредитации.'}
-      </p>
-      <Tabs
-        className="fgis-sign-in-tabs"
-        variant="fullWidth"
-        aria-label="Способ входа"
-        value={signature ? 1 : 0}
-        onChange={(_, tab) => setSignature(tab === 1)}
-      >
-        <Tab label="Логин и пароль" />
-        <Tab label="По сертификату" />
-      </Tabs>
-      <div className="fgis-fields">
-        {signature ? (
-          <CertificateCabinet />
-        ) : (
-          <>
-            <p>
-              В кабинете нажмите «Войти» и выберите «Логин и пароль» на Госуслугах. Если потребуется
-              код из MAX, введите его на той же странице.
-            </p>
-            <CabinetButton native={isDesktop} variant="contained">
-              Войти в ФГИС по паролю
-            </CabinetButton>
-            {isDesktop && (
-              <Button
-                component="a"
-                href={srdRegistry}
-                target="_blank"
-                rel="noopener noreferrer"
-                variant="outlined"
-                endIcon={<OpenInNewRounded />}
-              >
-                Открыть в системном браузере
-              </Button>
-            )}
-            <details>
-              <summary style={{ cursor: 'pointer' }}>Код MAX не подошёл или не пришёл</summary>
-              <Typography variant="body2" sx={{ mt: 1 }}>
-                Проверьте число оставшихся попыток на Госуслугах. Если код истёк, дождитесь
-                окончания таймера и запросите новый на той же странице. Введите последний полученный
-                код. Если появится запрос на доступ к данным, проверьте получателя и перечень
-                сведений перед подтверждением.
-              </Typography>
-            </details>
-          </>
-        )}
-        <CabinetAfterLogin draftId={draftId} native={isDesktop && !signature} />
-        <p className="fgis-note">
-          Для загрузки списка и отправки черновиков через API ЗNAK нужен отдельный токен СРД. Пароль
-          и код подтверждения остаются на Госуслугах.
-        </p>
-      </div>
-    </section>
-  );
-}
-
 export default function Fgis() {
   const [params, setParams] = useSearchParams();
   const draftId = params.get('draftId') ?? '';
@@ -224,7 +153,9 @@ export default function Fgis() {
     requested && ['login', 'registry', 'project', 'methods'].includes(requested)
       ? requested
       : initialTab;
+  const [showCredentials, setShowCredentials] = useState(false);
   function setTab(value: string) {
+    setShowCredentials(false);
     setParams(
       (p) => {
         p.set('tab', value);
@@ -248,6 +179,73 @@ export default function Fgis() {
   const expired = useExpiredToken(token);
   const invalid = !!input.trim() && !parseToken(input);
   const [busy, setBusy] = useState(false);
+  const tokenForm = (
+    <section className="fgis-access-section fgis-token">
+      <div className="fgis-token-heading">
+        <div className="fgis-key">
+          <KeyOutlined />
+        </div>
+        <Chip size="small" variant="outlined" label="API СРД" />
+      </div>
+      <Typography variant="h5" component="h2">
+        Доступ к API СРД
+      </Typography>
+      <p>
+        Вставьте токен с префиксом Bearer или без него.{' '}
+        {isDesktop
+          ? 'Приложение передаёт его только во ФГИС напрямую с этого компьютера.'
+          : 'Сервер проекта передаст его во ФГИС в заголовке Authorization.'}{' '}
+        Токен удалится при выходе из разделов деклараций и ФГИС, смене компании или перезагрузке
+        страницы.
+      </p>
+      <form
+        className="fgis-fields"
+        autoComplete="off"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (token && !expired) setTab('registry');
+        }}
+      >
+        <TextField
+          type="password"
+          label="Bearer-токен"
+          value={input}
+          autoComplete="off"
+          inputProps={{ spellCheck: false, autoCapitalize: 'none', autoCorrect: 'off' }}
+          onChange={(e) => updateToken(e.target.value)}
+          error={invalid}
+          helperText={invalid ? tokenFormatIssue(input) : undefined}
+        />
+        <TokenStatus token={savedToken} allowRenewal disabled={busy} />
+        {isDesktop && (
+          <SessionCookieField
+            value={sessionCookie}
+            onChange={(value) => setCredentials(savedToken, value)}
+          />
+        )}
+        <Button
+          variant="contained"
+          endIcon={<ArrowForwardRounded />}
+          disabled={!token || expired}
+          type="submit"
+        >
+          Открыть декларации
+        </Button>
+        <ConnectionCheck token={token} disabled={!token || expired || busy} />
+        <Button
+          type="button"
+          variant="text"
+          disabled={invalid || invalidCookie}
+          onClick={() => setTab('methods')}
+        >
+          Перейти к методам
+        </Button>
+      </form>
+      <p className="fgis-note">
+        Запросы идут в рабочий кабинет. Описания методов доступны без токена.
+      </p>
+    </section>
+  );
   return (
     <div className="fgis-page">
       <PageTitle
@@ -258,7 +256,7 @@ export default function Fgis() {
             : 'Сервис регистрации деклараций о соответствии'
         }
       >
-        {!isDesktop && (
+        {!isDesktop && tab !== 'login' && (
           <>
             <ExtensionSetup />
             <Button
@@ -273,7 +271,7 @@ export default function Fgis() {
             </Button>
           </>
         )}
-        {(input || sessionCookie) && (
+        {tab !== 'login' && (input || sessionCookie) && (
           <Button
             variant="outlined"
             startIcon={<VpnKeyOffOutlined />}
@@ -315,79 +313,24 @@ export default function Fgis() {
           label="Методы API"
         />
       </Tabs>
-      {tab !== 'login' && token && (
+      {tab !== 'login' && !(tab === 'methods' && showCredentials) && token && (
         <Stack mb={2}>
           <TokenStatus token={token} allowRenewal disabled={busy} />
         </Stack>
       )}
       {tab === 'login' && (
-        <Paper variant="outlined" className="fgis-access">
-          <SignIn draftId={validId(draftId) ? draftId : ''} />
-          <section className="fgis-access-section fgis-token">
-            <div className="fgis-token-heading">
-              <div className="fgis-key">
-                <KeyOutlined />
-              </div>
-              <Chip size="small" variant="outlined" label="API СРД" />
-            </div>
-            <Typography variant="h5" component="h2">
-              Вход по токену ФГИС
-            </Typography>
-            <p>
-              Вставьте токен с префиксом Bearer или без него.{' '}
-              {isDesktop
-                ? 'Приложение передаёт его только во ФГИС напрямую с этого компьютера.'
-                : 'Сервер проекта передаст его во ФГИС в заголовке Authorization.'}{' '}
-              Токен удалится при выходе из разделов деклараций и ФГИС, смене компании или
-              перезагрузке страницы.
-            </p>
-            <form
-              className="fgis-fields"
-              autoComplete="off"
-              onSubmit={(event) => {
-                event.preventDefault();
-                if (token && !expired) setTab('registry');
-              }}
-            >
-              <TextField
-                type="password"
-                label="Bearer-токен"
-                value={input}
-                autoComplete="off"
-                inputProps={{ spellCheck: false, autoCapitalize: 'none', autoCorrect: 'off' }}
-                onChange={(e) => updateToken(e.target.value)}
-                error={invalid}
-                helperText={invalid ? tokenFormatIssue(input) : undefined}
-              />
-              <TokenStatus token={savedToken} allowRenewal disabled={busy} />
-              {isDesktop && (
-                <SessionCookieField
-                  value={sessionCookie}
-                  onChange={(value) => setCredentials(savedToken, value)}
-                />
-              )}
-              <Button
-                variant="contained"
-                endIcon={<ArrowForwardRounded />}
-                disabled={!token || expired}
-                type="submit"
-              >
-                Открыть декларации
-              </Button>
-              <ConnectionCheck token={token} disabled={!token || expired || busy} />
-              <Button
-                type="button"
-                variant="text"
-                disabled={invalid || invalidCookie}
-                onClick={() => setTab('methods')}
-              >
-                Перейти к методам
-              </Button>
-            </form>
-            <p className="fgis-note">
-              Запросы идут в рабочий кабинет. Описания методов доступны без токена.
-            </p>
-          </section>
+        <Paper variant="outlined" className="fgis-login-card">
+          <DesktopEsiaLogin
+            onStart={() => updateToken('')}
+            onSrdToken={(next) => {
+              setCredentials(next, '');
+              setTab('registry');
+            }}
+            onApiAccess={() => {
+              setTab('methods');
+              setShowCredentials(true);
+            }}
+          />
         </Paper>
       )}
       {tab === 'project' && (
@@ -400,10 +343,20 @@ export default function Fgis() {
           onLogin={() => setTab('login')}
         />
       )}
-      <div hidden={tab !== 'methods'}>
-        <FgisMethods token={token} busy={busy} setBusy={setBusy} onLogin={() => setTab('login')} />
+      {tab === 'methods' && showCredentials && (
+        <Paper variant="outlined" className="fgis-login-card fgis-api-settings">
+          {tokenForm}
+        </Paper>
+      )}
+      <div hidden={tab !== 'methods' || showCredentials}>
+        <FgisMethods
+          token={token}
+          busy={busy}
+          setBusy={setBusy}
+          onLogin={() => setShowCredentials(true)}
+        />
       </div>
-      <RequestJournal />
+      {tab !== 'login' && <RequestJournal />}
     </div>
   );
 }

@@ -15,6 +15,34 @@
   border-bottom: 1px solid var(--cf-border);
   margin-bottom: 24px;
 }
+.fgis-page .fgis-login-card {
+  width: min(100%, 480px);
+  margin: clamp(20px, 5vh, 60px) auto;
+  padding: clamp(20px, 3vw, 36px);
+  box-sizing: border-box;
+  overflow: hidden;
+}
+.fgis-login-heading {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+}
+.fgis-login-heading .fgis-key {
+  flex-shrink: 0;
+}
+.fgis-login-card .fgis-fields {
+  margin-top: 24px;
+}
+.fgis-login-card .fgis-fields .MuiButton-contained {
+  min-height: 46px;
+}
+.fgis-page .fgis-api-settings {
+  padding: 0;
+  width: min(100%, 620px);
+}
+.fgis-api-settings .fgis-token {
+  border: none;
+}
 .fgis-access {
   display: grid;
   grid-template-columns: 1fr 1fr;

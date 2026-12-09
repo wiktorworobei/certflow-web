@@ -44,7 +44,7 @@ export function FgisPublicationPanel({ document, onFiles, onUseRegistration }: {
     <Divider sx={{ my: 3 }}/>
     <Typography variant="h6" sx={{ mb: 1 }}>Следующий шаг после подготовки</Typography>
     <Typography color="text.secondary">Проверьте сведения и вложения в черновике. После подписания вернитесь из сервиса подписи, подтвердите публикацию в кабинете и проверьте статус карточки.</Typography>
-    <Button component="a" href="https://srd.fsa.gov.ru/srd" target="_blank" rel="noopener noreferrer" endIcon={<OpenInNewRounded/>} sx={{ mt: 2 }}>Открыть кабинет заявителя</Button>
+    <Button component={RouterLink} to="/certification/fgis?tab=registry" disabled={isDirty || preparing} sx={{ mt: 2 }}>Декларации ФГИС</Button>
     <Button component={RouterLink} to="/development-plan?module=fgis" sx={{ mt: 2 }}>План подключения ФГИС</Button>
     <Divider sx={{ my: 3 }}/>
     <FgisDraftReferencePanel document={document} disabled={isDirty || preparing}/>

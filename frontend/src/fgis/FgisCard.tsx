@@ -16,10 +16,9 @@ import {
   Typography,
   useMediaQuery,
 } from '@mui/material';
-import { EditOutlined, OpenInNewRounded } from '@mui/icons-material';
+import { EditOutlined } from '@mui/icons-material';
 import { useWorkspace } from '../common';
 import { DeclarationView } from './DeclarationView';
-import { fgisCabinetCardUrl } from '../fgisTransfer';
 import { failureMessage, pretty, sendRequest } from './declarations';
 import {
   type Card,
@@ -92,7 +91,6 @@ export function FgisCard(props: Props) {
   const mobile = useMediaQuery('(max-width: 620px)');
   const [editing, setEditing] = useState(false);
   const editable = canEdit && card.block !== true;
-  const cabinetUrl = fgisCabinetCardUrl(String(card.idDeclaration ?? card.id));
 
   if (editing) return <FgisEditCard {...props} mobile={mobile} editable={editable} />;
 
@@ -122,18 +120,6 @@ export function FgisCard(props: Props) {
         onClose={onClose}
         actions={
           <>
-            {cabinetUrl && (
-              <Button
-                href={cabinetUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                endIcon={<OpenInNewRounded />}
-                variant="outlined"
-                size="small"
-              >
-                Открыть в ФГИС для подписи
-              </Button>
-            )}
             {editable && (
               <Button
                 variant="contained"

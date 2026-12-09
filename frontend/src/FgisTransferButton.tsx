@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useFormContext } from 'react-hook-form';
 import { Alert, Button, Dialog, DialogActions, DialogContent, DialogTitle, MenuItem, TextField, Typography } from '@mui/material';
-import { OpenInNewRounded, SendOutlined } from '@mui/icons-material';
+import { SendOutlined } from '@mui/icons-material';
 import { api } from './store';
 import { useNotify, useWorkspace } from './common';
 import { fgisApi } from './fgisApi';
@@ -119,7 +119,6 @@ export function FgisTransferButton({ document, disabled = false, onUseRegistrati
             {confirmedNumber && !savedDraftId && <Typography variant="body2">ИНН совпадает. Сверьте продукцию и номер в ФГИС перед учётом регистрации.</Typography>}
             {inspection.status === 'Действует' && !confirmedNumber && !wrongApplicant && !wrongDraft && <Typography variant="body2">Сверьте номер и заявителя в ФГИС перед учётом регистрации.</Typography>}
           </>}
-          {cardUrl && <Button component="a" href={cardUrl} target="_blank" rel="noopener noreferrer" endIcon={<OpenInNewRounded/>}>Открыть карточку в ФГИС</Button>}
           {canLinkDraft && <Button disabled={busy} onClick={() => void linkDraft(inspection)}>Связать черновик с декларацией</Button>}
           {confirmedNumber && onUseRegistration && document.status === 'Ready' && !unavailable && <Button onClick={() => { setOpen(false); onUseRegistration(confirmedNumber); }}>Учесть регистрацию</Button>}
         </Alert>}
@@ -132,7 +131,6 @@ export function FgisTransferButton({ document, disabled = false, onUseRegistrati
       </DialogContent>
       <DialogActions sx={{ p: 2, flexWrap: 'wrap', gap: 1 }}>
         <Button onClick={() => setOpen(false)} disabled={busy}>Закрыть</Button>
-        <Button component="a" href="https://srd.fsa.gov.ru/srd" target="_blank" rel="noopener noreferrer" endIcon={<OpenInNewRounded/>}>Открыть кабинет</Button>
         <Button disabled={!connected || !tabId || busy} onClick={() => void inspect()}>Проверить карточку ФГИС</Button>
         <Button disabled={!connected || !tabId || busy || unavailable} onClick={() => void transfer('map')}>Сопоставить поля</Button>
         <Button variant="contained" disabled={!connected || !tabId || busy || unavailable} onClick={() => void transfer('fill')}>{busy ? 'Проверяем…' : 'Заполнить открытый раздел'}</Button>

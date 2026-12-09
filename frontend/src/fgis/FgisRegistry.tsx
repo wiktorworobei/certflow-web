@@ -11,7 +11,7 @@ import {
   TextField,
   Typography,
 } from '@mui/material';
-import { AddRounded, OpenInNewRounded, RefreshRounded, SearchRounded } from '@mui/icons-material';
+import { AddRounded, RefreshRounded, SearchRounded } from '@mui/icons-material';
 import { EmptyState, useWorkspace } from '../common';
 import { failureMessage, listBody, sendRequest, validId } from './declarations';
 import { type Card, isRecord, readList } from './registryData';
@@ -27,24 +27,11 @@ interface RegistryProps {
 
 function RegistryLinks() {
   const { canEdit } = useWorkspace();
-  return (
-    <>
-      {canEdit && (
-        <Button component={RouterLink} to="/declarations/new" startIcon={<AddRounded />}>
-          Новая декларация
-        </Button>
-      )}
-      <Button
-        href="https://srd.fsa.gov.ru/srd"
-        target="_blank"
-        rel="noopener noreferrer"
-        endIcon={<OpenInNewRounded />}
-        variant="outlined"
-      >
-        Перейти в кабинет ФГИС
-      </Button>
-    </>
-  );
+  return canEdit ? (
+    <Button component={RouterLink} to="/declarations/new" startIcon={<AddRounded />}>
+      Новая декларация
+    </Button>
+  ) : null;
 }
 
 export function FgisRegistry({ token, onLogin, initialId = '' }: RegistryProps) {
@@ -54,15 +41,11 @@ export function FgisRegistry({ token, onLogin, initialId = '' }: RegistryProps) 
       <Paper variant="outlined">
         <EmptyState
           title="Подключите кабинет ФГИС"
-          text={
-            draftId
-              ? `Для проверки черновика с ID ${draftId} укажите токен или откройте кабинет ФГИС. Подписание доступно в кабинете.`
-              : 'Для загрузки деклараций укажите действующий Bearer-токен на вкладке «Вход». Проверить и подписать декларацию можно в кабинете ФГИС.'
-          }
+          text={`Чтобы ${draftId ? 'проверить черновик с ID ' + draftId : 'загрузить декларации'}, войдите во ФГИС. Настройки доступа к СРД доступны в разделе «Методы API».`}
         >
           <div className="fgis-registry-links">
             <Button variant="contained" onClick={onLogin}>
-              Указать токен
+              Войти во ФГИС
             </Button>
             <RegistryLinks />
           </div>
