@@ -205,13 +205,19 @@ export const catalogApiService = {
                 timeout: WORKFLOW_TIMEOUT_MS,
             }),
         ),
-    submissions: (page: number, signal?: AbortSignal) =>
+    submissions: (page: number, signal?: AbortSignal, archived = false) =>
         catalogCall(() =>
             apiClient.get<{ items: CatalogSubmission[]; hasNextPage: boolean }>(
                 `${URL}/submissions`,
-                { params: { page }, signal },
+                { params: { page, archived: archived || undefined }, signal },
             ),
         ),
+    archiveSubmission: (id: string) =>
+        catalogCall(() => apiClient.put<void>(`${URL}/submissions/${encodeURIComponent(id)}/archive`)),
+    restoreSubmission: (id: string) =>
+        catalogCall(() => apiClient.delete<void>(`${URL}/submissions/${encodeURIComponent(id)}/archive`)),
+    removeArchivedSubmission: (id: string) =>
+        catalogCall(() => apiClient.delete<void>(`${URL}/submissions/${encodeURIComponent(id)}`)),
     status: (id: string, signal?: AbortSignal) =>
         catalogCall(() =>
             apiClient.get<CatalogFeedStatus>(

@@ -1,4 +1,5 @@
-import { BadgeCheck, CloudOff, History, Loader2, LogOut, ScanLine } from "lucide-react";
+import { BadgeCheck, CloudOff, History, KeyRound, Loader2, LogOut, ScanLine } from "lucide-react";
+import { useIsMutating } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { ReactNode } from 'react';
@@ -39,6 +40,7 @@ function HonestSignWorkspace({ companyId, catalogOnly = false, catalogWorkspace,
     const { t } = useTranslation();
     const [journalOpen, setJournalOpen] = useState(false);
     const app = useMarkingApp(companyId, catalogOnly);
+    const mutating = useIsMutating() > 0;
     const connectivity = useHonestSignConnectivity(companyId, app.isAuthorized && !journalOpen);
     const openJournal = !catalogOnly && (
         <Button variant="outline" size="sm" onClick={() => setJournalOpen(true)}>
@@ -142,17 +144,46 @@ function HonestSignWorkspace({ companyId, catalogOnly = false, catalogWorkspace,
                         <p className="mt-1 text-sm text-muted-foreground">
                             {catalogOnly ? workspaceDescription ?? 'Описание товара, характеристики, модерация и подписание карточки.' : t("honestSign.description")}
                         </p>
+                        {app.sessionThumbprint && (
+                            <p className="mt-1 break-words text-sm" title={app.sessionThumbprint}>
+                                Сертификат сеанса ЧЗ · {app.sessionCertificate?.name || app.sessionCertificate?.subjectName || "отпечаток"} · …{app.sessionThumbprint.slice(-8)}
+                            </p>
+                        )}
                     </div>
                 </div>
-                <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => void app.onLogout()}
-                >
-                    <LogOut className="size-4" aria-hidden="true" />
-                    {t("honestSign.disconnect")}
-                </Button>
+                <div className="flex flex-wrap gap-2">
+                    <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={app.disconnecting || mutating}
+                        title="Завершить текущий сеанс ЧЗ и выбрать другой сертификат в этой компании"
+                        onClick={() => void app.onLogout(true)}
+                    >
+                        <KeyRound className="size-4" aria-hidden="true" />
+                        Сменить сертификат
+                    </Button>
+                    <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={app.disconnecting || mutating}
+                        onClick={() => void app.onLogout()}
+                    >
+                        <LogOut className="size-4" aria-hidden="true" />
+                        {t("honestSign.disconnect")}
+                    </Button>
+                </div>
             </div>
+            {!app.loadingCertificates && !app.sessionCertificate && (
+                <Notice variant="warning" className="m-3 flex flex-wrap items-center justify-between gap-2">
+                    <span>
+                        Сертификат текущего сеанса ЧЗ с закрытым ключом недоступен на этом компьютере.
+                        Просмотр доступен. Для подписи подключите ключ или смените сертификат.
+                    </span>
+                    <Button variant="outline" size="sm" onClick={app.handleReloadCertificates} disabled={app.disconnecting}>
+                        Проверить ключ
+                    </Button>
+                </Notice>
+            )}
             {!catalogOnly && <div className="flex flex-wrap items-center gap-x-6 border-b px-4 md:px-6">
                 {(
                     ["orders", "documents", "catalog", "codes-check"] as const

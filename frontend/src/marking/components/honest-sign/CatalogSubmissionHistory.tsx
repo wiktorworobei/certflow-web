@@ -6,6 +6,15 @@ import { CatalogFeedCardLookup } from "@marking/components/honest-sign/CatalogFe
 import { CatalogFeedMessages } from "@marking/components/honest-sign/CatalogFeedProcessing";
 import { Notice } from "@marking/components/honest-sign/ui/notice";
 import { Select } from "@marking/components/honest-sign/ui/select";
+import {
+    AlertDialog,
+    AlertDialogCancel,
+    AlertDialogContent,
+    AlertDialogDescription,
+    AlertDialogFooter,
+    AlertDialogHeader,
+    AlertDialogTitle,
+} from "@marking/components/ui/alert-dialog";
 import { Badge } from "@marking/components/ui/badge";
 import { Button } from "@marking/components/ui/button";
 import { Skeleton } from "@marking/components/ui/skeleton";
@@ -17,7 +26,7 @@ import {
     TableHeader,
     TableRow,
 } from "@marking/components/ui/table";
-import { useCatalogSubmissions } from "@marking/hooks/use-honest-sign-catalog";
+import { useCatalogSubmissionHistoryAction, useCatalogSubmissions } from "@marking/hooks/use-honest-sign-catalog";
 
 export function CatalogSubmissionHistory({
     companyId,
@@ -32,9 +41,22 @@ export function CatalogSubmissionHistory({
 }) {
     const { t, i18n } = useTranslation();
     const [page, setPage] = useState(1);
-    const [draftOnly, setDraftOnly] = useState(initialDraftOnly);
-    const submissions = useCatalogSubmissions(companyId, page);
+    const [filter, setFilter] = useState(initialDraftOnly ? "draft" : "all");
+    const [removeId, setRemoveId] = useState<string | null>(null);
+    const archived = filter === "archive";
+    const draftOnly = filter === "draft";
+    const submissions = useCatalogSubmissions(companyId, page, archived);
+    const historyAction = useCatalogSubmissionHistoryAction(companyId);
     const items = submissions.data?.items.filter((row) => !draftOnly || row.state === "Draft");
+    const changeHistory = async (id: string, action: "archive" | "restore" | "remove") => {
+        try {
+            await historyAction.mutateAsync({ id, action });
+            if (action === "remove") setRemoveId(null);
+            if (items?.length === 1) setPage((current) => Math.max(1, current - 1));
+        } catch {
+            // The mutation error stays visible next to the relevant controls.
+        }
+    };
     return (
         <section
             className="space-y-3 border-t pt-5"
@@ -48,14 +70,17 @@ export function CatalogSubmissionHistory({
                     <Select
                         className="w-auto"
                         aria-label={t("honestSign.catalog.historyFilter")}
-                        value={draftOnly ? "draft" : "all"}
+                        value={filter}
+                        disabled={historyAction.isPending}
                         onChange={(event) => {
-                            setDraftOnly(event.target.value === "draft");
+                            setFilter(event.target.value);
+                            historyAction.reset();
                             setPage(1);
                         }}
                     >
                         <option value="all">{t("honestSign.catalog.historyFilterAll")}</option>
                         <option value="draft">{t("honestSign.catalog.historyFilterDrafts")}</option>
+                        <option value="archive">{t("honestSign.catalog.historyArchive")}</option>
                     </Select>
                     <Button
                         size="sm"
@@ -68,6 +93,9 @@ export function CatalogSubmissionHistory({
                     </Button>
                 </div>
             </div>
+            {historyAction.isError && !removeId && (
+                <Notice variant="error" role="alert">{historyAction.error.message}</Notice>
+            )}
             {submissions.isError && (
                 <Notice variant={submissions.data ? "warning" : "error"} role="alert">
                     {submissions.data && <p>{t("honestSign.catalog.historyRefreshFailed")}</p>}
@@ -79,7 +107,8 @@ export function CatalogSubmissionHistory({
                 <Skeleton className="h-20 w-full" />
             ) : !submissions.data ? null : !items?.length ? (
                 <p className="text-sm text-muted-foreground">
-                    {t(draftOnly ? "honestSign.catalog.emptyDraftPage" : "honestSign.catalog.emptyHistory")}
+                    {t(archived ? "honestSign.catalog.emptyHistoryArchive" :
+                        draftOnly ? "honestSign.catalog.emptyDraftPage" : "honestSign.catalog.emptyHistory")}
                 </p>
             ) : (
                 <div className="overflow-x-auto">
@@ -131,7 +160,7 @@ export function CatalogSubmissionHistory({
                                                         </p>
                                                     )}
                                                     <CatalogFeedMessages data={feed} compact />
-                                                    <CatalogFeedCardLookup companyId={companyId} submissionId={row.id} gtin={row.gtin} data={feed} />
+                                                    {!archived && <CatalogFeedCardLookup companyId={companyId} submissionId={row.id} gtin={row.gtin} data={feed} />}
                                                 </div>
                                             )}
                                             {rejected && !feed?.errors.length && (
@@ -145,18 +174,41 @@ export function CatalogSubmissionHistory({
                                         </TableCell>
                                         <TableCell>
                                             <div className="flex flex-wrap gap-2">
-                                                {rejected && (
+                                                {rejected && !archived && (
                                                     <Button size="sm" onClick={() => onOpen(row.id, true)}>
                                                         {t("honestSign.catalog.attempts.openRetry")}
                                                     </Button>
                                                 )}
-                                                <Button variant="outline" size="sm" onClick={() => onOpen(row.id)}>
-                                                    {t("honestSign.catalog.openCard")}
-                                                </Button>
+                                                {!archived && (
+                                                    <Button variant="outline" size="sm" onClick={() => onOpen(row.id)}>
+                                                        {t("honestSign.catalog.openCard")}
+                                                    </Button>
+                                                )}
                                                 {onOpenAttempts && (
                                                     <Button variant="outline" size="sm" onClick={() => onOpenAttempts(row.id)}>
                                                         {t("honestSign.catalog.attempts.open")}
                                                     </Button>
+                                                )}
+                                                {!archived && row.state === "Rejected" && (
+                                                    <Button variant="outline" size="sm" disabled={historyAction.isPending}
+                                                        onClick={() => void changeHistory(row.id, "archive")}>
+                                                        {t("honestSign.catalog.archiveHistoryCard")}
+                                                    </Button>
+                                                )}
+                                                {archived && (
+                                                    <>
+                                                        <Button variant="outline" size="sm" disabled={historyAction.isPending}
+                                                            onClick={() => void changeHistory(row.id, "restore")}>
+                                                            {t("honestSign.catalog.restoreHistoryCard")}
+                                                        </Button>
+                                                        <Button variant="destructive" size="sm" disabled={historyAction.isPending}
+                                                            onClick={() => {
+                                                                historyAction.reset();
+                                                                setRemoveId(row.id);
+                                                            }}>
+                                                            {t("honestSign.catalog.removeHistoryCard")}
+                                                        </Button>
+                                                    </>
                                                 )}
                                             </div>
                                         </TableCell>
@@ -171,7 +223,7 @@ export function CatalogSubmissionHistory({
                 <Button
                     variant="outline"
                     size="sm"
-                    disabled={page === 1 || submissions.isFetching}
+                    disabled={page === 1 || submissions.isFetching || historyAction.isPending}
                     onClick={() => setPage(page - 1)}
                 >
                     {t("honestSign.catalog.previous")}
@@ -183,13 +235,36 @@ export function CatalogSubmissionHistory({
                     variant="outline"
                     size="sm"
                     disabled={
-                        !submissions.data?.hasNextPage || submissions.isFetching
+                        !submissions.data?.hasNextPage || submissions.isFetching || historyAction.isPending
                     }
                     onClick={() => setPage(page + 1)}
                 >
                     {t("honestSign.catalog.next")}
                 </Button>
             </div>
+            <AlertDialog open={removeId !== null} onOpenChange={(open) => {
+                if (!open && !historyAction.isPending) {
+                    setRemoveId(null);
+                    historyAction.reset();
+                }
+            }}>
+                <AlertDialogContent>
+                    <AlertDialogHeader>
+                        <AlertDialogTitle>{t("honestSign.catalog.removeHistoryCardTitle")}</AlertDialogTitle>
+                        <AlertDialogDescription>{t("honestSign.catalog.removeHistoryCardDescription")}</AlertDialogDescription>
+                    </AlertDialogHeader>
+                    {historyAction.isError && (
+                        <Notice variant="error" role="alert">{historyAction.error.message}</Notice>
+                    )}
+                    <AlertDialogFooter>
+                        <AlertDialogCancel disabled={historyAction.isPending}>{t("honestSign.catalog.cancelHistoryRemoval")}</AlertDialogCancel>
+                        <Button variant="destructive" disabled={historyAction.isPending || !removeId}
+                            onClick={() => removeId && void changeHistory(removeId, "remove")}>
+                            {t("honestSign.catalog.removeHistoryCard")}
+                        </Button>
+                    </AlertDialogFooter>
+                </AlertDialogContent>
+            </AlertDialog>
         </section>
     );
 }

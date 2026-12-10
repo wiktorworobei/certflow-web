@@ -50,6 +50,8 @@ export function CertificateLogin({
 }: CertificateLoginProps) {
     const { t } = useTranslation();
     const [busy, setBusy] = useState(false);
+    const [readyCertificate, setReadyCertificate] = useState("");
+    const showSetup = !!captureCrptEnvironment().environment;
     const hasCertificates = certificates.length > 0;
 
     return (
@@ -135,7 +137,7 @@ export function CertificateLogin({
                             disabled={
                                 loadingCertificates ||
                                 connecting || busy ||
-                                !selectedThumbprint
+                                !selectedThumbprint || (showSetup && readyCertificate !== selectedThumbprint)
                             }
                         >
                             <BadgeCheck className="size-4" aria-hidden="true" />
@@ -149,8 +151,9 @@ export function CertificateLogin({
                             {statusMessage}
                         </Notice>
                     ) : null}
-                    {captureCrptEnvironment().environment && (
+                    {showSetup && (
                         <PersonalSetupPanel key={selectedThumbprint} connecting={connecting} onConnect={onConnect} onBusy={setBusy}
+                          onReady={setReadyCertificate}
                           selected={certificates.find(c => c.value === selectedThumbprint)}/>
                     )}
                     {onConfigureConnection && (

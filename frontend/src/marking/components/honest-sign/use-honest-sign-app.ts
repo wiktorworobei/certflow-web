@@ -68,6 +68,10 @@ type GetCodesModalResult = {
     };
 };
 
+function normalizeThumbprint(value?: string | null) {
+    return (value ?? "").replace(/[\s:\u200e\u200f-]/g, "").toUpperCase();
+}
+
 export function useMarkingApp(companyId: string, catalogOnly = false) {
     const { t } = useTranslation();
     const active = useRef(true);
@@ -81,7 +85,7 @@ export function useMarkingApp(companyId: string, catalogOnly = false) {
     const [checkingSession, setCheckingSession] = useState(true);
 
     const [certificates, setCertificates] = useState<CertificateSummary[]>([]);
-    const [selectedThumbprint, setSelectedThumbprint] = useState("");
+    const [loginThumbprint, setLoginThumbprint] = useState("");
     const [loadingCertificates, setLoadingCertificates] = useState(false);
     const [certificatesReloadCounter, setCertificatesReloadCounter] =
         useState(0);
@@ -91,6 +95,14 @@ export function useMarkingApp(companyId: string, catalogOnly = false) {
 
     const [isAuthorized, setIsAuthorized] = useState(false);
     const [sessionThumbprint, setSessionThumbprint] = useState("");
+    const [disconnecting, setDisconnecting] = useState(false);
+    const sessionCertificate = sessionThumbprint
+        ? certificates.find((cert) => normalizeThumbprint(cert.thumbprint) === sessionThumbprint)
+        : undefined;
+    // A login choice must never become a fallback signing key for a restored session.
+    const selectedThumbprint = isAuthorized
+        ? sessionCertificate?.thumbprint ?? ""
+        : loginThumbprint;
     const [activeTopTab, setActiveTopTab] = useState<TopTab>(catalogOnly ? "catalog" : "orders");
     const [ordersView, setOrdersView] = useState<OrdersView>("active");
     const [createOrderStep, setCreateOrderStep] = useState<1 | 2 | null>(null);
@@ -198,7 +210,7 @@ export function useMarkingApp(companyId: string, catalogOnly = false) {
         };
     };
 
-    const sessionGuardInFlightRef = useRef(false);
+    const sessionGuardRef = useRef<AbortController | null>(null);
     const lastSessionHeartbeatAtRef = useRef(0);
 
     const updateStatus = (message: string, variant: StatusVariant = "info") => {
@@ -212,16 +224,11 @@ export function useMarkingApp(companyId: string, catalogOnly = false) {
     };
 
     const applyServerSession = (session: AppSessionResponse) => {
-        setIsAuthorized(
-            session.isAuthenticated && session.hasHonestSignSession,
-        );
-        setSessionThumbprint(session.certificateThumbprint ?? "");
-
-        if (session.certificateThumbprint) {
-            setSelectedThumbprint(
-                (current) => current || session.certificateThumbprint || "",
-            );
-        }
+        const authorized = session.isAuthenticated && session.hasHonestSignSession;
+        lastSessionHeartbeatAtRef.current = authorized ? Date.now() : 0;
+        setIsAuthorized(authorized);
+        setSessionThumbprint(authorized ? normalizeThumbprint(session.certificateThumbprint) : "");
+        if (authorized) setLoginThumbprint("");
     };
 
     const clearProtectedWorkspace = (
@@ -235,12 +242,13 @@ export function useMarkingApp(companyId: string, catalogOnly = false) {
         void queryClient.cancelQueries(queries);
         queryClient.removeQueries(queries);
         useUtilisationReportsStore.getState().clearReports(companyId);
-        sessionGuardInFlightRef.current = false;
+        sessionGuardRef.current?.abort();
+        sessionGuardRef.current = null;
         lastSessionHeartbeatAtRef.current = 0;
         setIsAuthorized(false);
         setSessionThumbprint("");
         setCertificates([]);
-        setSelectedThumbprint("");
+        setLoginThumbprint("");
         setLoadingCertificates(false);
         setCertificatesReloadCounter((current) => current + 1);
         setActiveTopTab(catalogOnly ? "catalog" : "orders");
@@ -479,11 +487,8 @@ export function useMarkingApp(companyId: string, catalogOnly = false) {
                 }
 
                 setCertificates(certs);
-                setSelectedThumbprint((current) =>
-                    resolveAvailableThumbprint(certs, [
-                        sessionThumbprint,
-                        current,
-                    ]),
+                setLoginThumbprint((current) =>
+                    resolveAvailableThumbprint(certs, [current]),
                 );
 
                 if (certs.length === 0) {
@@ -498,7 +503,7 @@ export function useMarkingApp(companyId: string, catalogOnly = false) {
                 }
 
                 setCertificates([]);
-                setSelectedThumbprint("");
+                setLoginThumbprint("");
                 const message =
                     error instanceof Error
                         ? error.message
@@ -515,7 +520,7 @@ export function useMarkingApp(companyId: string, catalogOnly = false) {
         return () => {
             isCancelled = true;
         };
-    }, [certificatesReloadCounter, sessionThumbprint, t]);
+    }, [certificatesReloadCounter, t]);
 
     useEffect(() => {
         let isCancelled = false;
@@ -644,7 +649,7 @@ export function useMarkingApp(companyId: string, catalogOnly = false) {
             return;
         }
 
-        if (sessionGuardInFlightRef.current) {
+        if (disconnecting || sessionGuardRef.current) {
             return;
         }
 
@@ -655,14 +660,15 @@ export function useMarkingApp(companyId: string, catalogOnly = false) {
             return;
         }
 
-        sessionGuardInFlightRef.current = true;
+        const guard = new AbortController();
+        sessionGuardRef.current = guard;
 
         try {
-            const session = await authApiService.getCurrentSession();
+            const session = await authApiService.getCurrentSession(guard.signal);
+            if (guard.signal.aborted) return;
             lastSessionHeartbeatAtRef.current = nowMs;
 
             if (!session.hasHonestSignSession) {
-                applyServerSession(session);
                 clearProtectedWorkspace(
                     t("honestSign.messages.sessionExpired"),
                     "warning",
@@ -670,8 +676,14 @@ export function useMarkingApp(companyId: string, catalogOnly = false) {
                 return;
             }
 
-            applyServerSession(session);
+            if (normalizeThumbprint(session.certificateThumbprint) !== sessionThumbprint) {
+                clearProtectedWorkspace(
+                    "Сертификат сеанса ЧЗ изменился. Выберите сертификат и войдите снова.",
+                    "warning",
+                );
+            }
         } catch (error) {
+            if (guard.signal.aborted) return;
             const status = getHttpErrorStatus(error);
             if (status === 401 || status === 403) {
                 clearProtectedWorkspace(
@@ -680,13 +692,12 @@ export function useMarkingApp(companyId: string, catalogOnly = false) {
                 );
             }
         } finally {
-            sessionGuardInFlightRef.current = false;
+            if (sessionGuardRef.current === guard) sessionGuardRef.current = null;
         }
     });
 
     useEffect(() => {
         if (!isAuthorized) {
-            sessionGuardInFlightRef.current = false;
             lastSessionHeartbeatAtRef.current = 0;
             return;
         }
@@ -698,6 +709,8 @@ export function useMarkingApp(companyId: string, catalogOnly = false) {
 
         return () => {
             window.clearInterval(intervalId);
+            sessionGuardRef.current?.abort();
+            sessionGuardRef.current = null;
         };
     }, [isAuthorized]);
 
@@ -823,7 +836,8 @@ export function useMarkingApp(companyId: string, catalogOnly = false) {
     const certificateOptions = useMemo<CertificateOption[]>(
         () =>
             certificates.map((cert) => ({
-                label: cert.name || cert.subjectName || cert.thumbprint,
+                label: [cert.name || cert.subjectName, "…" + normalizeThumbprint(cert.thumbprint).slice(-8)]
+                    .filter(Boolean).join(" · "),
                 value: cert.thumbprint,
                 subjectName: cert.subjectName,
             })),
@@ -1158,6 +1172,14 @@ export function useMarkingApp(companyId: string, catalogOnly = false) {
         try {
             const honestSignSession =
                 await authApiService.signAndSendAuthKey(selectedThumbprint,settings);
+            if (honestSignSession.hasHonestSignSession &&
+                normalizeThumbprint(honestSignSession.certificateThumbprint) !== normalizeThumbprint(selectedThumbprint)) {
+                clearProtectedWorkspace(
+                    "Сертификат сеанса ЧЗ не совпадает с выбранным. Повторите вход.",
+                    "error",
+                );
+                return;
+            }
             applyServerSession(honestSignSession);
             if (honestSignSession.hasHonestSignSession) {
                 updateStatus(t("honestSign.messages.connected"), "success");
@@ -1179,28 +1201,30 @@ export function useMarkingApp(companyId: string, catalogOnly = false) {
         }
     };
 
-    const onLogout = async () => {
-        const certificateThumbprint = sessionThumbprint || selectedThumbprint;
+    const onLogout = async (changeCertificate = false) => {
+        if (disconnecting) return;
+        setDisconnecting(true);
+        sessionGuardRef.current?.abort();
         try {
             await authApiService.logout();
-        } catch {
-            // Ignore logout transport errors and clear local UI state anyway.
-        }
-
-        if (certificateThumbprint) {
-            try {
-                await cryptoProSignatureService.releasePrivateKeyCache(
-                    certificateThumbprint,
-                );
-            } catch {
-                // CryptoPro versions and key carriers differ. Local and server
-                // session data must still be cleared if the provider retains PIN.
+            if (sessionCertificate) {
+                try {
+                    await cryptoProSignatureService.releasePrivateKeyCache(sessionCertificate.thumbprint);
+                } catch {
+                    // Some key carriers do not support clearing the PIN cache.
+                }
             }
+            if (!active.current) return;
+            clearProtectedWorkspace(
+                changeCertificate
+                    ? "Сеанс ЧЗ завершён. Выберите другой сертификат и войдите снова."
+                    : t("honestSign.messages.selectCertificateToLogin"),
+            );
+        } catch (error) {
+            updateStatus(error instanceof Error ? error.message : t("honestSign.messages.sessionCloseFailed"), "error");
+        } finally {
+            setDisconnecting(false);
         }
-
-        clearProtectedWorkspace(
-            t("honestSign.messages.selectCertificateToLogin"),
-        );
     };
 
     const handleTopTabChange = (tab: TopTab) => {
@@ -1281,6 +1305,9 @@ export function useMarkingApp(companyId: string, catalogOnly = false) {
         activeTopTab,
         breadcrumbItems,
         certificateOptions,
+        sessionCertificate,
+        sessionThumbprint,
+        disconnecting,
         connectingHonestSign,
         checkingSession,
         createOrderErrorMessage,
@@ -1368,7 +1395,10 @@ export function useMarkingApp(companyId: string, catalogOnly = false) {
             });
         },
         handleResetFilters,
-        handleSelectedThumbprintChange: setSelectedThumbprint,
+        handleSelectedThumbprintChange: (value: string) => {
+            clearStatus();
+            setLoginThumbprint(value);
+        },
         handleStartCreateOrder,
         handleTopTabChange,
         handleUpdateCreateOrderProduct: (

@@ -7,6 +7,7 @@ import { useAuthStore } from '../src/store/auth';
 import { assertMarkingScope, captureMarkingScope } from './workspace-scope';
 import { assertCrptEnvironment, captureCrptEnvironment } from '../../crpt/environment';
 import { markingRequestUrl } from './request-routing';
+import { suzWorkstationId } from './honest-sign/suzWorkstation';
 declare module 'axios' {
   interface AxiosRequestConfig {
     dmKodActorId?: string;
@@ -61,6 +62,13 @@ apiClient.interceptors.request.use(
       /^\/api\/firms\/[^/]+\/(?:crpt|marking\/honest-sign)(?:[/?]|$)/i.test(config.url)
     ) {
       throw new Error('Этот раздел маркировки доступен в браузере.');
+    }
+    if (
+      /^\/api\/firms\/[^/]+\/crpt\/(?:sandbox|production)\/honest-sign\/(?:personal(?:\/(?:connect|register|challenge))?|auth\/(?:challenge|sign-in)|session)(?:\?|$)/.test(
+        config.url,
+      )
+    ) {
+      config.headers.set('X-Suz-Workstation', suzWorkstationId());
     }
     config.headers.set('Authorization', `Bearer ${session.token}`);
     config.headers.set('X-Requested-With', 'CertFlow');

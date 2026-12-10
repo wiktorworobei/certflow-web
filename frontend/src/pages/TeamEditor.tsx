@@ -272,7 +272,7 @@ function MemberConnection({
               setConfirm(false);
               setDraft(e.target.value);
             }}
-            helperText="Личный Connection ID имеет приоритет над общим для этой компании и контура."
+            helperText="Используется вместо общего устройства компании, если для рабочего места или сертификата не указано своё. Доступ проверяется при входе по УКЭП."
           />
           {message && <Alert severity="error">{message}</Alert>}
           {confirm ? (

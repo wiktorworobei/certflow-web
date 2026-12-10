@@ -58,8 +58,10 @@ export const catalogKeys = {
             productGroupCode ?? "all",
             isSet,
         ] as const,
-    submissions: (companyId: string, page: number) =>
-        [...catalogKeys.all(companyId), "submissions", page] as const,
+    submissionLists: (companyId: string) =>
+        [...catalogKeys.all(companyId), "submissions"] as const,
+    submissions: (companyId: string, page: number, archived: boolean) =>
+        [...catalogKeys.submissionLists(companyId), page, archived] as const,
     attempts: (companyId: string, id: string) =>
         [...catalogKeys.all(companyId), "attempts", id] as const,
     productLists: (companyId: string) =>
@@ -206,24 +208,36 @@ export const useCatalogSubmissionHistorySession = (companyId: string, enabled = 
         retry: false,
     });
 
-export function useCatalogSubmissions(companyId: string, page: number) {
-    const session = useCatalogSubmissionHistorySession(companyId);
+export function useCatalogSubmissions(companyId: string, page: number, archived = false) {
+    const session = useCatalogSubmissionHistorySession(companyId, !archived);
 
     return useQuery({
-        queryKey: catalogKeys.submissions(companyId, page),
-        queryFn: ({ signal }) => catalogApiService.submissions(page, signal),
+        queryKey: catalogKeys.submissions(companyId, page, archived),
+        queryFn: ({ signal }) => catalogApiService.submissions(page, signal, archived),
         enabled: Boolean(companyId),
         staleTime: 10_000,
         retry: false,
         refetchInterval: (query) => {
             const expiresAt = session.data?.honestSignSessionExpiresAtUtc;
-            if (session.isError || !session.data?.hasHonestSignSession ||
+            if (archived || session.isError || !session.data?.hasHonestSignSession ||
                 (expiresAt && Date.parse(expiresAt) <= Date.now()) ||
                 !query.state.data?.items.some(hasPendingCatalogSubmission)) return false;
             const retryInterval = catalogReadRetryInterval(query.state.error);
             return retryInterval && Math.max(catalogSubmissionPollInterval, retryInterval);
         },
         refetchIntervalInBackground: false,
+    });
+}
+
+export function useCatalogSubmissionHistoryAction(companyId: string) {
+    const client = useQueryClient();
+    return useMutation({
+        mutationFn: ({ id, action }: { id: string; action: "archive" | "restore" | "remove" }) => {
+            if (action === "archive") return catalogApiService.archiveSubmission(id);
+            if (action === "restore") return catalogApiService.restoreSubmission(id);
+            return catalogApiService.removeArchivedSubmission(id);
+        },
+        onSuccess: () => client.invalidateQueries({ queryKey: catalogKeys.submissionLists(companyId) }),
     });
 }
 

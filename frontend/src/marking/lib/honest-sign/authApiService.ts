@@ -11,7 +11,7 @@ export type AppSessionResponse = {
     honestSignSessionExpiresAtUtc: string | null;
 };
 
-export type PersonalSetup = { connectionId: string };
+export type PersonalSetup = { connectionId: string; omsId?: string; participantInn?: string; useDefault?: boolean };
 export type CompleteHonestSignPayload = {
     uuid: string;
     data: string;
@@ -63,10 +63,12 @@ export const authApiService = {
                 );
             return response.data;
         } catch (error) {
-            throw toHttpError(
-                i18n.t("honestSign.messages.challengeFailed"),
-                error,
-            );
+            const failure = toHttpError(i18n.t("honestSign.messages.challengeFailed"), error);
+            failure.message = failure.status === 429
+                ? "Слишком много попыток входа. Подождите минуту и попробуйте снова."
+                : ["Не удалось получить данные для подписи от ЧЗ.", failure.message,
+                   failure.correlationId && "Код запроса " + failure.correlationId].filter(Boolean).join(" ");
+            throw failure;
         }
     },
 
@@ -76,40 +78,50 @@ export const authApiService = {
         try {
             const response = await apiClient.post<AppSessionResponse>(
                 settings ? "/api/honest-sign/personal/connect" : SIGN_IN_URL,
-                settings ? {settings,auth:payload} : payload,
+                settings ? {
+                    settings: { connectionId: settings.connectionId, omsId: settings.omsId, participantInn: settings.participantInn },
+                    auth: payload, forCertificate: true, useDefault: !!settings.useDefault,
+                } : payload,
                 { timeout: 610_000 },
             );
             return response.data;
         } catch (error) {
-            throw toHttpError(
-                i18n.t("honestSign.messages.signInFailed"),
-                error,
-            );
+            const failure = toHttpError(i18n.t("honestSign.messages.signInFailed"), error);
+            const stage = failure.diagnostics?.operation;
+            const reason = stage === "auth.sign-in.client"
+                ? "Не удалось получить токен СУЗ. Проверьте устройство (Connection ID) и доступ по выбранной УКЭП."
+                : stage === "auth.sign-in.bearer"
+                  ? "Не удалось получить токен ГИС МТ. Проверьте права владельца УКЭП в Честном знаке."
+                  : "Вход в Честный знак не выполнен.";
+            failure.message = [reason, failure.message, failure.correlationId && "Код запроса " + failure.correlationId].filter(Boolean).join(" ");
+            throw failure;
         }
     },
 
     async signAndSendAuthKey(thumbprint: string, settings?: PersonalSetup): Promise<AppSessionResponse> {
         const scope = captureMarkingScope();
-        const clientChallenge = await this.getHonestSignChallenge(!!settings);
+        const sign = async (target: string) => {
+            const challenge = await this.getHonestSignChallenge(!!settings);
+            assertMarkingScope(scope);
+            try {
+                const signature = await cryptoProSignatureService.signAttached({ thumbprint, message: challenge.data });
+                return { uuid: challenge.uuid, data: normalizeCmsSignature(signature) };
+            } catch (error) {
+                assertMarkingScope(scope);
+                const detail = error instanceof Error ? error.message : "Проверьте доступ к закрытому ключу.";
+                throw new Error(`КриптоПро не создал подпись для ${target} на этом компьютере. ${detail}`);
+            }
+        };
+        const client = await sign("СУЗ");
         assertMarkingScope(scope);
-        const clientSignature = await cryptoProSignatureService.signAttached({
-            thumbprint,
-            message: clientChallenge.data,
-        });
-        assertMarkingScope(scope);
-        const bearerChallenge = await this.getHonestSignChallenge(!!settings);
-        assertMarkingScope(scope);
-        const bearerSignature = await cryptoProSignatureService.signAttached({
-            thumbprint,
-            message: bearerChallenge.data,
-        });
+        const bearer = await sign("ГИС МТ");
 
         assertMarkingScope(scope);
         return this.completeHonestSign({
-            uuid: clientChallenge.uuid,
-            data: normalizeCmsSignature(clientSignature),
-            bearerUuid: bearerChallenge.uuid,
-            bearerData: normalizeCmsSignature(bearerSignature),
+            uuid: client.uuid,
+            data: client.data,
+            bearerUuid: bearer.uuid,
+            bearerData: bearer.data,
             certificateThumbprint: thumbprint,
         },settings);
     },
