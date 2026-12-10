@@ -1,10 +1,13 @@
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { Alert, Box, Button, DialogActions, DialogContent, DialogTitle, IconButton, InputAdornment, LinearProgress, Link, List, ListItemButton, MenuItem, Stack, TextField, Typography, useMediaQuery, useTheme } from '@mui/material';
 import { CheckCircleOutlineRounded, CloseRounded, MenuBookOutlined, SearchRounded } from '@mui/icons-material';
 import { dateTime, errorMessage } from './types';
 import { okpd2Api, type Okpd2Code } from './okpd2Api';
 import { ClassifierPickerDialog } from './ClassifierPickerDialog';
 import { useInsideMarkingDialog } from '@marking/components/ui/dialog';
+import { loadLocalOkpd2, searchLocalOkpd2 } from './classifiers/okpd2';
+import type { Okpd2Level } from './classifiers/okpd2Format';
 
 interface BaseProps {
   firmId: string; value: string; productName?: string; disabled?: boolean;
@@ -12,8 +15,9 @@ interface BaseProps {
 }
 type PickerCode = Pick<Okpd2Code, 'code' | 'name' | 'value'> & Partial<Pick<Okpd2Code, 'section'>>;
 type Props = BaseProps & (
-  | { catalogOptions?: undefined; fromClassifier?: never; onSelect: (code: Okpd2Code) => void }
-  | { catalogOptions: readonly PickerCode[]; fromClassifier?: boolean; onSelect: (code: PickerCode) => void }
+  | { catalogOptions?: undefined; fromClassifier?: never; localCatalog?: false; onSelect: (code: Okpd2Code) => void }
+  | { catalogOptions: readonly PickerCode[]; fromClassifier?: boolean; localCatalog?: false; onSelect: (code: PickerCode) => void }
+  | { localCatalog: true; catalogOptions?: never; fromClassifier?: never; level?: Okpd2Level; onSelect?: (code: PickerCode) => void }
 );
 
 const normalizeSearch = (value: string) => value.trim().toLocaleLowerCase('ru-RU').replaceAll('ё', 'е');
@@ -30,16 +34,20 @@ export function Okpd2Picker(props: Props) {
 
 function Okpd2Dialog(props: Props & { onClose: () => void }) {
   const { firmId, value, productName, catalogOptions, fromClassifier, onClose } = props;
-  const local = catalogOptions !== undefined;
+  const localCatalog = props.localCatalog === true;
+  const local = localCatalog || catalogOptions !== undefined;
+  const referenceOnly = localCatalog && !props.onSelect;
   const titleId = useId(); const theme = useTheme(); const mobile = useMediaQuery(theme.breakpoints.down('sm'));
   const nested = useInsideMarkingDialog();
   const Option = nested ? 'option' : MenuItem;
-  const [query, setQuery] = useState(local ? '' : value.trim());
+  const initialQuery = localCatalog ? (value.trim() || productName?.trim().slice(0, 300) || '') : local ? '' : value.trim();
+  const [query, setQuery] = useState(initialQuery);
   const [debounced, setDebounced] = useState(value.trim());
   const [section, setSection] = useState(''); const [exact, setExact] = useState(false);
-  const [selectedKey, setSelectedKey] = useState(local ? value : props.inDeclaration ? value.trim() : '');
+  const [selectedKey, setSelectedKey] = useState(local || props.inDeclaration ? value.trim() : '');
+  const classifier = useQuery({ queryKey: ['local-okpd2'], queryFn: loadLocalOkpd2, enabled: localCatalog, staleTime: Infinity, retry: false });
   const settings = okpd2Api.useOkpd2SettingsQuery(firmId, { skip: local, refetchOnMountOrArgChange: true });
-  const available = local || settings.currentData?.isConfigured === true;
+  const available = localCatalog ? Boolean(classifier.data) : local || settings.currentData?.isConfigured === true;
   useEffect(() => {
     if (local) return;
     const timer = window.setTimeout(() => setDebounced(query.trim()), 350);
@@ -58,13 +66,16 @@ function Okpd2Dialog(props: Props & { onClose: () => void }) {
     const text = normalizeSearch(`${code.code} ${code.name}`);
     return words.every(word => text.includes(word));
   }) : catalogOptions;
-  const items = filteredOptions ?? data?.items;
+  const level = props.localCatalog ? props.level : undefined;
+  const classifierItems = useMemo(() => classifier.data ? searchLocalOkpd2(classifier.data, query, level) : undefined, [classifier.data, query, level]);
+  const items: readonly PickerCode[] | undefined = localCatalog ? classifierItems : filteredOptions ?? data?.items;
   const itemKey = (code: PickerCode) => local ? code.value : code.code;
   const selected = items?.find(code => itemKey(code) === selectedKey);
   function changeQuery(next: string) { setQuery(next); setSelectedKey(''); }
   function apply() {
     if (props.disabled || !selected) return;
-    if (props.catalogOptions) props.onSelect(selected);
+    if (props.localCatalog) props.onSelect?.(selected);
+    else if (props.catalogOptions) props.onSelect(selected);
     else {
       const code = data?.items.find(item => item.code === selected.code);
       if (code) props.onSelect(code);
@@ -76,7 +87,7 @@ function Okpd2Dialog(props: Props & { onClose: () => void }) {
       <Stack direction="row" alignItems="center" spacing={1}><MenuBookOutlined color="primary"/><span id={titleId}>Подбор кода ОКПД2</span></Stack>
       <Typography variant="body2" color="text.secondary" sx={{ mt: .75 }}>
         {local
-          ? fromClassifier ? 'Коды из классификатора ОКПД2.' : 'Коды из списка Национального каталога.'
+          ? localCatalog || fromClassifier ? 'Коды из классификатора ОКПД2.' : 'Коды из списка Национального каталога.'
           : 'Найдите продукцию в справочнике DaData и выберите подходящий код.'}
       </Typography>
       <IconButton aria-label="Закрыть подбор ОКПД2" onClick={onClose} sx={{ position: 'absolute', right: 12, top: 12 }}><CloseRounded/></IconButton>
@@ -84,6 +95,8 @@ function Okpd2Dialog(props: Props & { onClose: () => void }) {
     <DialogContent dividers sx={{ p: { xs: 2, sm: 3 } }}>
       {!local && settings.isFetching && !settings.currentData && <LinearProgress aria-label="Проверка подключения DaData"/>}
       {!local && settings.error && <Alert severity="error" action={<Button color="inherit" onClick={() => void settings.refetch()}>Повторить</Button>}>{errorMessage(settings.error)}</Alert>}
+      {localCatalog && classifier.isFetching && <LinearProgress aria-label="Загрузка справочника ОКПД2"/>}
+      {localCatalog && classifier.isError && <Alert severity="error" action={<Button color="inherit" onClick={() => void classifier.refetch()}>Повторить</Button>}>Не удалось загрузить справочник ОКПД2.</Alert>}
       {!local && settings.currentData?.isConfigured === false && <Alert severity="info" sx={{ mb: 2 }}>
         {settings.currentData.enabled ? <>Добавьте API-ключ DaData в <Link href="#/settings" target={nested ? '_blank' : undefined} rel={nested ? 'noreferrer' : undefined} onClick={onClose}>настройках</Link>.</> : 'Поиск DaData отключён администратором сервера.'} Код ОКПД2 можно ввести вручную в поле продукции.
       </Alert>}
@@ -107,11 +120,11 @@ function Okpd2Dialog(props: Props & { onClose: () => void }) {
         {!local && !!productName?.trim() && <Button type="button" variant="outlined" disabled={!available} sx={{ alignSelf: 'flex-start' }} onClick={() => { setExact(false); changeQuery(productName.trim().slice(0, 300)); }}>Искать по названию продукции</Button>}
       </Stack>
       <Typography variant="body2" color="text.secondary" role="status" sx={{ mb: 1.5 }}>
-        {loading ? 'Ищем коды…' : local ? `Найдено: ${items?.length ?? 0}` : data ? `Получено подсказок: ${data.items.length}` : 'Введите код или название продукции'}
+        {loading ? 'Ищем коды…' : localCatalog && !query.trim() ? 'Введите код или название продукции' : local ? `Показано: ${items?.length ?? 0}` : data ? `Получено подсказок: ${data.items.length}` : 'Введите код или название продукции'}
       </Typography>
       <Box sx={{ height: 3 }}>{loading && <LinearProgress aria-label="Поиск кодов ОКПД2"/>}</Box>
       {searchError && <Alert severity="error" sx={{ my: 1.5 }} action={<Button color="inherit" onClick={() => void search.refetch()}>Повторить</Button>}>{errorMessage(searchError)}</Alert>}
-      {!loading && !searchError && items?.length === 0 && <Alert severity="info">
+      {!loading && !searchError && items?.length === 0 && (!localCatalog || query.trim()) && <Alert severity="info">
         {local ? 'Ничего не найдено. Уточните код или название продукции.' : 'Ничего не найдено. Уточните код, название или раздел продукции.'}
       </Alert>}
       <List aria-label="Найденные коды ОКПД2" disablePadding sx={{ maxHeight: { xs: 280, sm: 340 }, overflowY: 'auto', borderRadius: 2 }}>
@@ -135,8 +148,8 @@ function Okpd2Dialog(props: Props & { onClose: () => void }) {
       </Typography>}
     </DialogContent>
     <DialogActions sx={{ px: 3, py: 2, flexWrap: 'wrap', gap: 1 }}>
-      <Button type="button" onClick={onClose}>Отмена</Button>
-      <Button type="button" variant="contained" disabled={!selected || !available || loading || !!searchError} onClick={apply}>Подставить код</Button>
+      <Button type="button" onClick={onClose}>{referenceOnly ? 'Закрыть' : 'Отмена'}</Button>
+      {!referenceOnly && <Button type="button" variant="contained" disabled={!selected || !available || loading || !!searchError} onClick={apply}>Подставить код</Button>}
     </DialogActions>
   </ClassifierPickerDialog>;
 }

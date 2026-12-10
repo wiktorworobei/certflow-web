@@ -81,26 +81,11 @@ export const catalogApiService = {
                 headers: { "X-Company-Id": companyId },
             }),
         ),
-    generateGtins: (requestId: string, quantity = 1) =>
-        catalogCall(() =>
-            apiClient.post<CatalogGtinReceipt>(`${URL}/gtins/generate`, {
-                requestId,
-                quantity,
-            }),
-        ),
     gtinReceipt: (requestId: string) =>
         catalogCall(() =>
             apiClient.get<CatalogGtinReceipt | null>(
                 `${URL}/gtins/requests/${encodeURIComponent(requestId)}`,
             ),
-        ),
-    generatedGtins: () =>
-        catalogCall(() =>
-            apiClient.get<{
-                codes: string[];
-                monthlyLimit: number | null;
-                monthlyUsage: number | null;
-            }>(`${URL}/gtins/generated`),
         ),
     bindIdentity: (id: string, gtin: string) =>
         catalogCall(() =>

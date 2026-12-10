@@ -1,6 +1,7 @@
 import { useMarkingDeclaration } from '@marking/DeclarationContext';
 import { captureMarkingScope, assertMarkingScope } from '@marking/lib/workspace-scope';
 import { TnVedPicker } from '../../../TnVedPicker';
+import { Okpd2Picker } from '../../../Okpd2Picker';
 import { declarationTnVedCodes } from '../../../declarationTnVedCodes';
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Autocomplete, createFilterOptions, TextField } from "@mui/material";
@@ -973,6 +974,17 @@ export function CatalogCardForm({
                                     )}
                                 </p>
                             </div>
+                            {!model.some(isCatalogOkpd2Attribute) && !locked && (
+                                <Notice>
+                                    <p>{t("honestSign.catalog.okpd2ReferenceOnly")}</p>
+                                    <Okpd2Picker
+                                        localCatalog
+                                        firmId={companyId}
+                                        value={declarationOkpd2 ?? ""}
+                                        productName={values.name}
+                                    />
+                                </Notice>
+                            )}
                             <CatalogAttributeGroups
                                 key={categoryId}
                                 companyId={companyId}

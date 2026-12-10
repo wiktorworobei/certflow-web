@@ -58,6 +58,11 @@ export function CatalogStructureFields({
                 <p className="text-xs text-muted-foreground">
                     {t(`honestSign.catalog.gtinModeHelp.${values.gtinMode}`)}
                 </p>
+                {!identityLocked && !disabled && values.productGroupCode === "28" && values.gtinMode === "existing" && (
+                    <p className="text-xs text-muted-foreground">
+                        {t("honestSign.catalog.radioIndustrialHint")}
+                    </p>
+                )}
                 {form.formState.errors.gtinMode?.message && (
                     <p className="text-xs text-destructive" role="alert">
                         {form.formState.errors.gtinMode.message}

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isOkpd2AtLevel } from "../../../classifiers/okpd2Format";
 
 import type {
     CatalogAttribute,
@@ -51,6 +52,17 @@ export const isCatalogOkpd2Attribute = (attribute: CatalogAttribute) =>
         attribute.name.trim(),
     );
 
+export function catalogOkpd2Level(attribute: CatalogAttribute) {
+    const name = attribute.name.trim();
+    if (/^код\s/iu.test(name)) return "full";
+    if (/^группа\s/iu.test(name)) return "group";
+    return attribute.id === 13936 ? "full" : attribute.id === 3961 ? "group" : undefined;
+}
+
+export const usesFullOkpd2Classifier = (attribute: CatalogAttribute) =>
+    isCatalogOkpd2Attribute(attribute) && attribute.fieldType === "text" &&
+    attribute.options.length === 0;
+
 const catalogOkpd2CodeIn = (text: string) =>
     /^\d{2}(?:\.\d{1,2}){0,2}(?:\.\d{3})?(?=$|[\s(:\-–—])/u.exec(text.trim())?.[0];
 
@@ -71,6 +83,9 @@ export function catalogOkpd2FromDeclaration(attribute: CatalogAttribute, code: s
         (option) => catalogOkpd2Choice(option).code === code,
     );
     if (matchingOptions.length === 1) return matchingOptions[0].value;
+    if (attribute.presetOnly && usesFullOkpd2Classifier(attribute)) {
+        return isOkpd2AtLevel(code, catalogOkpd2Level(attribute)) ? code : "";
+    }
     if (attribute.presetOnly || attribute.fieldType !== "text") return "";
     const format = attribute.id === 13936
         ? /^\d{2}\.\d{2}\.\d{2}\.\d{3}$/
@@ -897,10 +912,9 @@ export function createCatalogFormSchema(
                         value.value.length > 4000 ||
                         !isValidCatalogText(value.value) ||
                         (attr.requirement === "b" && !activated.has(attr.id)) ||
-                        (attr.presetOnly &&
-                            !attr.options.some(
-                                (o) => o.value === value.value.trim(),
-                            )) ||
+                        (attr.presetOnly && (usesFullOkpd2Classifier(attr)
+                            ? !isOkpd2AtLevel(value.value.trim(), catalogOkpd2Level(attr))
+                            : !attr.options.some(o => o.value === value.value.trim()))) ||
                         (attr.fieldType === "number" &&
                             !/^[+-]?\d+(\.\d+)?$/.test(value.value.trim())) ||
                         (attr.fieldType === "date" &&

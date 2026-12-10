@@ -10,9 +10,11 @@ import { Input } from "@marking/components/ui/input";
 import { Label } from "@marking/components/ui/label";
 import {
     catalogOkpd2Choice,
+    catalogOkpd2Level,
     catalogPackagingScopes,
     isCatalogOkpd2Attribute,
     isCatalogPermitAttribute,
+    usesFullOkpd2Classifier,
 } from "@marking/lib/honest-sign/catalogForm";
 
 import type { CatalogFormValues } from "@marking/lib/honest-sign/catalogForm";
@@ -52,8 +54,10 @@ export function CatalogAttributeFields({
     const scopes = catalogPackagingScopes(form.getValues());
     const isOkpd2 = isCatalogOkpd2Attribute(a);
     const okpd2Options = isOkpd2 ? a.options.map(catalogOkpd2Choice) : [];
+    const fullClassifier = usesFullOkpd2Classifier(a);
+    const usePresetSelect = a.presetOnly && !fullClassifier;
     const canPickOkpd2 = !disabled && isOkpd2 &&
-        (okpd2Options.length > 0 || !a.presetOnly && a.fieldType === "text");
+        (okpd2Options.length > 0 || !usePresetSelect && a.fieldType === "text");
     return (
         <div className="space-y-2">
             {showGroupName && (
@@ -184,7 +188,7 @@ export function CatalogAttributeFields({
                                         disabled={disabled}
                                         invalid={Boolean(error)}
                                     />
-                                ) : a.presetOnly ? (
+                                ) : usePresetSelect ? (
                                     <Select
                                         id={id}
                                         {...form.register(name)}
@@ -257,8 +261,10 @@ export function CatalogAttributeFields({
                                     />
                                 ) : (
                                     <Okpd2Picker
+                                        localCatalog
                                         firmId={companyId}
                                         value={entry.value}
+                                        level={catalogOkpd2Level(a)}
                                         productName={form.getValues("name")}
                                         onSelect={(code) => setChoice(code.code)}
                                     />
@@ -333,7 +339,7 @@ export function CatalogAttributeFields({
                                     })}
                                 </p>
                             )}
-                            {a.optionsFromClassifier ? (
+                            {a.optionsFromClassifier || fullClassifier ? (
                                 <p className="text-muted-foreground">
                                     {t("honestSign.catalog.okpd2ClassifierOptions")}
                                 </p>

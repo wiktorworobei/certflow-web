@@ -57,14 +57,6 @@ export function CatalogGtinPicker({
         queryFn: () => null,
         enabled: false,
     });
-    const [showExisting, setShowExisting] = useState(false);
-    const existing = useQuery({
-        queryKey: [...receiptKey, "existing"],
-        queryFn: () => catalogApiService.generatedGtins(),
-        enabled: showExisting,
-        retry: false,
-        staleTime: 0,
-    });
     const settle = (
         result: CatalogGtinReceipt,
         origin = { actor, companyId },
@@ -93,64 +85,6 @@ export function CatalogGtinPicker({
                 });
         }
     };
-    const generation = useMutation({
-        retry: false,
-        mutationFn: async () => {
-            const origin = { actor, companyId };
-            const previous =
-                client.getQueryData<CatalogGtinReceipt>(receiptKey);
-            const stored = readCatalogGtinRecovery(
-                catalogGtinRecoveryStorage(),
-                actor,
-                companyId,
-            );
-            if (stored.blocked || stored.requestId)
-                throw new Error(t("honestSign.catalog.gtinGenerationUnknown"));
-            if (previous && ["Sending", "Unknown"].includes(previous.state))
-                throw new Error(t("honestSign.catalog.gtinGenerationUnknown"));
-            const requestId = crypto.randomUUID();
-            if (
-                !writeCatalogGtinRecovery(
-                    catalogGtinRecoveryStorage(),
-                    actor,
-                    companyId,
-                    requestId,
-                )
-            ) {
-                setPending({ ...origin, requestId: null, blocked: true });
-                throw new Error(
-                    t("honestSign.catalog.gtinRecoveryStorageBlocked"),
-                );
-            }
-            setPending({ ...origin, requestId, blocked: false });
-            client.setQueryData(receiptKey, {
-                requestId,
-                state: "Sending",
-                codes: [],
-                createdAtUtc: new Date().toISOString(),
-                replayed: false,
-            } satisfies CatalogGtinReceipt);
-            try {
-                return {
-                    result: await catalogApiService.generateGtins(requestId, 1),
-                    origin,
-                };
-            } catch (error) {
-                try {
-                    const recovered =
-                        await catalogApiService.gtinReceipt(requestId);
-                    if (recovered) return { result: recovered, origin };
-                } catch {
-                    /* Keep the original write locked while receipt lookup is unavailable. */
-                }
-                client.setQueryData<CatalogGtinReceipt>(receiptKey, (pending) =>
-                    pending ? { ...pending, state: "Unknown" } : pending,
-                );
-                throw error;
-            }
-        },
-        onSuccess: ({ result, origin }) => settle(result, origin),
-    });
     const check = useMutation({
         retry: false,
         mutationFn: async () => ({
@@ -168,15 +102,13 @@ export function CatalogGtinPicker({
         if (
             pending.actor === actor &&
             pending.companyId === companyId &&
-            pending.requestId &&
-            !generation.isPending
+            pending.requestId
         )
             checkReceipt();
     }, [
         pending.actor,
         pending.companyId,
         pending.requestId,
-        generation.isPending,
         actor,
         companyId,
         checkReceipt,
@@ -187,53 +119,11 @@ export function CatalogGtinPicker({
             pending.requestId) ||
         (receipt.data && ["Sending", "Unknown"].includes(receipt.data.state)),
     );
-    const codes = [
-        ...new Set([
-            ...(receipt.data?.codes ?? []),
-            ...(showExisting ? (existing.data?.codes ?? []) : []),
-        ]),
-    ];
-    const quota = showExisting ? existing.data : receipt.data;
+    // Only recover receipts for requests started before the generator was removed.
+    if (!uncertain && !receipt.data) return null;
+    const codes = [...new Set(receipt.data?.codes ?? [])];
     return (
         <div className="space-y-2">
-            <div className="flex flex-wrap gap-2">
-                <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    disabled={
-                        disabled ||
-                        generation.isPending ||
-                        uncertain ||
-                        pending.blocked
-                    }
-                    onClick={() => generation.mutate()}
-                >
-                    {t("honestSign.catalog.generateGtin")}
-                </Button>
-                <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    disabled={disabled || existing.isFetching}
-                    onClick={() => {
-                        setShowExisting(true);
-                        if (showExisting) void existing.refetch();
-                    }}
-                >
-                    {t("honestSign.catalog.loadGeneratedGtins")}
-                </Button>
-            </div>
-            {pending.blocked && (
-                <p role="alert" className="text-xs text-destructive">
-                    {t("honestSign.catalog.gtinRecoveryStorageBlocked")}
-                </p>
-            )}
-            {generation.isPending && (
-                <p role="status" className="text-sm text-muted-foreground">
-                    {t("honestSign.catalog.generatingGtin")}
-                </p>
-            )}
             {uncertain && (
                 <Notice>
                     <p>{t("honestSign.catalog.gtinGenerationUnknown")}</p>
@@ -242,42 +132,22 @@ export function CatalogGtinPicker({
                         size="sm"
                         variant="outline"
                         className="mt-2"
-                        disabled={
-                            disabled || check.isPending || generation.isPending
-                        }
+                        disabled={disabled || check.isPending}
                         onClick={() => check.mutate()}
                     >
                         {t("honestSign.catalog.workflow.checkReceipt")}
                     </Button>
                 </Notice>
             )}
-            {(generation.error || check.error || existing.error) && (
+            {check.error && (
                 <Notice variant="error" role="alert">
-                    {
-                        (generation.error ?? check.error ?? existing.error)
-                            ?.message
-                    }
+                    {check.error.message}
                 </Notice>
             )}
             {receipt.data?.state === "Rejected" && (
                 <Notice variant="error">
                     {t("honestSign.catalog.gtinGenerationRejected")}
                 </Notice>
-            )}
-            {showExisting &&
-                !existing.isFetching &&
-                existing.data?.codes.length === 0 && (
-                    <p className="text-xs text-muted-foreground">
-                        {t("honestSign.catalog.noGeneratedGtins")}
-                    </p>
-                )}
-            {quota?.monthlyLimit != null && quota.monthlyUsage != null && (
-                <p className="text-xs text-muted-foreground">
-                    {t("honestSign.catalog.gtinQuota", {
-                        used: quota.monthlyUsage,
-                        limit: quota.monthlyLimit,
-                    })}
-                </p>
             )}
             {codes.length > 0 && (
                 <div

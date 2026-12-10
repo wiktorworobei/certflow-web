@@ -293,14 +293,17 @@ test('the Honest Sign section opens the same event journal on the legacy route',
       return json({ items: [], operations: [], hasNextPage: false });
     }
     if (path.endsWith('/marking/settings')) return json({ profile: 'Sandbox' });
+    if (path.endsWith('/honest-sign/personal')) return json({ profile: 'Sandbox', configured: true, personal: true });
     return json({ items: [], total: 0, unreadCount: 0 });
   });
 
   await page.goto('/#/marking?tab=chz');
   await expect(page.getByText('Подключение к Честному знаку', { exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'История событий', exact: true }).click();
-  await expect(page.getByRole('tablist', { name: 'Группы событий' })).toBeVisible();
-  await expect.poll(() => [...new Set(eventPaths)]).toEqual([`/api/firms/${firm.id}/marking/honest-sign/events`]);
+  await expect(page.getByRole('tab', { name: 'Песочница ЧЗ' })).toHaveAttribute('aria-selected', 'true');
+  await page.getByRole('link', { name: 'История событий', exact: true }).click();
+  await expect(page).toHaveURL(/view=journal/);
+  await expect(page.getByRole('tab', { name: 'Заказы СУЗ', exact: true })).toBeVisible();
+  await expect.poll(() => [...new Set(eventPaths)]).toEqual([`/api/firms/${firm.id}/crpt/sandbox/honest-sign/events`]);
 });
 
 test('CRPT finds signable cards across catalog pages with the quick filter', async ({ page }) => {
@@ -796,6 +799,8 @@ test('CRPT validates the card GTIN locally and queries the catalog only for a va
   const field = editor.getByLabel('GTIN *', { exact: true });
   const check = editor.getByRole('button', { name: 'Проверить GTIN', exact: true });
   const send = editor.getByRole('button', { name: 'Создать черновик в НК', exact: true });
+  await expect(editor.getByRole('button', { name: /Сгенерировать один код в НК|Показать ранее сгенерированные коды/ })).toHaveCount(0);
+  await expect(editor.getByText(/генератора НК/)).toHaveCount(0);
   await field.focus();
   await expect(field).toHaveAttribute('aria-invalid', 'true');
   await expect(field).toHaveAccessibleDescription('Введите GTIN.');
@@ -864,6 +869,7 @@ test('CRPT checks the actual card from the moderation rejection in the submissio
     receivedAtUtc: time, updatedAtUtc: time, providerStatus: 'Rejected', providerStatusId: 0,
     errors: [
       { gtin, attributeId: 3961, code: '81', message: 'Не заполнено значение обязательного параметра Код ОКПД2 для кода товара [скрыто].' },
+      { gtin, attributeId: null, code: '100500', message: 'Ошибка валидации GTIN. Validation error: [gtin => У компании нет активных GCP/GLN]' },
       { gtin, attributeId: null, code: '157', entryId: 0, source: 'error_details.items', message: 'Карточка товара [скрыто] находится на модерации и недоступна для редактирования. Воспользуйтесь методом feed-product для её поиска.' },
     ],
   };
@@ -883,6 +889,7 @@ test('CRPT checks the actual card from the moderation rejection in the submissio
   await page.getByRole('tab', { name: 'Журнал операций', exact: true }).click();
   const journalEntry = page.getByRole('row').filter({ hasText: gtin });
   await expect(journalEntry.getByText('Укажите код ОКПД2 в карточке товара.', { exact: true })).toBeVisible();
+  await expect(journalEntry.getByText(/активных GCP\/GLN.*Членство в ГС1 РУС.*GTIN/)).toBeVisible();
   await expect(journalEntry.getByText(/карточка уже была на модерации/)).toBeVisible();
   await expect(journalEntry.getByText(/feed-product|status_id|error_details|\[скрыто\]/)).toHaveCount(0);
   const check = journalEntry.getByRole('button', { name: 'Проверить карточку в НК', exact: true });
@@ -1011,8 +1018,10 @@ test('CRPT explicitly checks GTIN and clears the previous result when the code c
   expect(fixture.pageErrors).toEqual([]);
 });
 
-test('CRPT picks TN VED and OKPD2 in the card editor and saves the selected attribute in the draft', async ({ page }) => {
-  const fixture = await mockCatalog(page);
+test('CRPT picks TN VED and finds OKPD2 without DaData when the category has an empty preset', async ({ page }) => {
+  const fixture = await mockCatalog(page, [{ ...okpd2Attribute, presetOnly: true }], '', {
+    category, tnved, okpd2Configured: false,
+  });
 
   await page.goto('/#/crpt?service=catalog');
   await page.getByRole('button', { name: 'Создать новую позицию', exact: true }).click();
@@ -1042,11 +1051,11 @@ test('CRPT picks TN VED and OKPD2 in the card editor and saves the selected attr
   await editor.getByRole('button', { name: 'Подобрать код ОКПД2', exact: true }).click();
   const okpd2Picker = page.getByRole('dialog', { name: 'Подбор кода ОКПД2', exact: true });
   await expect(okpd2Picker).toBeVisible();
-  const searchByName = okpd2Picker.getByRole('button', { name: 'Искать по названию продукции', exact: true });
-  await expect(searchByName).toBeEnabled();
-  await searchByName.click();
+  const query = okpd2Picker.getByRole('textbox', { name: 'Код или название продукции' });
+  await expect(query).toHaveValue(productName);
+  await query.fill('масла нефтяные смазочные');
   await okpd2Picker.getByRole('button', { name: /Масла нефтяные смазочные/ }).click();
-  expect(fixture.okpd2Queries).toContain(productName);
+  expect(fixture.okpd2Queries).toEqual([]);
   await okpd2Picker.getByRole('button', { name: 'Подставить код', exact: true }).click();
   await expect(okpd2Picker).toBeHidden();
   const code = editor.getByLabel('Группа ОКПД2', { exact: true });
@@ -1102,6 +1111,62 @@ test('CRPT imports declaration OKPD2 into the matching full-code attribute and r
   });
   expect(fixture.pageErrors).toEqual([]);
 });
+
+for (const hasField of [true, false]) {
+  test(`CRPT printed circuits 31182 use industrial identification and handle ${hasField ? 'local OKPD2 choices' : 'missing OKPD2 metadata'}`, async ({ page }) => {
+    const printed = { ...category, id: 31182, name: 'Печатные схемы', productGroupCodes: [28] };
+    const code = {
+      ...okpd2Attribute, id: 13936, name: 'Код ОКПД2', requirement: 'm' as const, presetOnly: true,
+      optionsFromClassifier: true, options: [
+        { value: '26.11.40.130', label: 'Платы печатные' },
+        { value: '26.12.10.000', label: 'Платы печатные смонтированные' },
+      ],
+    };
+    const fixture = await mockCatalog(page, hasField ? [code] : [], '', {
+      category: printed, tnved: '8534001100', okpd2Configured: false,
+    });
+    const gtinRequests: string[] = [];
+    page.on('request', request => {
+      if (request.url().includes('/catalog/gtins/')) gtinRequests.push(request.url());
+    });
+    await page.goto('/#/crpt?service=catalog');
+    await page.getByRole('button', { name: 'Создать новую позицию', exact: true }).click();
+    const editor = page.getByRole('dialog', { name: 'Новая карточка товара', exact: true });
+    await chooseClassification(editor.getByLabel('Товарная группа *', { exact: true }), '28');
+    await expect(editor.getByText(/код с префиксом 004 без регистрации/)).toBeVisible();
+    await editor.getByLabel('Способ идентификации товара', { exact: true }).selectOption('industrial');
+    await expect(editor.getByLabel('GTIN', { exact: true })).toHaveValue('');
+    await editor.locator('#catalog-name').fill('Печатная схема');
+    await editor.locator('#catalog-brand').fill('Тестовый бренд');
+    await editor.locator('#catalog-tnved').fill('8534001100');
+    await editor.getByRole('button', { name: 'Подобрать категории', exact: true }).click();
+    await chooseClassification(editor.locator('#catalog-category'), '31182');
+    await editor.getByRole('button', { name: 'Далее', exact: true }).click();
+    if (hasField) {
+      const field = editor.getByLabel('Код ОКПД2 *', { exact: true });
+      await expect(field).toHaveValue('');
+      await expect(field.getByRole('option', { name: /26\.11\.40\.130.*Платы печатные/ })).toHaveCount(1);
+      await field.selectOption('26.12.10.000');
+    } else {
+      await expect(editor.getByText(/НК не предусмотрел поле ОКПД2/)).toBeVisible();
+      await editor.getByRole('button', { name: 'Подобрать код ОКПД2' }).click();
+      const picker = page.getByRole('dialog', { name: 'Подбор кода ОКПД2' });
+      await picker.getByRole('textbox', { name: 'Код или название продукции' }).fill('26.12.10.000');
+      await expect(picker.getByRole('button', { name: /26\.12\.10\.000.*Платы печатные смонтированные/ })).toBeVisible();
+      await expect(picker.getByRole('button', { name: 'Подставить код' })).toHaveCount(0);
+      await picker.getByRole('button', { name: 'Закрыть', exact: true }).click();
+    }
+    await editor.getByRole('button', { name: 'Далее', exact: true }).click();
+    await editor.getByRole('button', { name: 'Создать черновик в НК', exact: true }).click();
+    await expect.poll(fixture.getDraft).toMatchObject({
+      categoryId: 31182, productGroupCode: 28, gtin: '', isSim: true,
+      attributes: hasField ? [{ id: 13936, value: '26.12.10.000' }] : [],
+    });
+    expect(gtinRequests).toEqual([]);
+    expect(fixture.okpd2Queries).toEqual([]);
+    expect(fixture.pageErrors).toEqual([]);
+  });
+}
 
 test('CRPT lists required toy OKPD2 codes and saves the selected code without DaData', async ({ page }) => {
   const toyTnved = '9503002100';
