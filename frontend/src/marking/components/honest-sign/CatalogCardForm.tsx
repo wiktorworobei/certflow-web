@@ -187,7 +187,9 @@ export function CatalogCardForm({
         resumeEditorState?.step === 2 && Boolean(initialValues.photoUrl || initialValues.images.length),
     );
     const [gtinVisited, setGtinVisited] = useState(false);
-    const [testGtin, setTestGtin] = useState(initialCard?.sandboxTestGtin ? initialCard.gtin : "");
+    const [testGtin, setTestGtin] = useState(
+        initialCard?.sandboxTestGtin ? initialCard.gtin.padStart(14, "0") : "",
+    );
     const session = useCatalogSubmissionHistorySession(companyId, !readOnly);
     const [savedStep, setSavedStep] = useState<number>(resumeEditorState?.step ?? 0);
     const [step, setStep] = useState(savedStep);
@@ -781,16 +783,20 @@ export function CatalogCardForm({
                         {field === "gtin" && existingGtin && !identityLocked &&
                             session.data?.isNationalCatalogSandbox && productGroupCode &&
                             ![3, 12, 16].includes(productGroupCode) && (
-                                <Button type="button" variant="outline" size="sm" disabled={locked}
-                                    onClick={() => {
-                                        const generated = generateSandboxCatalogGtin();
-                                        setTestGtin(generated);
-                                        form.setValue("gtin", generated, { shouldDirty: true, shouldValidate: true });
-                                    }}>
-                                    {t("honestSign.catalog.testGtin")}
-                                </Button>
+                                <div className="flex flex-wrap gap-2">
+                                    {(["046", "066"] as const).map((prefix) => (
+                                        <Button key={prefix} type="button" variant="outline" size="sm" disabled={locked}
+                                            onClick={() => {
+                                                const generated = generateSandboxCatalogGtin(prefix);
+                                                setTestGtin(generated.padStart(14, "0"));
+                                                form.setValue("gtin", generated, { shouldDirty: true, shouldValidate: true });
+                                            }}>
+                                            {t("honestSign.catalog.testGtin", { prefix })}
+                                        </Button>
+                                    ))}
+                                </div>
                             )}
-                        {field === "gtin" && testGtin && gtin === testGtin && (
+                        {field === "gtin" && testGtin && gtin.padStart(14, "0") === testGtin && (
                             <p className="text-xs text-muted-foreground">{t("honestSign.catalog.testGtinHelp")}</p>
                         )}
                         {field === "brand" && (

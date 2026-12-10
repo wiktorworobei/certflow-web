@@ -253,7 +253,9 @@ export function catalogFormFromCard(
             identifier: i.identifier ?? "",
         })),
         categoryId: String(card.categoryId),
-        gtin: card.gtin,
+        gtin: card.sandboxTestGtin && /^0066\d{10}$/.test(card.gtin)
+            ? card.gtin.slice(1)
+            : card.gtin,
         name: card.name,
         brand: card.brand,
         tnved: card.tnved,
@@ -314,11 +316,11 @@ export function catalogFailureRecoveryNotice(
     return gtinConflict ? "conflictReceiptFound" : "unknownAfterError";
 }
 
-export function generateSandboxCatalogGtin() {
-    const digits = crypto.getRandomValues(new Uint8Array(10));
-    const base = "046" + Array.from(digits, (digit) => digit % 10).join("");
+export function generateSandboxCatalogGtin(prefix: "046" | "066" = "046") {
+    const digits = crypto.getRandomValues(new Uint8Array(prefix === "046" ? 10 : 9));
+    const base = prefix + Array.from(digits, (digit) => digit % 10).join("");
     const sum = Array.from(base).reduce((total, digit, index) =>
-        total + Number(digit) * (index % 2 === 0 ? 3 : 1), 0);
+        total + Number(digit) * ((base.length - 1 - index) % 2 === 0 ? 3 : 1), 0);
     return base + ((10 - sum % 10) % 10);
 }
 

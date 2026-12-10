@@ -1126,7 +1126,7 @@
             "setContents": "Set contents",
             "setContentsHelp": "Add each product GTIN and quantity. Enter 0 for a variable quantity of printed circuit boards. Ordinary sets cannot contain industrial codes starting with 004.",
             "industrialSetHelp": "Industrial sets contain your own industrial products with codes starting with 004.",
-            "testGtin": "Generate a test GTIN",
+            "testGtin": "Test GTIN {{prefix}}…",
             "testGtinHelp": "This number was created locally for the sandbox. The Catalog may reject it during GS1 validation.",
             "componentGtin": "Set component GTIN",
             "componentQuantity": "Quantity",
