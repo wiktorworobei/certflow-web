@@ -1309,7 +1309,6 @@
             "submitModeration": "Create and send for moderation",
             "newCard": "New card",
             "retrySameRequest": "Check / retry the same request",
-            "retryNotice": "Do not create another card if the response was lost. Retrying with the same key returns the saved submission without resending to Catalog.",
             "requestFailed": "National Catalog request failed.",
             "required": "Complete this required field.",
             "invalid": "Check the attribute value, type and unit.",

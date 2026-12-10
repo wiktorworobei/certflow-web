@@ -1121,11 +1121,6 @@ export function CatalogCardForm({
                     >
                         <p>{submissionError.message}</p>
                         <CatalogErrorDetails error={submissionError} />
-                        {!gtinPreflightConflict && recoveryNotice === "editableAfterError" && (
-                            <p className="mt-2">
-                                {t("honestSign.catalog.retryNotice")}
-                            </p>
-                        )}
                     </Notice>
                 )}
                 {recoveryNotice && (
