@@ -9,7 +9,7 @@ import { Button } from "@marking/components/ui/button";
 import { Input } from "@marking/components/ui/input";
 import { Label } from "@marking/components/ui/label";
 import {
-    catalogOkpd2Choice,
+    catalogOkpd2Choices,
     catalogOkpd2Level,
     catalogPackagingScopes,
     isCatalogOkpd2Attribute,
@@ -53,7 +53,10 @@ export function CatalogAttributeFields({
     }) ?? [{ value: "", valueType: "" }];
     const scopes = catalogPackagingScopes(form.getValues());
     const isOkpd2 = isCatalogOkpd2Attribute(a);
-    const okpd2Options = isOkpd2 ? a.options.map(catalogOkpd2Choice) : [];
+    const okpd2Options = isOkpd2 ? catalogOkpd2Choices(a) : [];
+    const inputOptions = isOkpd2
+        ? okpd2Options.map(({ value, name }) => ({ value, label: name }))
+        : a.options;
     const fullClassifier = usesFullOkpd2Classifier(a);
     const usePresetSelect = a.presetOnly && !isOkpd2;
     const canPickOkpd2 = !disabled && isOkpd2 &&
@@ -221,7 +224,7 @@ export function CatalogAttributeFields({
                                                     : undefined
                                             }
                                             list={
-                                                a.options.length
+                                                inputOptions.length
                                                     ? `${id}-options`
                                                     : undefined
                                             }
@@ -230,14 +233,14 @@ export function CatalogAttributeFields({
                                             aria-invalid={Boolean(error)}
                                             aria-describedby={`${id}-help`}
                                         />
-                                        {a.options.length > 0 && (
+                                        {inputOptions.length > 0 && (
                                             <datalist id={`${id}-options`}>
-                                                {a.options.map((o, optionIndex) => (
+                                                {inputOptions.map((o) => (
                                                     <option
                                                         key={o.value}
                                                         value={o.value}
                                                     >
-                                                        {okpd2Options[optionIndex]?.name || o.label}
+                                                        {o.label}
                                                     </option>
                                                 ))}
                                             </datalist>

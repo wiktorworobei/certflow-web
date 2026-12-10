@@ -66,7 +66,7 @@ export const usesFullOkpd2Classifier = (attribute: CatalogAttribute) =>
 const catalogOkpd2CodeIn = (text: string) =>
     /^\d{2}(?:\.\d{1,2}){0,2}(?:\.\d{3})?(?=$|[\s(:\-–—])/u.exec(text.trim())?.[0];
 
-export function catalogOkpd2Choice(option: CatalogAttribute["options"][number]) {
+function catalogOkpd2Choice(option: CatalogAttribute["options"][number]) {
     const label = option.label.trim();
     const labelCode = catalogOkpd2CodeIn(label);
     const code = catalogOkpd2CodeIn(option.value) ?? labelCode ?? option.value;
@@ -76,11 +76,17 @@ export function catalogOkpd2Choice(option: CatalogAttribute["options"][number]) 
     return { code, name, value: option.value };
 }
 
+export function catalogOkpd2Choices(attribute: CatalogAttribute) {
+    const choices = attribute.options.map(catalogOkpd2Choice);
+    return catalogOkpd2Level(attribute) === "group"
+        ? choices.filter((choice) => isOkpd2AtLevel(choice.code, "group"))
+        : choices;
+}
+
 function catalogOkpd2OptionValue(attribute: CatalogAttribute, code: string) {
-    if (attribute.options.some((option) => option.value === code)) return code;
-    const matchingOptions = attribute.options.filter(
-        (option) => catalogOkpd2Choice(option).code === code,
-    );
+    const choices = catalogOkpd2Choices(attribute);
+    if (choices.some((option) => option.value === code)) return code;
+    const matchingOptions = choices.filter((option) => option.code === code);
     return matchingOptions.length === 1 ? matchingOptions[0].value : undefined;
 }
 
@@ -93,16 +99,13 @@ function catalogAttributeValue(attribute: CatalogAttribute, value: string) {
 
 export function catalogOkpd2FromDeclaration(attribute: CatalogAttribute, code: string) {
     if (attribute.requirement === "b" || attribute.valueTypes.length) return "";
+    const level = catalogOkpd2Level(attribute);
+    if (!isOkpd2AtLevel(code, level)) return "";
     const optionValue = catalogOkpd2OptionValue(attribute, code);
     if (optionValue !== undefined) return optionValue;
-    if (attribute.presetOnly && usesFullOkpd2Classifier(attribute)) {
-        return isOkpd2AtLevel(code, catalogOkpd2Level(attribute)) ? code : "";
-    }
-    if (attribute.presetOnly || attribute.fieldType !== "text") return "";
-    const format = attribute.id === 13936
-        ? /^\d{2}\.\d{2}\.\d{2}\.\d{3}$/
-        : /^\d{2}(?:\.\d{1,2}){0,2}(?:\.\d{3})?$/;
-    return format.test(code) ? code : "";
+    if (level === "group" && attribute.options.length && !attribute.optionsFromClassifier) return "";
+    if (attribute.fieldType !== "text" || attribute.presetOnly && !usesFullOkpd2Classifier(attribute)) return "";
+    return code;
 }
 export const isValidCatalogTnved = (value: string) =>
     /^\d{4,10}$/.test(value.trim());
@@ -923,6 +926,18 @@ export function createCatalogFormSchema(
                         continue;
                     }
                     const attributeValue = catalogAttributeValue(attr, value.value);
+                    if (isCatalogOkpd2Attribute(attr) && catalogOkpd2Level(attr) === "group") {
+                        const selected = catalogOkpd2Choices(attr).find((option) => option.value === attributeValue);
+                        const groupPath = ["attributes", catalogAttributeKey(attr.id), index, "value"];
+                        if (!isOkpd2AtLevel(selected?.code ?? attributeValue, "group")) {
+                            issue(groupPath, "okpd2GroupExpected");
+                            continue;
+                        }
+                        if (attr.options.length && !attr.optionsFromClassifier && !selected) {
+                            issue(groupPath, "okpd2GroupNotInCatalog");
+                            continue;
+                        }
+                    }
                     const invalid =
                         value.value.length > 4000 ||
                         !isValidCatalogText(value.value) ||

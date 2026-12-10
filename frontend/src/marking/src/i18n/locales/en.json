@@ -1313,6 +1313,8 @@
             "requestFailed": "National Catalog request failed.",
             "required": "Complete this required field.",
             "invalid": "Check the attribute value, type and unit.",
+            "okpd2GroupExpected": "Enter an OKPD2 group such as 26.11.40. Use the OKPD2 Code field for the full code.",
+            "okpd2GroupNotInCatalog": "Choose an OKPD2 group from the National Catalog options for this category.",
             "gtinRequired": "Enter a GTIN.",
             "gtinDigits": "A GTIN must contain only digits.",
             "gtinLength": "A GTIN must be 8, 12, 13 or 14 digits long.",

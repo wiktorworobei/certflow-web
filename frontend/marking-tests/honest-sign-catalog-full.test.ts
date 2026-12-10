@@ -2,6 +2,7 @@ import { describe, expect, test } from "./test-compat";
 import {
     buildCatalogCardRequest,
     catalogFormFromCard,
+    catalogOkpd2FromDeclaration,
     catalogRequirements,
     catalogLayerCompletion,
     createCatalogFormSchema,
@@ -84,6 +85,18 @@ const pack = (
 });
 
 describe("National Catalog full card contract", () => {
+    test("a full printed circuit code cannot be imported into or submitted as a free-text OKPD2 group", () => {
+        const group = attribute(3961, { name: "Группа ОКПД2" });
+        const full = attribute(13936, { name: "Код ОКПД2" });
+        const code = "26.11.40.130";
+        expect(catalogOkpd2FromDeclaration(group, code)).toBe("");
+        expect(catalogOkpd2FromDeclaration(full, code)).toBe(code);
+        const card = values({ attributes: { attr_3961: [{ value: code, valueType: "" }] } });
+        const result = schema([group]).safeParse(card);
+        expect(result.success).toBe(false);
+        if (!result.success) expect(result.error.issues[0]?.message).toBe("okpd2GroupExpected");
+    });
+
     test("a selected non-oil group and separate draft mode reach the typed request", () => {
         const request = buildCatalogCardRequest(values(), model, "draft");
         expect(request.productGroupCode).toBe(8);
