@@ -55,9 +55,9 @@ export function CatalogAttributeFields({
     const isOkpd2 = isCatalogOkpd2Attribute(a);
     const okpd2Options = isOkpd2 ? a.options.map(catalogOkpd2Choice) : [];
     const fullClassifier = usesFullOkpd2Classifier(a);
-    const usePresetSelect = a.presetOnly && !fullClassifier;
+    const usePresetSelect = a.presetOnly && !isOkpd2;
     const canPickOkpd2 = !disabled && isOkpd2 &&
-        (okpd2Options.length > 0 || !usePresetSelect && a.fieldType === "text");
+        (okpd2Options.length > 0 || fullClassifier);
     return (
         <div className="space-y-2">
             {showGroupName && (
@@ -197,20 +197,13 @@ export function CatalogAttributeFields({
                                         aria-describedby={`${id}-help`}
                                     >
                                         <option value="">
-                                            {t(
-                                                isOkpd2
-                                                    ? "honestSign.catalog.selectOkpd2"
-                                                    : "honestSign.catalog.selectValue",
-                                            )}
+                                            {t("honestSign.catalog.selectValue")}
                                         </option>
-                                        {a.options.map((o, optionIndex) => {
-                                            const choice = okpd2Options[optionIndex];
-                                            return (
-                                                <option key={o.value} value={o.value}>
-                                                    {choice?.name ? `${choice.code} — ${choice.name}` : o.label || o.value}
-                                                </option>
-                                            );
-                                        })}
+                                        {a.options.map((option) => (
+                                            <option key={option.value} value={option.value}>
+                                                {option.label || option.value}
+                                            </option>
+                                        ))}
                                     </Select>
                                 ) : (
                                     <>
@@ -218,12 +211,12 @@ export function CatalogAttributeFields({
                                             id={id}
                                             {...form.register(name)}
                                             type={
-                                                a.fieldType === "date"
+                                                !isOkpd2 && a.fieldType === "date"
                                                     ? "date"
                                                     : "text"
                                             }
                                             inputMode={
-                                                a.fieldType === "number"
+                                                !isOkpd2 && a.fieldType === "number"
                                                     ? "decimal"
                                                     : undefined
                                             }
@@ -239,12 +232,12 @@ export function CatalogAttributeFields({
                                         />
                                         {a.options.length > 0 && (
                                             <datalist id={`${id}-options`}>
-                                                {a.options.map((o) => (
+                                                {a.options.map((o, optionIndex) => (
                                                     <option
                                                         key={o.value}
                                                         value={o.value}
                                                     >
-                                                        {o.label}
+                                                        {okpd2Options[optionIndex]?.name || o.label}
                                                     </option>
                                                 ))}
                                             </datalist>

@@ -1,4 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { History } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { CatalogCardForm } from "@marking/components/honest-sign/CatalogCardForm";
@@ -61,6 +62,7 @@ export function CatalogCardWorkflow({
     onDirtyChange,
     onBusyChange,
     onSubmitted,
+    onOpenHistory,
 }: {
     companyId: string;
     submissionId: string;
@@ -73,6 +75,7 @@ export function CatalogCardWorkflow({
     onDirtyChange?: (dirty: boolean) => void;
     onBusyChange?: (busy: boolean) => void;
     onSubmitted?: () => void;
+    onOpenHistory?: (submissionId: string) => void;
 }) {
     const { t } = useTranslation();
     const client = useQueryClient();
@@ -436,12 +439,29 @@ export function CatalogCardWorkflow({
             {retryRejected && (
                 <Notice>{t("honestSign.catalog.correctRejection")}</Notice>
             )}
-            <CatalogSubmissionAttempts
-                key={submissionId}
-                companyId={companyId}
-                submissionId={submissionId}
-                currentLookupFeedId={showFeed && hasCurrentCardLookup ? feed.data?.feedId ?? undefined : undefined}
-            />
+            {onOpenHistory ? (
+                <Button type="button" variant="outline" disabled={busy} onClick={() => onOpenHistory(submissionId)}>
+                    <History className="size-4" aria-hidden="true" />
+                    {t("honestSign.catalog.attempts.open")}
+                </Button>
+            ) : (
+                <Collapsible>
+                    <CollapsibleTrigger asChild>
+                        <Button type="button" variant="outline">
+                            <History className="size-4" aria-hidden="true" />
+                            {t("honestSign.catalog.attempts.open")}
+                        </Button>
+                    </CollapsibleTrigger>
+                    <CollapsibleContent className="pt-4">
+                        <CatalogSubmissionAttempts
+                            key={submissionId}
+                            companyId={companyId}
+                            submissionId={submissionId}
+                            currentLookupFeedId={showFeed && hasCurrentCardLookup ? feed.data?.feedId ?? undefined : undefined}
+                        />
+                    </CollapsibleContent>
+                </Collapsible>
+            )}
             {waitingForFeed ? null : card.isPending ? (
                 <Skeleton className="h-24 w-full" />
             ) : card.isError && !data ? (

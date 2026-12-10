@@ -76,13 +76,25 @@ export function catalogOkpd2Choice(option: CatalogAttribute["options"][number]) 
     return { code, name, value: option.value };
 }
 
-export function catalogOkpd2FromDeclaration(attribute: CatalogAttribute, code: string) {
-    if (attribute.requirement === "b" || attribute.valueTypes.length) return "";
+function catalogOkpd2OptionValue(attribute: CatalogAttribute, code: string) {
     if (attribute.options.some((option) => option.value === code)) return code;
     const matchingOptions = attribute.options.filter(
         (option) => catalogOkpd2Choice(option).code === code,
     );
-    if (matchingOptions.length === 1) return matchingOptions[0].value;
+    return matchingOptions.length === 1 ? matchingOptions[0].value : undefined;
+}
+
+function catalogAttributeValue(attribute: CatalogAttribute, value: string) {
+    const trimmed = value.trim();
+    return isCatalogOkpd2Attribute(attribute)
+        ? catalogOkpd2OptionValue(attribute, trimmed) ?? trimmed
+        : trimmed;
+}
+
+export function catalogOkpd2FromDeclaration(attribute: CatalogAttribute, code: string) {
+    if (attribute.requirement === "b" || attribute.valueTypes.length) return "";
+    const optionValue = catalogOkpd2OptionValue(attribute, code);
+    if (optionValue !== undefined) return optionValue;
     if (attribute.presetOnly && usesFullOkpd2Classifier(attribute)) {
         return isOkpd2AtLevel(code, catalogOkpd2Level(attribute)) ? code : "";
     }
@@ -396,7 +408,7 @@ export function catalogRequirements(
                                   (entry) =>
                                       catalogValueScope(entry, values) ===
                                           scope &&
-                                      entry.value.trim() === dependency.value,
+                                      catalogAttributeValue(attr, entry.value) === dependency.value,
                               );
                     if (!matches) continue;
                     for (const id of dependency.attributeIds) {
@@ -908,13 +920,14 @@ export function createCatalogFormSchema(
                         });
                         continue;
                     }
+                    const attributeValue = catalogAttributeValue(attr, value.value);
                     const invalid =
                         value.value.length > 4000 ||
                         !isValidCatalogText(value.value) ||
                         (attr.requirement === "b" && !activated.has(attr.id)) ||
                         (attr.presetOnly && (usesFullOkpd2Classifier(attr)
-                            ? !isOkpd2AtLevel(value.value.trim(), catalogOkpd2Level(attr))
-                            : !attr.options.some(o => o.value === value.value.trim()))) ||
+                            ? !isOkpd2AtLevel(attributeValue, catalogOkpd2Level(attr))
+                            : !attr.options.some(o => o.value === attributeValue))) ||
                         (attr.fieldType === "number" &&
                             !/^[+-]?\d+(\.\d+)?$/.test(value.value.trim())) ||
                         (attr.fieldType === "date" &&
@@ -1003,7 +1016,7 @@ export function buildCatalogCardRequest(
                     )
                     .map((v) => ({
                         id: a.id,
-                        value: v.value.trim(),
+                        value: catalogAttributeValue(a, v.value),
                         valueType: v.valueType || null,
                         ...(v.gtin
                             ? { gtin: v.gtin.trim().padStart(14, "0") }

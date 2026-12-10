@@ -96,10 +96,12 @@ export function CrptCatalogJournal({
   companyId,
   selectedThumbprint = '',
   onUnsavedChange,
+  onOpenHistory,
 }: {
   companyId: string;
   selectedThumbprint?: string;
   onUnsavedChange?: (dirty: boolean) => void;
+  onOpenHistory?: (submissionId: string) => void;
 }) {
   const actorVersion = useAuthStore((state) => state.version);
   const { t } = useTranslation();
@@ -268,6 +270,7 @@ export function CrptCatalogJournal({
               companyId={companyId}
               selectedThumbprint={selectedThumbprint}
               onUnsavedChange={onUnsavedChange}
+              onOpenHistory={onOpenHistory}
               onSubmitted={() => void journal.refetch()}
             />
           )}
@@ -281,11 +284,13 @@ function SavedCardSubmissions({
   companyId,
   selectedThumbprint,
   onUnsavedChange,
+  onOpenHistory,
   onSubmitted,
 }: {
   companyId: string;
   selectedThumbprint: string;
   onUnsavedChange?: (dirty: boolean) => void;
+  onOpenHistory?: (submissionId: string) => void;
   onSubmitted: () => void;
 }) {
   const { t } = useTranslation();
@@ -370,6 +375,7 @@ function SavedCardSubmissions({
               initialEditorOpen={workflow.mode === 'retry'}
               onDirtyChange={setDirty}
               onBusyChange={setBusy}
+              onOpenHistory={onOpenHistory}
               onSubmitted={onSubmitted}
             />
           ) : (

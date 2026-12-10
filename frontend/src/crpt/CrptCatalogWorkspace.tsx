@@ -100,11 +100,13 @@ export function CrptCatalogWorkspace({
   environment,
   selectedThumbprint,
   onUnsavedChange,
+  onOpenHistory,
 }: {
   companyId: string;
   environment: CrptEnvironment;
   selectedThumbprint: string;
   onUnsavedChange: (dirty: boolean) => void;
+  onOpenHistory: (submissionId: string) => void;
 }) {
   const client = useQueryClient();
   const [tab, setTab] = useState('products');
@@ -1245,6 +1247,7 @@ export function CrptCatalogWorkspace({
                 productGroups={groups.data ?? []}
                 onDirtyChange={setDirty}
                 onBusyChange={setFormBusy}
+                onOpenHistory={onOpenHistory}
               />
             )
           )}

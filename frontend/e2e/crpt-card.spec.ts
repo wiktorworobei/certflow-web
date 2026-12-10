@@ -1102,7 +1102,7 @@ test('CRPT imports declaration OKPD2 into the matching full-code attribute and r
   const correctedCode = '19.20.29.121';
   await code.fill(correctedCode);
   await expect(code).toHaveValue(correctedCode);
-  await preset.selectOption('19.20.21');
+  await preset.fill('19.20.21');
   await editor.getByRole('button', { name: 'Сохранить в ЗNAK', exact: true }).click();
 
   await expect.poll(fixture.getDraft).toMatchObject({
@@ -1119,7 +1119,7 @@ for (const hasField of [true, false]) {
       ...okpd2Attribute, id: 13936, name: 'Код ОКПД2', requirement: 'm' as const, presetOnly: true,
       optionsFromClassifier: true, options: [
         { value: '26.11.40.130', label: 'Платы печатные' },
-        { value: '26.12.10.000', label: 'Платы печатные смонтированные' },
+        { value: 'mounted-boards', label: '26.12.10.000 — Платы печатные смонтированные' },
       ],
     };
     const fixture = await mockCatalog(page, hasField ? [code] : [], '', {
@@ -1145,8 +1145,7 @@ for (const hasField of [true, false]) {
     if (hasField) {
       const field = editor.getByLabel('Код ОКПД2 *', { exact: true });
       await expect(field).toHaveValue('');
-      await expect(field.getByRole('option', { name: /26\.11\.40\.130.*Платы печатные/ })).toHaveCount(1);
-      await field.selectOption('26.12.10.000');
+      await field.fill('26.12.10.000');
     } else {
       await expect(editor.getByText(/НК не предусмотрел поле ОКПД2/)).toBeVisible();
       await editor.getByRole('button', { name: 'Подобрать код ОКПД2' }).click();
@@ -1160,7 +1159,7 @@ for (const hasField of [true, false]) {
     await editor.getByRole('button', { name: 'Создать черновик в НК', exact: true }).click();
     await expect.poll(fixture.getDraft).toMatchObject({
       categoryId: 31182, productGroupCode: 28, gtin: '', isSim: true,
-      attributes: hasField ? [{ id: 13936, value: '26.12.10.000' }] : [],
+      attributes: hasField ? [{ id: 13936, value: 'mounted-boards' }] : [],
     });
     expect(gtinRequests).toEqual([]);
     expect(fixture.okpd2Queries).toEqual([]);
@@ -1201,8 +1200,6 @@ test('CRPT lists required toy OKPD2 codes and saves the selected code without Da
   await editor.getByRole('button', { name: 'Далее', exact: true }).click();
   const codes = editor.getByLabel('Код ОКПД2 *', { exact: true });
   await expect(codes).toHaveValue('');
-  await expect(codes.getByRole('option', { name: 'Выберите код ОКПД2', exact: true })).toHaveCount(1);
-  await expect(codes.getByRole('option', { name: /32\.40\.11\.111.*Куклы пластмассовые без механизмов/ })).toHaveCount(1);
   await expect(editor.getByText('Варианты из классификатора ОКПД2. НК проверит код при отправке.')).toBeVisible();
   await editor.getByRole('button', { name: 'Подобрать код ОКПД2', exact: true }).click();
   const picker = page.getByRole('dialog', { name: 'Подбор кода ОКПД2', exact: true });
@@ -1222,6 +1219,7 @@ test('CRPT lists required toy OKPD2 codes and saves the selected code without Da
 });
 
 test('CRPT shows the validation result after a temporary outage and keeps it in the journal after a retry', async ({ page }) => {
+  test.setTimeout(60_000);
   const fixture = await mockCatalog(page);
   await page.clock.install();
 
@@ -1361,6 +1359,10 @@ test('CRPT shows the validation result after a temporary outage and keeps it in 
   await gtinField.fill(correctedGtin);
   await nameField.fill(correctedName);
   await retryEditor.getByLabel('Группа ОКПД2', { exact: true }).fill(okpd2);
+  await retryEditor.getByRole('button', { name: 'История отправок', exact: true }).click();
+  const discardForHistory = page.getByRole('dialog', { name: 'Закрыть подготовленные данные?' });
+  await discardForHistory.getByRole('button', { name: 'Продолжить работу' }).click();
+  await expect(nameField).toHaveValue(correctedName);
   await retryEditor.getByRole('button', { name: 'Close', exact: true }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: 'Продолжить заполнение', exact: true }).click({ timeout: 5000 });
   await expect(nameField).toHaveValue(correctedName);
@@ -1375,11 +1377,18 @@ test('CRPT shows the validation result after a temporary outage and keeps it in 
   await page.getByRole('link', { name: 'Национальный каталог', exact: true }).click();
   await page.getByRole('tab', { name: 'Журнал операций' }).click();
   await page.getByRole('row').filter({ hasText: correctedGtin }).getByRole('button', { name: 'Открыть карточку' }).click();
-  const history = details.getByRole('region', { name: 'История попыток отправки' });
+  await expect(details.getByRole('region', { name: 'История попыток отправки' })).toHaveCount(0);
+  await details.getByRole('button', { name: 'История отправок', exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`view=journal&catalogSubmissionId=${submissionId}`));
+  await expect(details).toBeHidden();
+  await page.reload();
+  const history = page.getByRole('region', { name: 'История попыток отправки' });
   await expect(history.getByText(correctedGtin, { exact: true })).toBeVisible();
   await history.locator('summary').filter({ hasText: gtin }).click();
   await expect(history.getByText('first-request')).toBeVisible();
   await expect(history.getByText('Moderated', { exact: true })).toHaveCount(0);
   await expect(history.getByText(validationMessage, { exact: false })).toBeVisible();
+  await page.getByRole('button', { name: 'К истории событий', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'История событий', exact: true })).toBeVisible();
   expect(fixture.pageErrors).toEqual([]);
 });

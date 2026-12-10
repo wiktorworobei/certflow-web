@@ -15,11 +15,6 @@ import {
   Alert,
   Button,
   Chip,
-  Dialog,
-  DialogActions,
-  DialogContent,
-  DialogContentText,
-  DialogTitle,
   Paper,
   Tab,
   Tabs,
@@ -29,6 +24,15 @@ import { ArrowBackRounded } from '@mui/icons-material';
 import { PageTitle, Loading, useWorkspace } from '../common';
 import { useAppearance } from '../theme';
 import { HonestSignApp } from '../marking/components/honest-sign/honest-sign-app';
+import { CatalogSubmissionAttempts } from '../marking/components/honest-sign/CatalogSubmissionAttempts';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '../marking/components/ui/dialog';
 import { MarkingDeclarationContext } from '../marking/DeclarationContext';
 import { apiClient, toHttpError } from '../marking/lib/honest-sign/httpClient';
 import i18n from '../marking/src/i18n';
@@ -67,6 +71,7 @@ export function Crpt() {
       : 'catalog';
   const connection = params.get('view') === 'connection';
   const journal = params.get('view') === 'journal';
+  const historySubmissionId = journal ? params.get('catalogSubmissionId') : null;
   const { firmId, canEdit, isAdmin } = useWorkspace();
   const declarationId = params.get('declarationId') ?? '';
   const logisticsOperationId = params.get('logisticsOperationId') ?? undefined;
@@ -99,6 +104,7 @@ export function Crpt() {
       return;
     }
     const next = new URLSearchParams(params);
+    next.delete('catalogSubmissionId');
     if (target === 'connection') {
       if (connection) next.delete('view');
       else next.set('view', 'connection');
@@ -113,6 +119,13 @@ export function Crpt() {
     if (busy) return;
     if (unsaved) setPending(target);
     else navigate(target);
+  };
+  const openHistory = (submissionId?: string) => {
+    const query = new URLSearchParams(params);
+    query.set('view', 'journal');
+    if (submissionId) query.set('catalogSubmissionId', submissionId);
+    else query.delete('catalogSubmissionId');
+    requestNavigation({ to: '/crpt?' + query });
   };
   useEffect(() => {
     const openSidebarSection = (event: Event) => {
@@ -144,6 +157,7 @@ export function Crpt() {
     <nav aria-label="Разделы Честного знака" className="crpt-sections">
       {sections.map(([id, label]) => {
         const query = new URLSearchParams(params);
+        query.delete('catalogSubmissionId');
         if (id === 'summary' || id === 'connection' || id === 'journal') {
           query.set('view', id);
         } else {
@@ -167,7 +181,7 @@ export function Crpt() {
               )
                 return;
               event.preventDefault();
-              if (id !== activeSection) requestNavigation({ to });
+              if (id !== activeSection || historySubmissionId) requestNavigation({ to });
             }}
           >
             {label}
@@ -248,7 +262,24 @@ export function Crpt() {
               onUnsavedChange={setUnsaved}
             />
           ) : journal ? (
-            <CrptCatalogJournal companyId={firmId} onUnsavedChange={setUnsaved} />
+            historySubmissionId ? (
+              <div className="space-y-4 p-4 md:p-6">
+                <Button startIcon={<ArrowBackRounded />} onClick={() => openHistory()}>
+                  К истории событий
+                </Button>
+                <CatalogSubmissionAttempts
+                  key={historySubmissionId}
+                  companyId={firmId}
+                  submissionId={historySubmissionId}
+                />
+              </div>
+            ) : (
+              <CrptCatalogJournal
+                companyId={firmId}
+                onUnsavedChange={setUnsaved}
+                onOpenHistory={openHistory}
+              />
+            )
           ) : (
             <>
               {service === 'catalog' && declaration.isError && (
@@ -336,6 +367,7 @@ export function Crpt() {
                       environment={environment}
                       selectedThumbprint={thumbprint}
                       onUnsavedChange={setUnsaved}
+                      onOpenHistory={openHistory}
                     />
                   )
                 }
@@ -344,21 +376,23 @@ export function Crpt() {
           )}
         </CrptScope>
       )}
-      <Dialog open={!!pending} onClose={() => setPending(null)}>
-        <DialogTitle>
-          {connection ? 'Закрыть настройки подключения?' : 'Закрыть подготовленные данные?'}
-        </DialogTitle>
-        <DialogContent>
-          <DialogContentText>
-            {connection
-              ? 'Введённые реквизиты ещё не сохранены.'
-              : 'Несохранённые изменения и текущий список пакетного импорта будут закрыты. Сохранённые на сервере черновики доступны в журнале выбранного контура.'}
-          </DialogContentText>
+      <Dialog open={!!pending} onOpenChange={(open) => !open && setPending(null)}>
+        <DialogContent showCloseButton={false}>
+          <DialogHeader>
+            <DialogTitle>
+              {connection ? 'Закрыть настройки подключения?' : 'Закрыть подготовленные данные?'}
+            </DialogTitle>
+            <DialogDescription>
+              {connection
+                ? 'Введённые реквизиты ещё не сохранены.'
+                : 'Несохранённые изменения и текущий список пакетного импорта будут закрыты. Сохранённые на сервере черновики доступны в журнале выбранного контура.'}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button onClick={() => setPending(null)}>Продолжить работу</Button>
+            <Button onClick={() => pending && navigate(pending)}>Перейти</Button>
+          </DialogFooter>
         </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setPending(null)}>Продолжить работу</Button>
-          <Button onClick={() => pending && navigate(pending)}>Перейти</Button>
-        </DialogActions>
       </Dialog>
     </div>
   );
