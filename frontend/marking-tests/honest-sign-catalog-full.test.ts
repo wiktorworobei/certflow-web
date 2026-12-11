@@ -213,6 +213,27 @@ describe("National Catalog full card contract", () => {
         expect(schema(scopedModel).safeParse(form).success).toBe(true);
     });
 
+    test("set drafts ignore legacy packaging fields without relaxing individual product rules", () => {
+        const setModel = [attribute(16271)];
+        const form = values({
+            productGroupCode: "28", composition: "set", categoryId: "", baseLevel: "box",
+            baseMultiplier: "", unit: "", identifiers: [pack({ gtin: "", multiplier: "" })],
+            tnved: "8534001100", setGtins: [{ gtin: nested, quantity: "0" }],
+            attributes: { attr_16271: [{ value: "Платы", valueType: "", gtin: primary }] },
+        });
+        expect(schema(setModel).safeParse(form).success).toBe(true);
+        expect(schema(setModel).safeParse({ ...form, composition: "single" }).success).toBe(false);
+        const request = buildCatalogCardRequest(form, setModel, "set");
+        expect(request).toMatchObject({
+            categoryId: 0, isSet: true, identifiers: [], setGtins: [{ gtin: nested, quantity: 0 }],
+        });
+        expect(request.attributes).toEqual([{ id: 16271, value: "Платы", valueType: null }]);
+        const restored = catalogFormFromCard({ ...request, categoryId: 31182, identifiers: [
+            { level: "box", gtin: primary, multiplier: 12, unit: "шт" },
+        ] });
+        expect(buildCatalogCardRequest(restored, setModel, "set")).toEqual(request);
+    });
+
     test("sets can begin as drafts, industrial sets remain separate from industrial kits", () => {
         const emptySet = values({ composition: "set", attributes: {} });
         expect(schema([]).safeParse(emptySet).success).toBe(true);

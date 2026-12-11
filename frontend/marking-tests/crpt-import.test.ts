@@ -9,6 +9,16 @@ test('CRPT Excel rows round trip sets, leading zeros, quotes and all writable at
   const restored = importCards(cardsToRows(cards)); expect({ ...restored[0], requestId: '' }).toEqual({ ...cards[0], requestId: '' });
   expect(parseDelimited('GTIN;Название\r\n"04600000000008";"Набор; ""Уход""\nдва"\r\n')).toEqual([['GTIN', 'Название'], ['04600000000008', 'Набор; "Уход"\nдва']]);
 });
+test('CRPT imports a set without a category and omits old packaging on export', () => {
+  const headers = ['GTIN', 'Наименование', 'Бренд', 'ТН ВЭД', 'Группа', 'Тип', 'GTIN вложения', 'Количество'];
+  const row = ['04600000000008', 'Платы', 'Тест', '8534001100', '28', 'Набор', '05011846021161', '0'];
+  const card = importCards([headers, row])[0];
+  expect(card).toMatchObject({ categoryId: 0, isSet: true, identifiers: null, setGtins: [{ gtin: '05011846021161', quantity: 0 }] });
+  const [columns, exported] = cardsToRows([{ ...card, categoryId: 31182 }]);
+  expect(exported[columns.indexOf('Категория')]).toBe('');
+  expect(exported[columns.indexOf('Упаковки JSON')]).toBe('');
+  expect(() => importCards([headers, [...row.slice(0, 5), 'Единица']])).toThrow(/категорию/);
+});
 test('CRPT rejects duplicate contents, formulas-as-code identifiers and inconsistent duplicate GTIN', () => {
   const headers = ['GTIN', 'Наименование', 'Бренд', 'ТН ВЭД', 'Группа', 'Категория', 'Тип', 'GTIN вложения', 'Количество'];
   expect(() => importCards([headers, ['=1+1', 'Товар', 'Тест', '3304', '35', '100', 'Единица']])).toThrow(/GTIN/);

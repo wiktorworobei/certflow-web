@@ -48,6 +48,7 @@ import {
     isValidCatalogTnved,
     isCatalogFeedProcessing,
     catalogFormFromCard,
+    catalogSetDefaults,
     catalogFailureRecoveryNotice,
     isCatalogGtinPreflightConflict,
     hasCatalogFormChanges,
@@ -172,7 +173,7 @@ export function CatalogCardForm({
     const idPrefix = submissionId ? `catalog-edit-${submissionId}` : "catalog";
     const [initialValues] = useState<CatalogFormValues>(() =>
         resumeEditorState
-            ? { ...emptyCatalogForm, ...resumeEditorState.values, sendToModeration: false }
+            ? catalogSetDefaults({ ...emptyCatalogForm, ...resumeEditorState.values, sendToModeration: false })
             : initialCard
               ? catalogFormFromCard(initialCard)
               : { ...emptyCatalogForm, name: declaration?.product.name ?? "", gtin: declaration?.product.gtin ?? "", tnved: singleDeclarationCode },
@@ -280,24 +281,46 @@ export function CatalogCardForm({
                 createCatalogFormSchema(model, (key) =>
                     t(`honestSign.catalog.${key}`),
                 ),
-            )({ ...input, sendToModeration: validateModeration.current }, context, options),
+            )({ ...catalogSetDefaults(input), sendToModeration: validateModeration.current }, context, options),
     });
     const values = form.watch();
     const gtin = values.gtin.trim();
     const existingGtin = values.gtinMode === "existing";
     const gtinError = existingGtin || gtin ? catalogGtinError(gtin) : null;
     const showGtinError = gtinError && (gtinVisited || values.gtin || form.formState.errors.gtin);
-    const categoryId = Number(values.categoryId);
+    const isSet = values.composition === "set";
+    const categoryId = isSet ? 0 : Number(values.categoryId);
     const productGroupCode = values.productGroupCode
         ? Number(values.productGroupCode)
         : undefined;
+    const tnved = values.tnved.trim();
+    const printedCircuit = !isSet && productGroupCode === 28 && categoryId === 31182 &&
+        ["8534001100", "8534001900", "8534009000"].includes(tnved);
     const attributes = useCatalogAttributes(
         companyId,
         categoryId,
         productGroupCode,
-        values.composition === "set",
+        isSet,
     );
-    const model = attributes.data ?? emptyCatalogModel;
+    const model: CatalogAttribute[] = useMemo(() => {
+        const fields = attributes.data ?? emptyCatalogModel;
+        if (printedCircuit) return fields.map((field) => {
+            if (!field.optionsFromClassifier || !isCatalogOkpd2Attribute(field)) return field;
+            const options = field.options.filter(({ value, label }) =>
+                [value, label].some((text) => /^26\.12\.10(?:\.000)?(?:\s|$)/u.test(text)));
+            return options.length ? { ...field, options } : field;
+        });
+        if (!isSet || productGroupCode !== 28) return fields;
+        // Set contents are represented by 16271 and set_gtins, not the board's product attributes.
+        const setFields = fields.filter(({ id }) => [2478, 2504, 3959, 13933, 23768, 16271].includes(id));
+        if (!setFields.some(({ id }) => id === 16271)) setFields.push({
+            id: 16271, name: t("honestSign.catalog.setContents"), groupName: "",
+            fieldType: "text", requirement: "o", isMultiple: false, multiplicityType: null,
+            presetOnly: false, options: [], valueTypes: [], dependencies: [],
+            isFirstLayer: false, isSecondLayer: true, hasUnsupportedDictionary: false,
+        });
+        return setFields;
+    }, [attributes.data, isSet, printedCircuit, productGroupCode, t]);
     const baseline = useMemo(
         () => initialCard ? catalogFormFromCard(initialCard) : emptyCatalogForm,
         [initialCard],
@@ -318,14 +341,13 @@ export function CatalogCardForm({
         onBusyChange?.(busy);
         return () => onBusyChange?.(false);
     }, [busy, onBusyChange]);
-    const tnved = values.tnved.trim();
     const validTnved = isValidCatalogTnved(tnved);
     const lookupConfirmed = Boolean(
         productGroupCode && validTnved && lookupTnved === tnved,
     );
     const matchingCategories = useCatalogCategories(
         companyId,
-        lookupTnved,
+        isSet ? "" : lookupTnved,
         productGroupCode,
     );
     const availableCategories = lookupConfirmed
@@ -371,13 +393,15 @@ export function CatalogCardForm({
             return;
         }
         for (const attribute of candidates) {
+            if (printedCircuit && attribute.optionsFromClassifier &&
+                !attribute.options.some(({ value }) => value === declarationOkpd2)) continue;
             const value = catalogOkpd2FromDeclaration(attribute, declarationOkpd2);
             if (!value) continue;
             importedOkpd2.current = true;
             setValue(`attributes.${catalogAttributeKey(attribute.id)}`, [{ value, valueType: "" }], { shouldDirty: true });
             break;
         }
-    }, [declarationOkpd2, getValues, locked, matchesDeclarationCode, model, setValue]);
+    }, [declarationOkpd2, getValues, locked, matchesDeclarationCode, model, printedCircuit, setValue]);
     useEffect(importDeclarationOkpd2, [importDeclarationOkpd2]);
     const resetAttributes = () => {
         importedOkpd2.current = false;
@@ -395,6 +419,7 @@ export function CatalogCardForm({
     };
     const lookupCategories = () => {
         if (
+            isSet ||
             !productGroupCode ||
             !validTnved ||
             locked ||
@@ -404,8 +429,8 @@ export function CatalogCardForm({
         if (lookupTnved === tnved) void matchingCategories.refetch();
         else setLookupTnved(tnved);
     };
-    const modelReady = Boolean(productGroupCode && categoryId) &&
-        !matchingCategories.isFetching && !matchingCategories.isError &&
+    const modelReady = Boolean(productGroupCode && (isSet || categoryId)) &&
+        (isSet || (!matchingCategories.isFetching && !matchingCategories.isError)) &&
         attributes.isSuccess && !attributes.isFetching;
     const submit = async (request: CatalogCardRequest, send = false) => {
         const scope = captureMarkingScope();
@@ -575,7 +600,7 @@ export function CatalogCardForm({
         focusInvalid,
     );
     const saveWizardProgress = () => {
-        const values = structuredClone(form.getValues());
+        const values = catalogSetDefaults(structuredClone(form.getValues()));
         const productGroupCode = Number(values.productGroupCode);
         const categoryId = Number(values.categoryId);
         const gtin = values.gtin.trim();
@@ -632,9 +657,9 @@ export function CatalogCardForm({
             {!initialCard && (
                 <>
                     <Notice>{t("honestSign.catalog.scopeNotice")}</Notice>
-                    <p className="text-sm text-muted-foreground">
+                    {!isSet && <p className="text-sm text-muted-foreground">
                         {t("honestSign.catalog.modelHint")}
-                    </p>
+                    </p>}
                 </>
             )}
             <FormField
@@ -755,7 +780,9 @@ export function CatalogCardForm({
                             ) : (
                                 ["gtin", "tnved", "brand"].includes(field) && (
                                     <p className="text-muted-foreground">
-                                        {t(`honestSign.catalog.${field}Help`)}
+                                        {t(isSet && field === "tnved"
+                                            ? "honestSign.catalog.setTnvedHelp"
+                                            : `honestSign.catalog.${field}Help`)}
                                     </p>
                                 )
                             )}
@@ -824,7 +851,7 @@ export function CatalogCardForm({
                                 }}
                             />
                         )}
-                        {field === "tnved" && (
+                        {field === "tnved" && !isSet && (
                             <Button
                                 type="button"
                                 variant="outline"
@@ -842,7 +869,7 @@ export function CatalogCardForm({
                         )}
                     </FormField>
                 ))}
-                <FormField
+                {!isSet && <FormField
                     label={`${t("honestSign.catalog.category")} *`}
                     htmlFor={`${idPrefix}-category`}
                     className="md:col-span-2"
@@ -917,24 +944,24 @@ export function CatalogCardForm({
                     >
                         {form.formState.errors.categoryId?.message}
                     </p>
-                </FormField>
+                </FormField>}
             </fieldset>
         </div>
     );
     const details = (
         <div hidden={wizard && step !== 1} className="space-y-6">
-            <CatalogPackagingFields
+            {!isSet && <CatalogPackagingFields
                 form={form}
                 values={values}
                 disabled={locked}
                 idPrefix={idPrefix}
-            />
-            {categoryId > 0 && (
+            />}
+            {(isSet || categoryId > 0) && (
                 <section
                     className={wizard ? "space-y-4" : "space-y-4 border-t pt-4"}
                     aria-label={t("honestSign.catalog.characteristics")}
                 >
-                    <div>
+                    {!isSet && <div>
                         <h3 className={wizard ? "sr-only" : "font-semibold"}>
                             {t("honestSign.catalog.detailsStage")}
                         </h3>
@@ -945,10 +972,12 @@ export function CatalogCardForm({
                                     : "honestSign.catalog.draftDetailsHelp")}
                             </p>
                         )}
-                    </div>
+                    </div>}
                     {attributes.isError && (
                         <Notice variant="error" role="alert">
-                            <p>{attributes.error.message}</p>
+                            <p>{isSet && getHttpErrorCode(attributes.error) === "error.honest_sign_catalog_card_invalid"
+                                ? t("honestSign.catalog.setModelUnavailable")
+                                : attributes.error.message}</p>
                             <Button
                                 type="button"
                                 variant="outline"
@@ -961,9 +990,9 @@ export function CatalogCardForm({
                         </Notice>
                     )}
                     {attributes.isPending && <Skeleton className="h-32 w-full" />}
-                    {attributes.data && (
+                    {(attributes.data || (isSet && productGroupCode === 28 && attributes.isError)) && (
                         <>
-                            <div
+                            {!isSet && <div
                                 className="flex flex-wrap gap-x-6 gap-y-2 text-sm text-muted-foreground"
                                 aria-live="polite"
                             >
@@ -979,8 +1008,11 @@ export function CatalogCardForm({
                                         completion.second,
                                     )}
                                 </p>
-                            </div>
-                            {!model.some(isCatalogOkpd2Attribute) && !locked && (
+                            </div>}
+                            {printedCircuit && <Notice>
+                                {t("honestSign.catalog.printedCircuitOkpd2", { tnved })}
+                            </Notice>}
+                            {!isSet && !model.some(isCatalogOkpd2Attribute) && !locked && (
                                 <Notice>
                                     <p>{t("honestSign.catalog.okpd2ReferenceOnly")}</p>
                                     <Okpd2Picker
@@ -1000,6 +1032,12 @@ export function CatalogCardForm({
                                 disabled={locked}
                                 idPrefix={idPrefix}
                             />
+                            {isSet && <CatalogPackagingFields
+                                form={form}
+                                values={values}
+                                disabled={locked}
+                                idPrefix={idPrefix}
+                            />}
                         </>
                     )}
                 </section>
@@ -1096,7 +1134,9 @@ export function CatalogCardForm({
                                     className={`flex h-full items-center gap-2 rounded-lg border px-2 py-2 text-xs sm:px-3 sm:text-sm ${index === step ? "border-primary bg-primary/10 font-semibold text-foreground" : "text-muted-foreground"}`}
                                 >
                                     <span aria-hidden="true" className="font-semibold">{index + 1}</span>
-                                    {t(`honestSign.catalog.wizard.${key}`)}
+                                    {t(isSet && index === 1 ? "honestSign.catalog.setContents"
+                                        : isSet && index === 2 ? "honestSign.catalog.setReview"
+                                        : `honestSign.catalog.wizard.${key}`)}
                                 </span>
                             </li>
                         ))}
@@ -1105,7 +1145,17 @@ export function CatalogCardForm({
             )}
             {basics}
             {details}
-            {media}
+            {!isSet && media}
+            {isSet && wizard && finalStep && (
+                <section className="space-y-2 rounded-md border p-4 text-sm">
+                    <h3 className="break-words font-semibold">{values.name}</h3>
+                    <p>{values.brand} · {values.tnved}{gtin && ` · GTIN ${gtin}`}</p>
+                    <p className="break-words">{values.attributes.attr_16271?.[0]?.value}</p>
+                    {values.setGtins.map((item, index) => (
+                        <p key={index} className="font-mono">{item.gtin} × {item.quantity}</p>
+                    ))}
+                </section>
+            )}
             <div className="space-y-3 border-t pt-4">
                 {finalStep && (
                     <p className="text-sm text-muted-foreground">

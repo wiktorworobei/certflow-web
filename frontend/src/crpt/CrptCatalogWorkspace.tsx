@@ -250,13 +250,14 @@ export function CrptCatalogWorkspace({
           assertCrptEnvironment(scope);
           const card = await catalogApiService.card(first.id);
           assertCrptEnvironment(scope);
-          if (!card.draft) throw new Error('Не удалось определить категорию выбранного товара.');
+          if (!card.draft) throw new Error('Не удалось загрузить данные выбранного товара.');
           const base = similarCard(card.draft);
           startEditor({
             title: 'Создать набор из выбранных товаров',
             card: {
               ...base,
               isSet: true,
+              categoryId: 0,
               isKit: false,
               isTechGtin: false,
               isSim: false,

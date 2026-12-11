@@ -125,6 +125,7 @@ export const catalogPhotoTypes = [
     "ecommerce",
 ] as const;
 export function catalogPackagingScopes(values: CatalogFormValues) {
+    if (values.composition === "set") return [];
     return values.identifiers.flatMap((identifier) =>
         identifier.gtin.trim()
             ? [
@@ -192,6 +193,19 @@ export const emptyCatalogForm: CatalogFormValues = {
     sendToModeration: false,
     attributes: {},
 };
+// Old drafts can contain packaging and attributes copied from an individual item.
+export function catalogSetDefaults(values: CatalogFormValues): CatalogFormValues {
+    if (values.composition !== "set") return values;
+    return {
+        ...values, categoryId: "", baseLevel: "trade-unit", baseMultiplier: "1",
+        unit: "шт", identifiers: [], images: [], photoUrl: "",
+        attributes: Object.fromEntries(Object.entries(values.attributes).map(([key, entries]) => [
+            key, entries.filter((entry) => catalogValueScope(entry, values) === "card")
+                .map(({ value, valueType }) => ({ value, valueType })),
+        ]).filter(([, entries]) => entries.length)),
+    };
+}
+
 export function catalogFormFromCard(
     card: CatalogCardRequest,
 ): CatalogFormValues {
@@ -206,7 +220,7 @@ export function catalogFormFromCard(
                 : {}),
         });
     }
-    return {
+    return catalogSetDefaults({
         productGroupCode: card.productGroupCode
             ? String(card.productGroupCode)
             : (card.attributes.find((a) => a.id === 23768)?.value ?? ""),
@@ -265,7 +279,7 @@ export function catalogFormFromCard(
         photoUrl: card.images?.length ? "" : (card.photoUrl ?? ""),
         sendToModeration: false,
         attributes,
-    };
+    });
 }
 /** Compatibility for older backend responses; the client does not impose a GTIN policy. */
 export function isCatalogGtinPreflightConflict(
@@ -562,7 +576,7 @@ export function createCatalogFormSchema(
                 .refine((v) => !v || /^[1-9]\d*$/.test(v), message("invalid")),
             gtinMode: z.enum(["existing", "technical", "industrial"]),
             composition: z.enum(["single", "kit", "set"]),
-            unit: text(255),
+            unit: z.string().trim(),
             baseLevel: z.enum(["trade-unit", "inner-pack", "box"]),
             baseMultiplier: z.string(),
             identifiers: z
@@ -588,7 +602,7 @@ export function createCatalogFormSchema(
                     }),
                 )
                 .max(100, message("invalid")),
-            categoryId: z.string().regex(/^[1-9]\d*$/, message("required")),
+            categoryId: z.string(),
             gtin: z.string().trim(),
             name: text(1000),
             brand: text(255),
@@ -625,6 +639,7 @@ export function createCatalogFormSchema(
                 ),
             ),
         })
+        .overwrite(catalogSetDefaults)
         .superRefine((values, ctx) => {
             const issue = (path: Array<string | number>, key = "invalid") =>
                 ctx.addIssue({ code: "custom", path, message: message(key) });
@@ -635,6 +650,10 @@ export function createCatalogFormSchema(
                 Number(value) <= 2147483647;
             const normalizeGtin = (gtin: string) =>
                 gtin.trim().padStart(14, "0");
+            if (values.composition !== "set" && !/^[1-9]\d*$/.test(values.categoryId))
+                issue(["categoryId"], "required");
+            if (values.composition === "set" && !values.productGroupCode)
+                issue(["productGroupCode"], "required");
             if (values.gtinMode === "existing" || values.gtin) {
                 const gtinError = catalogGtinError(values.gtin);
                 if (gtinError) issue(["gtin"], gtinError);
@@ -665,7 +684,7 @@ export function createCatalogFormSchema(
                     Number(values.baseMultiplier) !== 1)
             )
                 issue(["baseMultiplier"]);
-            if (values.unit && values.unit !== "шт") issue(["unit"]);
+            if (values.unit !== "шт") issue(["unit"]);
             const knownGtins = new Set(
                 [values.gtin, ...values.identifiers.map((i) => i.gtin)]
                     .filter(Boolean)
@@ -1000,6 +1019,7 @@ export function buildCatalogCardRequest(
     model: CatalogAttribute[],
     requestId: string,
 ): CatalogCardRequest {
+    values = catalogSetDefaults(values);
     const { activated, activatedByScope } = catalogRequirements(model, values);
     const request: CatalogCardRequest = {
         requestId,
@@ -1068,7 +1088,7 @@ export function buildCatalogCardRequest(
         request.isSim = values.gtinMode === "industrial";
         request.isSet = values.composition === "set";
         request.isKit = values.composition === "kit";
-        request.identifiers = request.gtin
+        request.identifiers = request.gtin && !request.isSet
             ? [
                   {
                       gtin: request.gtin,

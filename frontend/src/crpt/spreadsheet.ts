@@ -156,7 +156,7 @@ export async function readSheet(file: File): Promise<string[][]> {
 export function importCards(rows: string[][]): CatalogCardRequest[] {
   if (rows.length < 2) throw new Error('Заполните хотя бы одну карточку под заголовками шаблона.');
   const headers = rows[0].map((x) => x?.trim());
-  for (const key of ['GTIN', 'Наименование', 'Бренд', 'ТН ВЭД', 'Группа', 'Категория', 'Тип'])
+  for (const key of ['GTIN', 'Наименование', 'Бренд', 'ТН ВЭД', 'Группа', 'Тип'])
     if (!headers.includes(key))
       throw new Error(`В таблице отсутствует столбец «${key}». Скачайте шаблон.`);
   const cards: CatalogCardRequest[] = [];
@@ -194,12 +194,11 @@ export function importCards(rows: string[][]): CatalogCardRequest[] {
         !get('Бренд') ||
         !/^\d{4,10}$/.test(get('ТН ВЭД')) ||
         !/^\d+$/.test(get('Группа')) ||
-        !/^\d+$/.test(get('Категория')) ||
         Number(get('Группа')) < 1 ||
-        Number(get('Категория')) < 1
+        (type !== 'набор' && (!/^\d+$/.test(get('Категория')) || Number(get('Категория')) < 1))
       )
         throw new Error(
-          `Строка ${index + 1}: заполните название, бренд, ТН ВЭД, группу и категорию.`,
+          `Строка ${index + 1}: заполните название, бренд, ТН ВЭД и товарную группу${type === 'набор' ? '' : ', а также категорию'}.`,
         );
       if (!gtin && !['техническая', 'индустриальная'].includes(type))
         throw new Error(`Строка ${index + 1}: укажите GTIN.`);
@@ -211,7 +210,7 @@ export function importCards(rows: string[][]): CatalogCardRequest[] {
         brand: get('Бренд'),
         tnved: get('ТН ВЭД'),
         productGroupCode: Number(get('Группа')),
-        categoryId: Number(get('Категория')),
+        categoryId: type === 'набор' ? 0 : Number(get('Категория')),
         sendToModeration: false,
         photoUrl: null,
         isSet: type === 'набор',
@@ -219,7 +218,7 @@ export function importCards(rows: string[][]): CatalogCardRequest[] {
         isTechGtin: type === 'техническая',
         isSim: type === 'индустриальная',
         attributes: parse('Характеристики JSON', []),
-        identifiers: parse('Упаковки JSON', null),
+        identifiers: type === 'набор' ? null : parse('Упаковки JSON', null),
         images: parse('Изображения JSON', null),
         setGtins: [],
       };
@@ -263,7 +262,7 @@ export function cardsToRows(cards: CatalogCardRequest[]) {
         i ? '' : card.brand,
         i ? '' : card.tnved,
         String(card.productGroupCode ?? ''),
-        String(card.categoryId),
+        card.isSet ? '' : String(card.categoryId),
         card.isSet
           ? 'Набор'
           : card.isKit
@@ -276,7 +275,7 @@ export function cardsToRows(cards: CatalogCardRequest[]) {
         content?.gtin ?? '',
         content ? String(content.quantity) : '',
         i ? '' : JSON.stringify(card.attributes),
-        i ? '' : JSON.stringify(card.identifiers ?? null),
+        i || card.isSet ? '' : JSON.stringify(card.identifiers ?? null),
         i ? '' : JSON.stringify(card.images ?? null),
         card.sandboxTestGtin ? 'Да' : '',
       ]),

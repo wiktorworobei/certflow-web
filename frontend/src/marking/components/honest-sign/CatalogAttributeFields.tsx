@@ -115,7 +115,7 @@ export function CatalogAttributeFields({
                             {required ? " *" : ""}
                             {index > 0 ? ` (${index + 1})` : ""}
                         </Label>
-                        {(scopes.length > 0 ||
+                        {form.getValues("composition") !== "set" && (scopes.length > 0 ||
                             entry.gtin ||
                             entry.packageGenerateOrder) && (
                             <div className="space-y-1">

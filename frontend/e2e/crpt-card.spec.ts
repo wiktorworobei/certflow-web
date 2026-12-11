@@ -37,7 +37,7 @@ async function mockCatalog(page: Page, attributes = [okpd2Attribute], declaratio
     const { pathname: path, searchParams } = new URL(request.url());
     const json = (value: unknown) => route.fulfill({ json: value });
     if (path.startsWith('/api/auth/')) return json({ accessToken: 'synthetic-crpt-token', expiresAt, user });
-    if (path === `/api/firms/${firm.id}/declarations/${declarationId}`) return json({ id: declarationId, reference: 'ДС-001', registrationNumber: '', product: { name: productName, tnVed: tnved, gtin, okpd2: declarationOkpd2 } });
+    if (path === `/api/firms/${firm.id}/declarations/${declarationId}`) return json({ id: declarationId, reference: 'ДС-001', registrationNumber: '', product: { name: productName, tnVed: context.tnved, gtin, okpd2: declarationOkpd2 } });
     if (path.endsWith('/session')) return json({ isAuthenticated: true, hasHonestSignSession: true, certificateThumbprint: 'A'.repeat(40), honestSignSessionExpiresAtUtc: expiresAt });
     if (path.endsWith('/classifiers/tnved/settings')) return json({ isConfigured: true, provider: 'Локальный справочник', codeCount: 1, dataDate: null, sourceFile: null, importedAt: null });
     if (path.endsWith('/classifiers/tnved/search')) return json({ items: [{ code: tnved, text: 'Масла моторные', tariff: '', detailsUrl: '' }], total: 1, page: 1, pageSize: 25 });
@@ -1109,6 +1109,47 @@ test('CRPT imports declaration OKPD2 into the matching full-code attribute and r
     tnved, gtin, name: productName, categoryId: 100,
     editorState: { values: { attributes: { attr_3961: [{ value: '19.20.21' }], attr_13936: [{ value: correctedCode }] } } },
   });
+  expect(fixture.pageErrors).toEqual([]);
+});
+
+test('CRPT creates a printed circuit set without category, OKPD2 or packaging, including zero quantity', async ({ page }) => {
+  const printed = { ...category, id: 31182, name: 'Печатные схемы', productGroupCodes: [28] };
+  const composition = { ...okpd2Attribute, id: 16271, name: 'Состав набора', groupName: 'Состав' };
+  const fixture = await mockCatalog(page, [okpd2Attribute, composition], '26.11.40.130', {
+    category: printed, tnved: '8534001100', okpd2Configured: false,
+  });
+  const lookups: URL[] = [];
+  page.on('request', request => {
+    const url = new URL(request.url());
+    if (url.pathname.includes('/catalog/categories')) lookups.push(url);
+  });
+  await page.goto(`/#/crpt?declarationId=${declarationId}`);
+  await page.getByRole('button', { name: 'Создать новую позицию', exact: true }).click();
+  const editor = page.getByRole('dialog', { name: 'Новая карточка товара', exact: true });
+  await chooseClassification(editor.getByLabel('Товарная группа *', { exact: true }), '28');
+  await editor.locator('#catalog-composition').selectOption('set');
+  await editor.locator('#catalog-name').fill('Набор печатных плат');
+  await editor.locator('#catalog-brand').fill('Тестовый бренд');
+  await expect(editor.locator('#catalog-category')).toHaveCount(0);
+  await expect(editor.getByRole('button', { name: 'Подобрать категории' })).toHaveCount(0);
+  await editor.locator('#catalog-tnved').press('Enter');
+  const next = editor.getByRole('button', { name: 'Далее', exact: true });
+  await next.click();
+  await expect(editor.getByText(/уровень упаковки|добавить упаковку|ОКПД2/i)).toHaveCount(0);
+  await editor.getByRole('textbox', { name: 'Состав набора', exact: true }).fill('Платы');
+  await editor.getByRole('button', { name: 'Добавить товар в набор' }).click();
+  await editor.getByLabel('Код товара, входящий в набор (GTIN)').fill('0660177542217');
+  await editor.getByLabel('Количество в наборе', { exact: true }).fill('0');
+  await expect(editor.getByText('Количество маркированных товаров в наборе · 1')).toBeVisible();
+  await next.click();
+  await expect(editor.getByText('0660177542217 × 0')).toBeVisible();
+  await editor.getByRole('button', { name: 'Создать черновик в НК', exact: true }).click();
+  await expect.poll(fixture.getDraft).toMatchObject({
+    categoryId: 0, productGroupCode: 28, isSet: true, tnved: '8534001100', identifiers: [],
+    attributes: [{ id: 16271, value: 'Платы' }], setGtins: [{ gtin: '00660177542217', quantity: 0 }],
+  });
+  expect(lookups.filter(url => url.searchParams.has('tnved'))).toHaveLength(0);
+  expect(lookups.some(url => url.pathname.endsWith('/0/attributes') && url.searchParams.get('isSet') === 'true')).toBe(true);
   expect(fixture.pageErrors).toEqual([]);
 });
 

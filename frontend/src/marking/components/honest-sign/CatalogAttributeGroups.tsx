@@ -45,7 +45,7 @@ export function CatalogAttributeGroups({
             ? null
             : t(`honestSign.catalog.groupLayers.${group.layer}`);
     const fields = (group: CatalogAttributeGroup, required: boolean) => (
-        <div className="grid min-w-0 gap-5 md:grid-cols-2">
+        <div className={values.composition === "set" ? "space-y-4" : "grid min-w-0 gap-5 md:grid-cols-2"}>
             {group.attributes.map((attribute) => (
                 <CatalogAttributeFields
                     key={attribute.id}
@@ -63,6 +63,12 @@ export function CatalogAttributeGroups({
                     )}
                 />
             ))}
+        </div>
+    );
+    if (values.composition === "set") return (
+        <div className="space-y-4">
+            {groups.required.map((group) => <div key={group.key}>{fields(group, true)}</div>)}
+            {groups.optional.map((group) => <div key={group.key}>{fields(group, false)}</div>)}
         </div>
     );
     return (

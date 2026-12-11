@@ -184,7 +184,7 @@ export const useCatalogAttributes = (
                 productGroupCode,
                 isSet,
             ),
-        enabled: Boolean(companyId && categoryId > 0),
+        enabled: Boolean(companyId && (isSet ? productGroupCode : categoryId > 0)),
         staleTime: 5 * 60_000,
         retry: false,
     });

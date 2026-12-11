@@ -58,7 +58,7 @@ export function CatalogStructureFields({
                 <p className="text-xs text-muted-foreground">
                     {t(`honestSign.catalog.gtinModeHelp.${values.gtinMode}`)}
                 </p>
-                {!identityLocked && !disabled && values.productGroupCode === "28" && values.gtinMode === "existing" && (
+                {!identityLocked && !disabled && values.composition !== "set" && values.productGroupCode === "28" && values.gtinMode === "existing" && (
                     <p className="text-xs text-muted-foreground">
                         {t("honestSign.catalog.radioIndustrialHint")}
                     </p>
@@ -164,7 +164,7 @@ export function CatalogPackagingFields({
         );
     };
     const canPackage = Boolean(values.gtin);
-    return (
+    if (values.composition !== "set") return (
         <div className="space-y-5 border-t pt-4">
             <div>
                 <h3 className="font-semibold">
@@ -343,74 +343,76 @@ export function CatalogPackagingFields({
                 <Plus className="size-4" aria-hidden="true" />
                 {t("honestSign.catalog.addPackage")}
             </Button>
-            {values.composition === "set" && (
-                <section
-                    className="space-y-3 border-t pt-4"
-                    aria-label={t("honestSign.catalog.setContents")}
+        </div>
+    );
+    return (
+        <section
+            className="space-y-3"
+            aria-label={t("honestSign.catalog.setContents")}
+        >
+            <p className="text-sm font-medium" aria-live="polite">
+                {t("honestSign.catalog.markedItems")} · {new Set(values.setGtins
+                    .map(({ gtin }) => gtin.trim()).filter(Boolean)
+                    .map((gtin) => gtin.padStart(14, "0"))).size}
+            </p>
+            <p className="text-sm text-muted-foreground">
+                {t(
+                    values.gtinMode === "industrial"
+                        ? "honestSign.catalog.industrialSetHelp"
+                        : "honestSign.catalog.setContentsHelp",
+                )}
+            </p>
+            {form.getFieldState("setGtins", form.formState).error
+                ?.message && (
+                <p className="text-xs text-destructive" role="alert">
+                    {
+                        form.getFieldState("setGtins", form.formState)
+                            .error?.message
+                    }
+                </p>
+            )}
+            {contents.fields.map((field, index) => (
+                <div
+                    key={field.id}
+                    className="grid min-w-0 items-start gap-3 rounded-md border p-3 md:grid-cols-[2fr_1fr_auto]"
                 >
-                    <h3 className="font-semibold">
-                        {t("honestSign.catalog.setContents")}
-                    </h3>
-                    <p className="text-sm text-muted-foreground">
-                        {t(
-                            values.gtinMode === "industrial"
-                                ? "honestSign.catalog.industrialSetHelp"
-                                : "honestSign.catalog.setContentsHelp",
-                        )}
-                    </p>
-                    {form.getFieldState("setGtins", form.formState).error
-                        ?.message && (
-                        <p className="text-xs text-destructive" role="alert">
-                            {
-                                form.getFieldState("setGtins", form.formState)
-                                    .error?.message
-                            }
-                        </p>
+                    {input(
+                        `setGtins.${index}.gtin`,
+                        "componentGtin",
+                        true,
                     )}
-                    {contents.fields.map((field, index) => (
-                        <div
-                            key={field.id}
-                            className="grid min-w-0 items-start gap-3 rounded-md border p-3 md:grid-cols-[1fr_1fr_auto]"
-                        >
-                            {input(
-                                `setGtins.${index}.gtin`,
-                                "componentGtin",
-                                true,
-                            )}
-                            {input(
-                                `setGtins.${index}.quantity`,
-                                "componentQuantity",
-                                true,
-                            )}
-                            <Button
-                                type="button"
-                                variant="outline"
-                                size="sm"
-                                disabled={disabled}
-                                onClick={() => contents.remove(index)}
-                                aria-label={t(
-                                    "honestSign.catalog.removeComponent",
-                                    { number: index + 1 },
-                                )}
-                            >
-                                <X className="size-4" aria-hidden="true" />
-                            </Button>
-                        </div>
-                    ))}
+                    {input(
+                        `setGtins.${index}.quantity`,
+                        "componentQuantity",
+                        true,
+                    )}
                     <Button
                         type="button"
                         variant="outline"
                         size="sm"
-                        disabled={disabled || contents.fields.length >= 1000}
-                        onClick={() =>
-                            contents.append({ gtin: "", quantity: "1" })
-                        }
+                        disabled={disabled}
+                        onClick={() => contents.remove(index)}
+                        aria-label={t(
+                            "honestSign.catalog.removeComponent",
+                            { number: index + 1 },
+                        )}
                     >
-                        <Plus className="size-4" aria-hidden="true" />
-                        {t("honestSign.catalog.addComponent")}
+                        <X className="size-4" aria-hidden="true" />
                     </Button>
-                </section>
-            )}
-        </div>
+                </div>
+            ))}
+            <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={disabled || contents.fields.length >= 1000}
+                onClick={() =>
+                    contents.append({ gtin: "", quantity: "1" })
+                }
+            >
+                <Plus className="size-4" aria-hidden="true" />
+                {t("honestSign.catalog.addComponent")}
+            </Button>
+        </section>
     );
 }
