@@ -1,12 +1,14 @@
 import { describe, expect, test } from "./test-compat";
 import {
     buildCatalogCardRequest,
+    catalogEditorValues,
     catalogFormFromCard,
     catalogOkpd2FromDeclaration,
     catalogRequirements,
     catalogLayerCompletion,
     createCatalogFormSchema,
     emptyCatalogForm,
+    groupCatalogAttributes,
     hasCatalogFormChanges,
 } from "../src/marking/lib/honest-sign/catalogForm";
 import {
@@ -232,6 +234,25 @@ describe("National Catalog full card contract", () => {
             { level: "box", gtin: primary, multiplier: 12, unit: "шт" },
         ] });
         expect(buildCatalogCardRequest(restored, setModel, "set")).toEqual(request);
+    });
+
+    test("switching a populated item to a set removes all packaging scopes and draft fields", () => {
+        const form = values({
+            composition: "set", baseLevel: "box", identifiers: [pack()],
+            attributes: {
+                attr_2478: [{ value: "Extra name", valueType: "", gtin: nested }],
+                attr_2504: [{ value: "Brand", valueType: "", gtin: primary }],
+                attr_16271: [{ value: "Contents", valueType: "" }],
+            },
+        });
+        const fields = [attribute(2478), attribute(2504), attribute(16271)];
+        const groups = groupCatalogAttributes(fields, form);
+        expect([...groups.required, ...groups.optional].flatMap(g => g.attributes.map(a => a.id))).toEqual([16271]);
+        const saved = catalogEditorValues(form);
+        expect(saved.attributes).toEqual({ attr_16271: [{ value: "Contents", valueType: "" }] });
+        for (const key of ["categoryId", "baseLevel", "baseMultiplier", "identifiers", "unit"])
+            expect(key in saved).toBe(false);
+        expect(schema(fields).safeParse({ ...emptyCatalogForm, ...saved }).success).toBe(true);
     });
 
     test("sets can begin as drafts, industrial sets remain separate from industrial kits", () => {

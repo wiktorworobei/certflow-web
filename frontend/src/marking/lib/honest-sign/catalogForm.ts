@@ -201,9 +201,17 @@ export function catalogSetDefaults(values: CatalogFormValues): CatalogFormValues
         unit: "шт", identifiers: [], images: [], photoUrl: "",
         attributes: Object.fromEntries(Object.entries(values.attributes).map(([key, entries]) => [
             key, entries.filter((entry) => catalogValueScope(entry, values) === "card")
-                .map(({ value, valueType }) => ({ value, valueType })),
-        ]).filter(([, entries]) => entries.length)),
+                .map(({ value, valueType }) => ({ value: value ?? "", valueType: valueType ?? "" })),
+        ] as const).filter(([key, entries]) => entries.length &&
+            !isCoreCatalogAttribute(Number(key.slice(5)), values.tnved))),
     };
+}
+
+export function catalogEditorValues(values: CatalogFormValues): Partial<CatalogFormValues> {
+    if (values.composition !== "set") return values;
+    const { composition, productGroupCode, gtinMode, gtin, name, brand, tnved, setGtins, attributes } =
+        catalogSetDefaults(values);
+    return { composition, productGroupCode, gtinMode, gtin, name, brand, tnved, setGtins, attributes };
 }
 
 export function catalogFormFromCard(
@@ -504,15 +512,14 @@ export function groupCatalogAttributes(
     const { required, activated } = catalogRequirements(model, values);
     const groups = new Map<string, CatalogAttributeGroup>();
     for (const attribute of model) {
-        if (
-            (isCoreCatalogAttribute(attribute.id, values.tnved) &&
-                !catalogPackagingScopes(values).length &&
+        if (isCoreCatalogAttribute(attribute.id, values.tnved)) {
+            if (values.composition === "set") continue;
+            if (!catalogPackagingScopes(values).length &&
                 !values.attributes[catalogAttributeKey(attribute.id)]?.some(
                     (entry) => catalogValueScope(entry, values) !== "card",
-                )) ||
-            (attribute.requirement === "b" && !activated.has(attribute.id))
-        )
-            continue;
+                )) continue;
+        }
+        if (attribute.requirement === "b" && !activated.has(attribute.id)) continue;
         const layer = attribute.isFirstLayer
             ? attribute.isSecondLayer
                 ? "both"
@@ -677,7 +684,7 @@ export function createCatalogFormSchema(
                     values.baseLevel !== "trade-unit" ||
                     values.identifiers.length > 0)
             )
-                issue(["composition"], "industrialInitialInvalid");
+                issue(["composition"], values.composition === "set" ? "industrialSetInvalid" : "industrialInitialInvalid");
             if (
                 !positiveInteger(values.baseMultiplier) ||
                 (values.baseLevel === "trade-unit" &&
@@ -760,15 +767,15 @@ export function createCatalogFormSchema(
                     values.gtin &&
                     normalizeGtin(item.gtin) === normalizeGtin(values.gtin)
                 )
-                    issue(["setGtins", index, "gtin"], "duplicateGtin");
-                if (
+                    issue(["setGtins", index, "gtin"], "setOwnGtin");
+                else if (
                     values.setGtins.findIndex(
                         (other) =>
                             normalizeGtin(other.gtin) ===
                             normalizeGtin(item.gtin),
                     ) !== index
                 )
-                    issue(["setGtins", index, "gtin"], "duplicateGtin");
+                    issue(["setGtins", index, "gtin"], "duplicateSetGtin");
             }
             for (const [index, image] of values.images.entries()) {
                 const urls = image.urls

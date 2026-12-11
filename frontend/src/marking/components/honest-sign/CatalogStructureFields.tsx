@@ -1,5 +1,5 @@
 import { Plus, X } from "lucide-react";
-import { useFieldArray } from "react-hook-form";
+import { useFieldArray, useFormState } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 import { FormField } from "@marking/components/honest-sign/ui/form-field";
 import { Select } from "@marking/components/honest-sign/ui/select";
@@ -115,29 +115,22 @@ export function CatalogStructureFields({
     );
 }
 
-export function CatalogPackagingFields({
-    form,
-    values,
-    disabled,
-    idPrefix,
-}: {
+type CatalogFieldsProps = {
     form: UseFormReturn<CatalogFormValues>;
     values: CatalogFormValues;
     disabled: boolean;
     idPrefix: string;
-}) {
+};
+
+function useCatalogInput({ form, disabled, idPrefix }: CatalogFieldsProps) {
     const { t } = useTranslation();
-    const identifiers = useFieldArray({
-        control: form.control,
-        name: "identifiers",
-    });
-    const contents = useFieldArray({ control: form.control, name: "setGtins" });
-    const input = (
+    const formState = useFormState({ control: form.control });
+    return (
         name: FieldPath<CatalogFormValues>,
         label: string,
         numeric = false,
     ) => {
-        const error = form.getFieldState(name, form.formState).error?.message;
+        const error = form.getFieldState(name, formState).error?.message;
         const id = `${idPrefix}-${name.replaceAll(".", "-")}`;
         return (
             <FormField
@@ -163,8 +156,15 @@ export function CatalogPackagingFields({
             </FormField>
         );
     };
+}
+
+export function CatalogPackagingFields(props: CatalogFieldsProps) {
+    const { form, values, disabled, idPrefix } = props;
+    const { t } = useTranslation();
+    const input = useCatalogInput(props);
+    const identifiers = useFieldArray({ control: form.control, name: "identifiers" });
     const canPackage = Boolean(values.gtin);
-    if (values.composition !== "set") return (
+    return (
         <div className="space-y-5 border-t pt-4">
             <div>
                 <h3 className="font-semibold">
@@ -345,6 +345,13 @@ export function CatalogPackagingFields({
             </Button>
         </div>
     );
+}
+
+export function CatalogSetContentsFields(props: CatalogFieldsProps) {
+    const { form, values, disabled } = props;
+    const { t } = useTranslation();
+    const input = useCatalogInput(props);
+    const contents = useFieldArray({ control: form.control, name: "setGtins" });
     return (
         <section
             className="space-y-3"

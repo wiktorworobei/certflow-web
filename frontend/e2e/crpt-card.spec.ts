@@ -1112,6 +1112,74 @@ test('CRPT imports declaration OKPD2 into the matching full-code attribute and r
   expect(fixture.pageErrors).toEqual([]);
 });
 
+test('CRPT new set and resumed draft never offer packaging or require its level', async ({ page }) => {
+  test.setTimeout(75_000);
+  const printed = { ...category, id: 31182, name: 'Печатные схемы', productGroupCodes: [28] };
+  const fields = [
+    { ...okpd2Attribute, id: 2478, name: 'Наименование', groupName: 'Потребительская упаковка' },
+    { ...okpd2Attribute, id: 16271, name: 'Состав набора', groupName: 'Потребительская упаковка' },
+    { ...okpd2Attribute, id: 2716, name: 'Уровень упаковки', groupName: 'Упаковка' },
+  ];
+  const fixture = await mockCatalog(page, fields, '', { category: printed, tnved: '8534001100', okpd2Configured: false });
+  const clean = async (dialog: Locator) => {
+    await expect(dialog).not.toContainText(/упаков|потребительск.*единиц/i);
+    await expect(dialog.locator('[name="baseLevel"], [name="baseMultiplier"], [name^="identifiers."], [id$="-scope"]')).toHaveCount(0);
+  };
+  await page.goto('/#/crpt?service=catalog&environment=sandbox');
+  await page.getByRole('button', { name: 'Создать новую позицию', exact: true }).click();
+  const editor = page.getByRole('dialog', { name: 'Новая карточка товара', exact: true });
+  await editor.locator('#catalog-composition').selectOption('set');
+  await chooseClassification(editor.getByLabel('Товарная группа *', { exact: true }), '28');
+  await editor.locator('#catalog-tnved').fill('8534001100');
+  await editor.locator('#catalog-gtin').fill(gtin);
+  await editor.locator('#catalog-name').fill('Набор плат');
+  await editor.locator('#catalog-brand').fill('Марка');
+  await clean(editor);
+  const next = editor.getByRole('button', { name: 'Далее', exact: true });
+  await next.click();
+  await editor.getByRole('textbox', { name: 'Состав набора', exact: true }).fill('Платы');
+  const add = editor.getByRole('button', { name: 'Добавить товар в набор' });
+  await add.click();
+  const components = editor.getByLabel('Код товара, входящий в набор (GTIN)');
+  await components.first().fill(gtin);
+  await next.click();
+  await expect(editor.getByText(/должен отличаться от GTIN самого набора/)).toBeVisible();
+  await clean(editor);
+  await components.first().fill('0660177542217');
+  await add.click();
+  await components.nth(1).fill('00660177542217');
+  await next.click();
+  await expect(editor.getByText(/Этот товар уже есть в наборе/)).toBeVisible();
+  await clean(editor);
+  await editor.getByRole('button', { name: 'Удалить товар 2 из набора' }).click();
+  await editor.getByRole('button', { name: 'Сохранить в ЗNAK', exact: true }).click();
+  await expect.poll(fixture.getDraft).toMatchObject({ editorState: { step: 1, values: { composition: 'set' } } });
+  const draft = fixture.getDraft()!;
+  const values = draft.editorState!.values;
+  expect(values).not.toHaveProperty('baseLevel');
+  expect(values).not.toHaveProperty('identifiers');
+  // Simulate reopening an older draft that still contained item packaging.
+  Object.assign(values, { baseLevel: 'box', identifiers: [{ gtin: '00660177542217', level: 'box', unit: 'шт', multiplier: '6', packageGenerateOrder: '' }] });
+  await page.route('**/catalog/submissions?*', route => route.fulfill({ json: { items: [
+    { id: submissionId, gtin, state: 'Draft', feedId: null, sendToModeration: false, createdAtUtc: '2026-11-17T12:00:00Z', draftVersion: submissionId },
+  ], hasNextPage: false } }));
+  await page.route('**/catalog/submissions/*/card', route => route.fulfill({ json: {
+    submissionId, goodId: 0, gtin, status: 'draft', detailedStatuses: ['draft'], isSigned: false, canEdit: true,
+    canSign: false, canModerate: false, canOrderCodes: false, canIntroduce: false, draft, blockingOperation: null,
+  } }));
+  await page.reload();
+  await page.getByRole('button', { name: 'Черновики', exact: true }).click();
+  await page.getByRole('region', { name: 'Черновики и отправки в НК' }).getByRole('button', { name: 'Открыть карточку', exact: true }).click();
+  const resumed = page.getByRole('dialog', { name: 'Карточка товара', exact: true });
+  await resumed.getByRole('button', { name: 'Продолжить заполнение', exact: true }).click();
+  await expect(resumed.getByLabel('Код товара, входящий в набор (GTIN)')).toHaveValue('0660177542217');
+  await clean(resumed);
+  await resumed.getByRole('button', { name: 'Далее', exact: true }).click();
+  await expect(resumed.getByText('0660177542217 × 1')).toBeVisible();
+  await clean(resumed);
+  expect(fixture.pageErrors).toEqual([]);
+});
+
 test('CRPT creates a printed circuit set without category, OKPD2 or packaging, including zero quantity', async ({ page }) => {
   const printed = { ...category, id: 31182, name: 'Печатные схемы', productGroupCodes: [28] };
   const composition = { ...okpd2Attribute, id: 16271, name: 'Состав набора', groupName: 'Состав' };

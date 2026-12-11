@@ -19,6 +19,7 @@ import { CatalogGtinPicker } from "@marking/components/honest-sign/CatalogGtinPi
 import { CatalogMediaFields } from "@marking/components/honest-sign/CatalogMediaFields";
 import {
     CatalogPackagingFields,
+    CatalogSetContentsFields,
     CatalogStructureFields,
 } from "@marking/components/honest-sign/CatalogStructureFields";
 import { FormField } from "@marking/components/honest-sign/ui/form-field";
@@ -48,6 +49,7 @@ import {
     isValidCatalogTnved,
     isCatalogFeedProcessing,
     catalogFormFromCard,
+    catalogEditorValues,
     catalogSetDefaults,
     catalogFailureRecoveryNotice,
     isCatalogGtinPreflightConflict,
@@ -583,7 +585,8 @@ export function CatalogCardForm({
     };
     const nextStep = async () => {
         if (finalStep || busy || locked || (step === 1 && !modelReady)) return;
-        const valid = await form.trigger(stepFields[step]);
+        // The set has no media step. Validate all registered rows so nested GTIN errors stay on their inputs.
+        const valid = isSet && step === 1 ? await form.trigger() : await form.trigger(stepFields[step]);
         if (step === 0 && !productGroupCode) {
             form.setError("productGroupCode", { message: t("honestSign.catalog.required") });
             focusError();
@@ -615,7 +618,7 @@ export function CatalogCardForm({
             attributes: [],
             photoUrl: null,
             sendToModeration: false,
-            editorState: { version: 1, step: step as CatalogEditorState["step"], values },
+            editorState: { version: 1, step: step as CatalogEditorState["step"], values: catalogEditorValues(values) },
         });
     };
     const mediaOpen =
@@ -950,7 +953,7 @@ export function CatalogCardForm({
     );
     const details = (
         <div hidden={wizard && step !== 1} className="space-y-6">
-            {!isSet && <CatalogPackagingFields
+            {!isSet && (!wizard || step === 1) && <CatalogPackagingFields
                 form={form}
                 values={values}
                 disabled={locked}
@@ -1032,7 +1035,7 @@ export function CatalogCardForm({
                                 disabled={locked}
                                 idPrefix={idPrefix}
                             />
-                            {isSet && <CatalogPackagingFields
+                            {isSet && <CatalogSetContentsFields
                                 form={form}
                                 values={values}
                                 disabled={locked}
