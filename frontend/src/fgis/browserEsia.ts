@@ -1,4 +1,5 @@
 import { readEsiaStep } from './esiaMax';
+import { readEsiaSrdToken } from './tokenExpiry';
 
 export type Operation =
   | { kind: 'login'; login: string; password: string }
@@ -70,6 +71,16 @@ export async function requestEsiaFromBrowser(
   if ((!accepted || value.failed) && !invalid) throw 'ESIA_DENIED';
   const mfa = value.mfa_details;
   if (
+    accepted &&
+    operation.kind !== 'renew' &&
+    value.failed == null &&
+    value.action == null &&
+    mfa == null
+  ) {
+    const srdToken = readEsiaSrdToken(value.token);
+    if (srdToken) return { action: 'SRD_CANDIDATE', srdToken };
+  }
+  if (
     verifying &&
     !value.failed &&
     object(mfa) &&
@@ -77,8 +88,13 @@ export async function requestEsiaFromBrowser(
     object(mfa.otp_max_details) &&
     mfa.otp_max_details.code_verified === true &&
     (!value.action || value.action === 'ENTER_MFA')
-  )
+  ) {
+    if (value.failed == null && (value.action == null || value.action === 'ENTER_MFA')) {
+      const srdToken = readEsiaSrdToken(value.token);
+      if (srdToken) return { action: 'SRD_CANDIDATE', srdToken };
+    }
     return { action: 'MAX_VERIFIED' };
+  }
   // Keep the provider's session, permissions and personal data out of application state.
   // Never treat a generic token or a verified MAX code as a declaration API credential.
   const step = readEsiaStep(value, Date.now());

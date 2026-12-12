@@ -22,12 +22,14 @@ import {
   FileDownloadOutlined,
   KeyOutlined,
   LoginRounded,
+  OpenInNewRounded,
   VpnKeyOffOutlined,
 } from '@mui/icons-material';
 import { Registry } from './Registry';
 import { PageTitle } from '../common';
 import { tokenFormatIssue } from '../fgis/tokenExpiry';
 import { DesktopEsiaLogin } from '../fgis/DesktopEsiaLogin';
+import { srdLogin } from '../fgis/cabinet';
 import { useSearchParams } from 'react-router-dom';
 import { SessionCookieField, useFgisSession } from '../fgis/FgisSession';
 import { validSessionCookie } from '../fgis/sessionCookie';
@@ -331,6 +333,18 @@ export default function Fgis() {
               setShowCredentials(true);
             }}
           />
+          <Button
+            component="a"
+            href={srdLogin}
+            target="_blank"
+            rel="noopener noreferrer"
+            variant="outlined"
+            fullWidth
+            endIcon={<OpenInNewRounded />}
+            sx={{ mt: 2 }}
+          >
+            Войти через ФГИС
+          </Button>
         </Paper>
       )}
       {tab === 'project' && (

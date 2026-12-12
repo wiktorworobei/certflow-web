@@ -1,3 +1,18 @@
+function decodeJwtObject(segment: string): Record<string, unknown> | undefined {
+  try {
+    const bytes = atob(segment.replace(/-/g, '+').replace(/_/g, '/'));
+    const parsed: unknown = JSON.parse(
+      new TextDecoder('utf-8', { fatal: true }).decode(
+        Uint8Array.from(bytes, (ch) => ch.charCodeAt(0)),
+      ),
+    );
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed))
+      return parsed as Record<string, unknown>;
+  } catch {
+    return undefined;
+  }
+}
+
 // Unverified JWT claims are hints for the UI. Only SRD can verify access.
 function claims(input: string): Record<string, unknown> | undefined {
   const parts = input
@@ -14,18 +29,29 @@ function claims(input: string): Record<string, unknown> | undefined {
     !/^[\w-]+={0,2}$/.test(payload)
   )
     return;
-  try {
-    const bytes = atob(payload.replace(/-/g, '+').replace(/_/g, '/'));
-    const parsed: unknown = JSON.parse(
-      new TextDecoder('utf-8', { fatal: true }).decode(
-        Uint8Array.from(bytes, (ch) => ch.charCodeAt(0)),
-      ),
-    );
-    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed))
-      return parsed as Record<string, unknown>;
-  } catch {
-    // Opaque bearer tokens and tokens without a readable expiry are also accepted.
-  }
+  return decodeJwtObject(payload);
+}
+
+// Match the native ESIA adapter's routing checks. The SRD server verifies the
+// signature and decides access. This check is for automatic acceptance only.
+export function readEsiaSrdToken(value: unknown, now = Date.now()): string | undefined {
+  if (typeof value !== 'string' || value.length > 32768) return;
+  const parts = value.split('.');
+  if (parts.length !== 3 || parts.some((part) => !part || /[^A-Za-z0-9_-]/.test(part))) return;
+  // Ed25519 signatures occupy 64 bytes, or 86 base64url characters without padding.
+  if (parts[2].length !== 86 || decodeJwtObject(parts[0])?.alg !== 'EdDSA') return;
+  const data = decodeJwtObject(parts[1]);
+  if (
+    data?.iss === 'FAU NIA' &&
+    data.system === 'open-part' &&
+    typeof data.sub === 'string' &&
+    data.sub.length > 0 &&
+    !('sessionId' in data) &&
+    typeof data.exp === 'number' &&
+    Number.isSafeInteger(data.exp) &&
+    data.exp > Math.floor(now / 1000)
+  )
+    return value;
 }
 
 export const EXPIRY_WARNING_MS = 10 * 60 * 1000;
