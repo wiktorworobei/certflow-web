@@ -16,9 +16,10 @@ export async function requestEsiaFromBrowser(
   operation: Operation,
   signal: AbortSignal,
 ): Promise<Reply> {
+  const loggingIn = operation.kind === 'login';
   const verifying = operation.kind === 'verify';
   const url =
-    operation.kind === 'login'
+    loggingIn
       ? endpoint
       : verifying
         ? endpoint + '/otp-max/verify?' + new URLSearchParams({ code: operation.code })
@@ -35,7 +36,7 @@ export async function requestEsiaFromBrowser(
       cache: 'no-store',
       referrerPolicy: 'no-referrer',
       signal: lifetime,
-      ...(operation.kind === 'login'
+      ...(loggingIn
         ? {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ login: operation.login.trim(), password: operation.password }),
@@ -46,12 +47,27 @@ export async function requestEsiaFromBrowser(
     throw signal.aborted ? 'ESIA_CLOSED' : 'ESIA_BROWSER';
   }
   if (response.status === 429) throw 'ESIA_LIMIT';
-  if (response.status === 401 && operation.kind === 'login') throw 'ESIA_CREDENTIALS';
-  if (response.status !== 200 && !(verifying && response.status === 400)) throw 'ESIA_DENIED';
+  if (response.status === 401 && loggingIn) throw 'ESIA_CREDENTIALS';
+  const accepted = response.status === 200 || (loggingIn && response.status === 201);
+  if (!accepted && !(verifying && response.status === 400)) throw 'ESIA_DENIED';
   const value: unknown = await response.json().catch(() => undefined);
   if (lifetime.aborted || !object(value)) throw 'ESIA_INVALID_RESPONSE';
+  if (loggingIn) {
+    switch (value.failed) {
+      case 'INVALID_LOGIN_PASSWORD':
+      case 'INVALID_LOGIN_OR_PASSWORD':
+      case 'INVALID_CREDENTIALS':
+      case 'INVALID_PASSWORD':
+      case 'LOGIN_PASSWORD_INCORRECT':
+        throw 'ESIA_CREDENTIALS';
+      case 'SESSION_EXPIRED':
+      case 'INVALID_SESSION':
+      case 'SESSION_NOT_FOUND':
+        throw `ESIA_SESSION:${response.status}`;
+    }
+  }
   const invalid = verifying && value.failed === 'INVALID_OTP_MAX';
-  if ((response.status !== 200 && !invalid) || (value.failed && !invalid)) throw 'ESIA_DENIED';
+  if ((!accepted || value.failed) && !invalid) throw 'ESIA_DENIED';
   const mfa = value.mfa_details;
   if (
     verifying &&
