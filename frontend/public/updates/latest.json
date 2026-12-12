@@ -1,11 +1,11 @@
 {
-  "version": "3.1.22",
-  "notes": "Добавили «Запомнить меня» при входе в ЗNAK. По вашему выбору Windows сохраняет пароль после успешного входа. Снимите галочку, чтобы удалить сохранённый пароль.",
-  "pub_date": "2026-12-10T14:00:19Z",
+  "version": "3.1.23",
+  "notes": "Исправили вход во ФГИС. ЗNAK обрабатывает ответ ЕСИА HTTP 201 и показывает следующий шаг входа или ошибку из ответа.",
+  "pub_date": "2026-12-12T09:15:17Z",
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUNVV5UVhsZUNzVFY0MnlWOWxRa0hEZzVGV0lTc2EwakFLZ3l1Rml4aXBCRDErSnlyTWsycVJiQXdEekdsdkZoVmpJT3YwbFlHUVUxamhQczFLVGtoYXFYbjNoRjlOMHc4PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2OTExMjE5CWZpbGU6em5hay0zLjEuMjIteDY0LXNldHVwLmV4ZQl2ZXJzaW9uOjMuMS4yMgp1M0NCQTJDTkt1QUlxQXJWSThrS1JYQU1mVklBNTRTUFBya0V1cHYrcTNxSGxHTmw1aVU2UzJZcGR4L1A3T0o1ZFkzZUE4ZVlHa25Jek5Ib3kxRUNDZz09Cg==",
-      "url": "https://wiktorworobei.github.io/certflow-web/updates/znak-3.1.22-x64-setup.exe"
+      "url": "https://wiktorworobei.github.io/certflow-web/updates/znak-3.1.23-x64-setup.exe",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUNVV5UVhsZUNzVFZwc3hxNUR4Nm1qWVpWNjBjWHFqQmRVa0t2dXovZUpWVlRVZXk0aFVXdytsREE2UlF2d2JpcnBiQUNnWUVIYitIWFZLcmtTQkhVbjVOTStEQnVyTUE0PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MDY2OTE3CWZpbGU6em5hay0zLjEuMjMteDY0LXNldHVwLmV4ZQl2ZXJzaW9uOjMuMS4yMwozcWc2RG5GTDIxT3Q1cG4wTDJ1UUFQcnNWVXYzcklYU3NwcFB2Q1BiWWdKT1d1aytoaGd0WGNOZlROdmVOOUtEWVVmdHQySXA3UGZFb3ZPMHpVUGpEUT09Cg=="
     }
   }
 }
